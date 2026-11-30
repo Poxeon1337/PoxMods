@@ -37,7 +37,6 @@ The file name of each jar says which Minecraft version and loader it is for.
 | PoxShapes | Building helper: circles, spheres, domes and more as a ghost outline, plus project lists. | - |
 | PoxMon | Helpers for Cobblemon: team planner, damage calculator and hints. | Cobblemon (optional) |
 | PoxHud | Move and resize every HUD part, plus a to-do list (also places the HUD parts of the other Pox mods). | - |
-| PoxBattle | A new look for Cobblemon battles. | Cobblemon |
 | PoxKeyAtlas | All your key bindings on a drawn keyboard and mouse: see conflicts, rebind on the spot, keystrokes HUD. | - |
 
 ## Feedback
