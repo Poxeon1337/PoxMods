@@ -1,0 +1,13 @@
+base { archivesName = 'poxkeyatlas' }
+
+dependencies {
+	modLocalRuntime "com.terraformersmc:modmenu:${rootProject.modmenu_version}"
+}
+
+jar {
+	from("LICENSE") { rename { "${it}_poxkeyatlas" } }
+}
+
+remapJar {
+	archiveFileName = "PoxKeyAtlas-${project.version}.jar"
+}

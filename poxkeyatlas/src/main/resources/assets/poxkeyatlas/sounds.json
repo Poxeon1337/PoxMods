@@ -1,0 +1,14 @@
+{
+  "ui.key": {
+    "sounds": ["poxkeyatlas:key1", "poxkeyatlas:key2", "poxkeyatlas:key3"]
+  },
+  "ui.mouse": {
+    "sounds": ["poxkeyatlas:mouse1", "poxkeyatlas:mouse2"]
+  },
+  "ui.hover": {
+    "sounds": ["poxkeyatlas:hover1", "poxkeyatlas:hover2", "poxkeyatlas:hover3"]
+  },
+  "ui.hover_mouse": {
+    "sounds": ["poxkeyatlas:mhover1", "poxkeyatlas:mhover2"]
+  }
+}

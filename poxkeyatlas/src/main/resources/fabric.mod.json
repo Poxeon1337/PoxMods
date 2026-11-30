@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "poxkeyatlas",
+	"version": "${version}",
+	"name": "PoxKeyAtlas",
+	"description": "A visual atlas of all your keybinds. See which keys and mouse buttons are used, by which mod, rebind them right on the keyboard, and show the keys you press on the HUD.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxkeyatlas/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxkeyatlas.PoxKeyAtlasClient",
+			"dev.pox.poxkeyatlas.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.poxkeyatlas.compat.ModMenuIntegration"
+		]
+	},
+	"mixins": [
+		"poxkeyatlas.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": ">=1.21 <1.21.2",
+		"java": ">=21",
+		"fabric-api": "*",
+		"mixinextras": ">=0.4.0"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	}
+}
