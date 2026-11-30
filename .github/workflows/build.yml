@@ -1,10 +1,10 @@
 name: build
 
 on:
+  # every push to main is a release (pushes to main only come with a finished public release); same day = same release
   push:
     branches: [main]
-    tags: ['v*']
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -32,7 +32,14 @@ jobs:
           name: mods
           path: out/*.jar
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/*.jar --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          tag="v$(date -u +%Y.%m.%d)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # a second release on the same day: old jars out, new ones in
+            for a in $(gh release view "$tag" --json assets -q '.assets[].name'); do gh release delete-asset "$tag" "$a" -y; done
+            gh release upload "$tag" out/*.jar
+          else
+            gh release create "$tag" out/*.jar --title "Pox Mods $tag" --target "$GITHUB_SHA" --generate-notes
+          fi
