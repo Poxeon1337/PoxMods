@@ -44,6 +44,8 @@ The file name of each jar says which Minecraft version and loader it is for.
 `data/poxbattle/` holds the ranked usage of the current Cobblemon Delta season (`usage-<rating>.json`), which PoxBattle
 downloads. The numbers come from the Cobblemon Delta server and belong to it; the licence covers the file format and
 the code only.
+`data/poxbattle/delta/` holds PoxBattle's Delta data files, built from the source of
+[Delta Showdown](https://github.com/deadslayer9000/pokemon-showdown) (MIT licence, see `LICENSE-delta-showdown` there).
 
 ## Feedback
 Found a bug or have an idea? Open an [issue](../../issues).
