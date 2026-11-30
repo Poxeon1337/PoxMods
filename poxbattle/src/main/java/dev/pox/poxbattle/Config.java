@@ -34,6 +34,7 @@ public final class Config {
 	public boolean models = true;           // Cobblemon's Pokemon models in the battle (standing still)
 
 	// --- data sources
+	/** Where the Delta data files are; this address (the Delta Showdown website) = the usual way, see Data.dataUrls(). */
 	public String dataUrl = "https://deltashowdown.net/data/";
 	public String rankedUrl = "http://ranked.cobblemondelta.com/";
 	/** Folder address of usage files for seasons the ranked website does not have ("usage-1500.json" ...); empty = the usual one, "off" = none. */

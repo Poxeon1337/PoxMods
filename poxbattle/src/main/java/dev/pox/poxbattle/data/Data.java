@@ -22,6 +22,17 @@ public final class Data {
 	public static Data get() { return INSTANCE; }
 	private static final Gson GSON = new Gson();
 	static final String[] FILES = {"pokedex", "moves", "abilities", "items", "learnsets"};
+	/** The Delta Showdown website's data files (often behind its source). */
+	static final String SITE = "https://deltashowdown.net/data/";
+	/** The data files built from Delta Showdown's source (tools/poxbattle-data): newer, and the Delta-only moves, abilities and items come with their battle code. */
+	static final String BUILT = UsageFile.SHARED + "delta/";
+
+	/** Where the Delta data files are looked for, in this order: the built files, then the website; or only the address set in config.json. */
+	static List<String> dataUrls() {
+		String u = Config.get().dataUrl;
+		if (u == null || u.isBlank() || u.equals(SITE)) return List.of(BUILT, SITE);
+		return List.of(u.endsWith("/") ? u : u + "/");
+	}
 
 	public record Species(String id, String name, List<String> types, Map<String, Integer> stats, Map<String, String> abilities,
 	                      String forme, String base, double num, Object req, Object battleOnly, double weightkg, List<String> tags,
@@ -212,7 +223,7 @@ public final class Data {
 	/** Downloads again (ignores the age of the saved copy) - needs a game restart of the engine data, so it only refreshes files. */
 	public CompletableFuture<Void> refreshFiles() {
 		return CompletableFuture.runAsync(() -> {
-			for (String f : FILES) Net.get(Config.get().dataUrl + f + ".js", "delta/" + f + ".js", 0);
+			for (String f : FILES) for (String u : dataUrls()) if (Net.get(u + f + ".js", "delta/" + f + ".js", 0) != null) break;
 			tiers.load(0);
 			ranked.loadIndex(0);
 			Net.get(Config.get().smogonUrl, "smogon/sets.json", 0);
@@ -227,7 +238,8 @@ public final class Data {
 			JsonObject src = new JsonObject();
 			int found = 0;
 			for (String f : FILES) {
-				String text = Net.cached(Config.get().dataUrl + f + ".js", "delta/" + f + ".js", 24, null);
+				String text = null;
+				for (String u : dataUrls()) { text = Net.cached(u + f + ".js", "delta/" + f + ".js", 24, null); if (text != null) break; }
 				if (text != null) { src.addProperty(f, text); found++; }
 			}
 			if (found == 0) status = Config.get().offline ? "Offline and no saved Delta data: only Cobblemon's Pokemon"

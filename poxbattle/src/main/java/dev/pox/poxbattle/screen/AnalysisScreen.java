@@ -11,7 +11,7 @@ import net.minecraft.client.gui.screen.Screen;
 import java.util.*;
 
 /**
- * Team analysis: type matchups of the whole team, roles it covers, speed order next to the most used ranked Pokemon,
+ * Team analysis: type matchups of the whole team, the team building checklist ({@link Checklist}), speed order next to the most used ranked Pokemon,
  * and the threats among them (one-on-one numbers from the engine's damage formula, their most common set).
  */
 public class AnalysisScreen extends PbScreen {
@@ -42,6 +42,16 @@ public class AnalysisScreen extends PbScreen {
 		// waits up to ~8 s for the usage pages, then uses what is there (none at all: matchups and roles only)
 		List<TeamSet> threats = d.ranked.index.isEmpty() && ticks < 60 ? null : Analysis.topSets(THREATS, rules, d, ticks > 160 || !d.ranked.available);
 		if (threats == null) return;
+		// the S rank Pokemon are threats too, used much or not (the checklist asks for an answer to each)
+		threats = new ArrayList<>(threats);
+		Set<String> have = new HashSet<>();
+		for (TeamSet t : threats) have.add(Data.toId(t.species));
+		for (String id : d.tiers.byTier().getOrDefault("S", List.of())) {
+			Data.Species sp = d.speciesById.get(id);
+			if (sp == null || !have.add(id)) continue;
+			TeamSet t = TeamGen.set(sp.name(), 0, rules, d);
+			if (t != null && !t.moves.isEmpty()) threats.add(t);
+		}
 		running = true;
 		state = "Calculating...";
 		Analysis.run(team, threats, rules).whenComplete((r, err) -> client.execute(() -> {
@@ -63,17 +73,30 @@ public class AnalysisScreen extends PbScreen {
 		panel("Type matchups", M, top, gw, bottom - top).rightText = "damage taken";
 		root.add(new Grid()).bounds(M + 6, top + 20, gw - 12, bottom - top - 24);
 
-		// roles
-		int rolesH = 20 + Analysis.ROLES.size() * 12 + 4;
-		panel("Roles", mx, top, mw, rolesH);
-		int ry = top + 20;
-		for (Analysis.Role role : Analysis.ROLES) {
-			List<String> who = Analysis.filling(role, team, d);
-			Mark t = root.add(new Mark(!who.isEmpty(), role.name() + (who.size() > 1 ? "  x" + who.size() : "")));
-			t.tip(role.name() + "\n" + role.hint() + "\n\n" + (who.isEmpty() ? "Nobody on the team" : String.join("\n", who)));
-			t.bounds(mx + 8, ry, mw - 16, 11);
-			ry += 12;
+		// checklist: what the team needs, what is nice to have, the meta
+		int rolesH = Math.max(80, (bottom - top - M) * 62 / 100);
+		Panel cp = panel("Checklist", mx, top, mw, rolesH);
+		ListView check = root.add(new ListView());
+		check.rowH = 12;
+		check.emptyText = result == null ? state : "No Pokemon in the team";
+		List<ListView.Row> crows = new ArrayList<>();
+		if (result != null && !result.mine.isEmpty()) {
+			List<Checklist.Item> items = Checklist.of(team, result, d);
+			int need = 0, needOk = 0;
+			String group = "";
+			for (Checklist.Item it : items) {
+				if (!it.group().equals(group)) { group = it.group(); crows.add(ListView.Row.header(group)); }
+				if (it.group().equals(Checklist.NEEDS)) { need++; if (it.ok()) needOk++; }
+				boolean soft = !it.group().equals(Checklist.NEEDS) && !it.group().equals(Checklist.META);
+				ListView.Row row = new ListView.Row(it.name()).right(it.note()).tip(it.name() + "\n" + it.tip());
+				row.dot(it.ok() ? Theme.GOOD : soft ? Theme.TEXT_MUTED : Theme.CONFLICT);
+				row.color(it.ok() ? Theme.TEXT : soft ? Theme.TEXT_MUTED : Theme.CONFLICT);
+				crows.add(row);
+			}
+			cp.rightText = needOk + "/" + need + " needs";
 		}
+		check.setRows(crows);
+		check.bounds(mx + 4, top + 20, mw - 8, rolesH - 22);
 
 		// speed order: your Pokemon among the most used ones
 		int sy = top + rolesH + M;
@@ -248,6 +271,14 @@ public class AnalysisScreen extends PbScreen {
 		String pct(Analysis.Hit h) { return h.move.isEmpty() ? "nothing" : Math.round(h.min) + "-" + Math.round(h.max) + "%"; }
 		String range(Analysis.Hit h) { return String.format(Locale.ROOT, "%.1f-%.1f%%", h.min, h.max); }
 		String n(int hits) { return hits >= 99 ? "no KO" : hits == 1 ? "OHKO" : hits + "HKO"; }
+	}
+
+	/** Test bench: the checklist as text. */
+	public String benchChecklist() {
+		if (result == null) return state;
+		StringBuilder b = new StringBuilder();
+		for (Checklist.Item it : Checklist.of(team, result, Data.get())) b.append(it.ok() ? " +" : " -").append(it.name()).append(it.note().isEmpty() ? "" : " " + it.note());
+		return b.toString();
 	}
 
 	/** Test bench: finished, and a summary of the result. */

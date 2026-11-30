@@ -13,8 +13,10 @@
 
 	const battles = new Map();
 	const formats = new Map();
-	const report = {species: 0, moves: 0, abilities: 0, items: 0, effects: 0, patched: [], missing: [], needsCode: []};
+	const report = {species: 0, moves: 0, abilities: 0, items: 0, effects: 0, patched: [], missing: [], needsCode: [], real: 0, broken: {}};
 	const fresh = {move: {}, ability: {}, heldItem: {}};
+	// Delta-only entries that came with their battle code from Delta Showdown's source ("type:id")
+	const real = new Set();
 
 	function D() { return Dex.mod('cobblemon'); }
 
@@ -23,8 +25,8 @@
 	// Evaluates a Showdown client data file ("exports.BattleMovedex = {...}") and returns the exported object.
 	function evalExports(code) {
 		const exports = {};
-		const fn = new Function('exports', 'module', code);
-		fn(exports, {exports: exports});
+		const fn = new Function('exports', 'module', 'Dex', 'toID', code);
+		fn(exports, {exports: exports}, Dex, toID);
 		const keys = Object.keys(exports);
 		return keys.length ? exports[keys[0]] : {};
 	}
@@ -70,14 +72,54 @@
 		return data;
 	}
 
+	function hasCode(o) {
+		for (const k of Object.keys(o)) {
+			const v = o[k];
+			if (typeof v === 'function' || (v && typeof v === 'object' && !Array.isArray(v) && hasCode(v))) return true;
+		}
+		return false;
+	}
+
+	// Battle code that came with a data file runs behind a guard: it was written for a newer Showdown than
+	// Cobblemon's, so a handler that fails does nothing (and is noted in the report) instead of ending the battle.
+	function guarded(key, o) {
+		const out = Array.isArray(o) ? [] : {};
+		for (const k of Object.keys(o)) {
+			const v = o[k];
+			if (typeof v === 'function') {
+				out[k] = function () {
+					try { return v.apply(this, arguments); }
+					catch (e) { if (!report.broken[key]) report.broken[key] = k + ': ' + e; return undefined; }
+				};
+			} else if (v && typeof v === 'object') out[k] = guarded(key, v);
+			else out[k] = v;
+		}
+		return out;
+	}
+
+	// The same entry without any code (for an own rebuilt effect to start from).
+	function codeless(o) {
+		const out = {};
+		for (const k of Object.keys(o)) {
+			const v = o[k];
+			if (typeof v === 'function') continue;
+			if (v && typeof v === 'object' && !Array.isArray(v)) { if (k === 'condition' && hasCode(v)) continue; out[k] = codeless(v); }
+			else out[k] = v;
+		}
+		return out;
+	}
+
 	function register(type, entries, baseTable) {
 		const reg = Cobblemon.getRegistry(type);
 		let n = 0;
 		for (const [id, raw] of Object.entries(entries)) {
 			if (!raw || typeof raw !== 'object') continue;
-			const data = normalize(type, raw);
+			let data = normalize(type, raw);
 			const base = baseTable ? baseTable[id] : null;
-			if (!base && fresh[type]) fresh[type][id] = data;
+			if (!base && fresh[type]) {
+				fresh[type][id] = data;
+				if (hasCode(data)) { real.add(type + ':' + id); report.real++; data = guarded(type + ':' + id, data); }
+			}
 			if (base && !differs(base, data)) continue;
 			try { reg.register(merge(base, data), toID(id)); n++; } catch (e) { report.missing.push(type + ':' + id + ' ' + e); }
 		}
@@ -107,7 +149,9 @@
 			const reg = Cobblemon.getRegistry(type);
 			const table = fx[key] || {};
 			for (const [id, effect] of Object.entries(table)) {
-				const cur = reg.get(id) || D()[key === 'items' ? 'items' : key].get(id);
+				// an own rebuilt effect replaces the code that came with the data, never mixes with it
+				const cur = real.has(type + ':' + id) ? codeless(fresh[type][id]) : reg.get(id) || D()[key === 'items' ? 'items' : key].get(id);
+				real.delete(type + ':' + id);
 				const data = Object.assign({}, cur || {}, effect);
 				reg.register(data, id);
 				report.effects++;
@@ -119,18 +163,23 @@
 		const has = (o, keys) => keys.some(k => o[k] !== undefined);
 		const patched = new Set(report.patched);
 		for (const [id, m] of Object.entries(fresh.move)) {
+			if (real.has('move:' + id)) continue;
 			const plain = has(m, ['secondary', 'secondaries', 'drain', 'recoil', 'boosts', 'self', 'status', 'volatileStatus',
 				'multihit', 'heal', 'sideCondition', 'weather', 'terrain', 'pseudoWeather', 'selfSwitch', 'forceSwitch', 'selfBoost', 'ohko', 'damage']);
 			const code = m.basePowerCallback === true || m.condition || Object.keys(m).some(k => /^on[A-Z]|Callback$/.test(k));
 			if ((code || (!plain && m.category === 'Status')) && !patched.has('move:' + id)) report.needsCode.push(id);
 		}
-		for (const id of Object.keys(fresh.ability)) if (!patched.has('ability:' + id)) report.needsCode.push(id);
+		for (const id of Object.keys(fresh.ability)) if (!patched.has('ability:' + id) && !real.has('ability:' + id)) report.needsCode.push(id);
 		for (const [id, it] of Object.entries(fresh.heldItem)) {
 			if (it.megaStone || it.zMove || it.isPokeball || it.isGem || it.naturalGift && !it.onEat) continue;
-			if (!patched.has('heldItem:' + id)) report.needsCode.push(id);
+			if (!patched.has('heldItem:' + id) && !real.has('heldItem:' + id)) report.needsCode.push(id);
 		}
+		report.real = real.size;
 		return JSON.stringify(report);
 	}
+
+	/** What the battle code that came with the data did wrong so far: {"ability:xyz": "onStart: TypeError ..."}. */
+	function brokenCode() { return JSON.stringify(report.broken); }
 
 	// The type chart of the loaded data: {types: [names], chart: {Defender: {Attacker: multiplier}}} (0, 0.5, 1, 2).
 	function typeChart() {
@@ -889,5 +938,5 @@
 	globalThis.PB = {loadData, loadEffects, speciesList, moveList, abilityList, itemList, learnset, learners, calcStats,
 		exportTeam, importTeam, defineFormat, start, readLog, request, choose, ended, forfeit, close, state,
 		snapshot, cloneFrom, applyGuesses, step, choices, features, calc, analyze, learnsetHow, calcPair, typeChart,
-		serverLearnsets, eggParents, eggGroupsOf, allLearnsets};
+		serverLearnsets, eggParents, eggGroupsOf, allLearnsets, brokenCode};
 })();

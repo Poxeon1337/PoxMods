@@ -89,7 +89,91 @@
 		});
 		const isBeam = (move) => !!(move.flags && move.flags.beam) || /beam/i.test(move.name);
 
-		return {
+		// Bond forms (Delta): the hidden ability of the normal Pokemon; when its condition is met in battle the Pokemon
+		// becomes its Bond form for the rest of the battle. Conditions as the game's own Pokedex states them (owner,
+		// 2026-11-30); the extra of the form's own move is Delta Showdown's reading.
+		const bond = (base, form, name, text, make) => {
+			const go = (battle, pokemon) => {
+				if (!pokemon || !pokemon.hp || pokemon.transformed) return false;
+				const id = pokemon.species.id;
+				if (id !== base && id !== base + 'bond') return false;
+				battle.add('-activate', pokemon, 'ability: ' + name);
+				pokemon.formeChange(form, battle.effect, true);
+				return true;
+			};
+			return Object.assign({name: name, flags: {}, rating: 4, shortDesc: text, desc: text}, make(go));
+		};
+		const bonds = {
+			stratabond: bond('torterra', 'Torterra-Strata', 'Strata Bond', 'Switching in during a sandstorm turns this Pokemon into its Bond form.', go => ({
+				onStart(pokemon) { if (this.field.isWeather('sandstorm')) go(this, pokemon); },
+				onModifyMove(move, attacker) {
+					if (move.id === 'earthquake' && attacker.species.name === 'Torterra-Strata' && !attacker.transformed) {
+						if (!move.secondaries) move.secondaries = [];
+						move.secondaries.push({chance: 20, boosts: {def: -1}});
+					}
+				},
+			})),
+			ampbond: bond('vikavolt', 'Vikavolt-Amp', 'Amp Bond', 'Switching in during Electric Terrain turns this Pokemon into its Bond form.', go => ({
+				onStart(pokemon) { if (this.field.isTerrain('electricterrain')) go(this, pokemon); },
+				onModifyMove(move, attacker) {
+					if (move.id === 'zapcannon' && attacker.species.name === 'Vikavolt-Amp' && !attacker.transformed) { move.accuracy = 100; delete move.secondaries; delete move.secondary; }
+				},
+			})),
+			coralbond: bond('kingdra', 'Kingdra-Coral', 'Coral Bond', 'Entering battle with at least two Water-type teammates in the party turns this Pokemon into its Bond form.', go => ({
+				onStart(pokemon) {
+					let water = 0;
+					for (const ally of pokemon.side.pokemon) if (ally !== pokemon && ally.hasType('Water')) water++;
+					if (water >= 2) go(this, pokemon);
+				},
+				onModifyMove(move, attacker) {
+					if (move.id === 'hydropump' && attacker.species.name === 'Kingdra-Coral' && !attacker.transformed) { move.basePower = 120; move.accuracy = 100; }
+				},
+			})),
+			cellbond: bond('reuniclus', 'Reuniclus-Cell', 'Cell Bond', 'Using Recover turns this Pokemon into its Bond form.', go => ({
+				num: -138,
+				onAfterMove(pokemon, target, move) { if (move.id === 'recover') go(this, pokemon); },
+			})),
+			crushbond: bond('crawdaunt', 'Crawdaunt-Crush', 'Crush Bond', 'Using Crabhammer turns this Pokemon into its Bond form.', go => ({
+				onAfterMove(pokemon, target, move) { if (move.id === 'crabhammer') go(this, pokemon); },
+				onModifyMove(move, attacker) {
+					if (move.id === 'crabhammer' && attacker.species.name === 'Crawdaunt-Crush' && !attacker.transformed) {
+						move.accuracy = 100;
+						if (!move.secondaries) move.secondaries = [];
+						move.secondaries.push({chance: 100, volatileStatus: 'healblock'});
+					}
+				},
+			})),
+			prowlbond: bond('luxray', 'Luxray-Prowl', 'Prowl Bond', 'An opponent switching out while this Pokemon is on the field turns it into its Bond form.', go => ({
+				onFoeSwitchOut(pokemon) { go(this, this.effectState.target); },
+				onModifyMove(move, attacker) {
+					if (move.id === 'wildcharge' && attacker.species.name === 'Luxray-Prowl' && !attacker.transformed) { move.basePower = 85; delete move.recoil; }
+				},
+			})),
+			fangbond: bond('gliscor', 'Gliscor-Fang', 'Fang Bond', 'Being poisoned turns this Pokemon into its Bond form.', go => ({
+				onAfterSetStatus(status, target) {
+					if ((status.id === 'psn' || status.id === 'tox') && go(this, target)) target.cureStatus();
+				},
+				onModifyMove(move, attacker) {
+					if (move.id === 'poisonjab' && attacker.species.name === 'Gliscor-Fang' && !attacker.transformed) {
+						move.basePower = 90;
+						for (const secondary of move.secondaries || []) if (secondary.chance) secondary.chance = 50;
+					}
+				},
+			})),
+			machinabond: bond('tinkaton', 'Tinkaton-Machina', 'Machina Bond', 'Using up its held item turns this Pokemon into its Bond form.', go => ({
+				onAfterUseItem(item, pokemon) { if (pokemon === this.effectState.target) go(this, pokemon); },
+				onModifyMove(move, attacker) {
+					if (move.id === 'gigatonhammer' && attacker.species.name === 'Tinkaton-Machina' && !attacker.transformed) {
+						move.basePower = 140;
+						if (move.flags && move.flags.cantusetwice) { move.flags = Object.assign({}, move.flags); delete move.flags.cantusetwice; }
+					}
+				},
+			})),
+			charmbond: bond('cinccino', 'Cinccino-Charm', 'Charm Bond', 'Landing five hits with a multi-hit move in one turn turns this Pokemon into its Bond form.', go => ({
+				onAfterMoveSecondarySelf(source, target, move) { if (move.multihit && move.hit >= 5) go(this, source); },
+			})),
+		};
+		return Object.assign(bonds, {
 			draconic: pinch('Dragon'),
 			flurry: pinch('Ice'),
 			twinkle: pinch('Fairy'),
@@ -441,7 +525,7 @@
 					if (last && last.type === 'Poison' && last.category !== 'Status' && pokemon.moveThisTurn) pokemon.side.foe.addSideCondition('toxicspikes');
 				},
 			},
-		};
+		});
 	})(),
 
 	moves: {

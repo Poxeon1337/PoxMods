@@ -19,6 +19,8 @@ public class ListView extends Comp {
 		public Object data;
 		public IconPainter icon;
 		public boolean header;
+		/** Tooltip of this row. */
+		public String tip;
 		/** Values in columns of the same width at the right edge (a table), instead of {@link #right}. */
 		public String[] cells;
 
@@ -30,6 +32,7 @@ public class ListView extends Comp {
 		public Row icon(IconPainter p) { this.icon = p; return this; }
 		public Row cells(String... c) { this.cells = c; return this; }
 		public Row color(int c) { this.labelColor = c; return this; }
+		public Row tip(String s) { this.tip = s; return this; }
 		public static Row header(String s) { Row r = new Row(s); r.header = true; return r; }
 	}
 
@@ -77,6 +80,14 @@ public class ListView extends Comp {
 		if (top < scroll) scroll = top;
 		else if (top + rowH > scroll + innerH()) scroll = top + rowH - innerH();
 		clampScroll();
+	}
+
+	@Override
+	public String tooltipAt(double mx, double my) {
+		int iy = y + (frame ? 1 : 0);
+		int i = (int) Math.floor((my - iy + scroll) / rowH);
+		if (my < iy || my >= iy + innerH() || i < 0 || i >= rows.size() || rows.get(i).tip == null) return tooltip;
+		return rows.get(i).tip;
 	}
 
 	@Override
