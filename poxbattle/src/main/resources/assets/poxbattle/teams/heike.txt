@@ -1,0 +1,53 @@
+Lopunny @ Lopunnite
+Ability: Limber
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Fake Out
+- Return
+- High Jump Kick
+- Triple Axel
+
+Alomomola @ Leftovers
+Ability: Regenerator
+EVs: 4 HP / 252 Def / 252 SpD
+Relaxed Nature
+- Scald
+- Flip Turn
+- Mirror Coat
+- Protect
+
+Ninetales-Alola @ Light Clay
+Ability: Snow Warning
+EVs: 252 HP / 4 SpA / 252 Spe
+Timid Nature
+- Aurora Veil
+- Freeze-Dry
+- Moonblast
+- Encore
+
+Hatterene @ Leftovers
+Ability: Magic Bounce
+EVs: 248 HP / 252 SpA / 8 SpD
+Quiet Nature
+- Dazzling Gleam
+- Psychic Noise
+- Mystical Fire
+- Draining Kiss
+
+Torkoal-Delta @ Eviolite
+Ability: Flame Body
+EVs: 252 HP / 252 Def / 4 SpA
+Sassy Nature
+- Lava Plume
+- Scald
+- Earth Power
+- Rapid Spin
+
+Shrookle @ Sitrus Berry
+Ability: Harvest
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Sticky Web
+- Leech Seed
+- Body Press
+- Sludge Bomb

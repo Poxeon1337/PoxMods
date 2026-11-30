@@ -37,7 +37,13 @@ The file name of each jar says which Minecraft version and loader it is for.
 | PoxShapes | Building helper: circles, spheres, domes and more as a ghost outline, plus project lists. | - |
 | PoxMon | Helpers for Cobblemon: team planner, damage calculator and hints. | Cobblemon (optional) |
 | PoxHud | Move and resize every HUD part, plus a to-do list (also places the HUD parts of the other Pox mods). | - |
+| PoxBattle | Battle simulator, team builder and Pokedex for Cobblemon, made for the Cobblemon Delta server. | Cobblemon |
 | PoxKeyAtlas | All your key bindings on a drawn keyboard and mouse: see conflicts, rebind on the spot, keystrokes HUD. | - |
+
+## Data
+`data/poxbattle/` holds the ranked usage of the current Cobblemon Delta season (`usage-<rating>.json`), which PoxBattle
+downloads. The numbers come from the Cobblemon Delta server and belong to it; the licence covers the file format and
+the code only.
 
 ## Feedback
 Found a bug or have an idea? Open an [issue](../../issues).
