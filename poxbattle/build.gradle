@@ -1,12 +1,14 @@
 base { archivesName = 'PoxBattle' }
 
-repositories {
-	mavenCentral()
+// Graal's polyglot API comes from Cobblemon at runtime (bundled there with Cobblemon's Showdown). The build compiles
+// against own stand-ins of the few classes used (src/graal), so that it needs no download from Maven Central, which
+// often turns GitHub's build machines away. Nothing of src/graal goes into the jar.
+sourceSets {
+	graal { java { srcDir 'src/graal/java' } }
 }
 
 dependencies {
-	// Graal's polyglot API: at runtime it comes from Cobblemon (bundled there with Cobblemon's Showdown).
-	compileOnly 'org.graalvm.sdk:graal-sdk:22.3.0'
+	compileOnly sourceSets.graal.output
 }
 
 jar {
