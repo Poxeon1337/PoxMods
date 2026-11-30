@@ -1,0 +1,62 @@
+{
+ "ui.click_soft": {
+  "sounds": [
+   "poxinventory:ui/click_soft"
+  ]
+ },
+ "ui.release_soft": {
+  "sounds": [
+   "poxinventory:ui/release_soft"
+  ]
+ },
+ "ui.hover_tick": {
+  "sounds": [
+   "poxinventory:ui/hover_tick"
+  ]
+ },
+ "ui.danger": {
+  "sounds": [
+   "poxinventory:ui/danger"
+  ]
+ },
+ "ui.blocked": {
+  "sounds": [
+   "poxinventory:ui/blocked"
+  ]
+ },
+ "ui.broken": {
+  "sounds": [
+   "poxinventory:ui/broken"
+  ]
+ },
+ "ui.crack": {
+  "sounds": [
+   "poxinventory:ui/crack"
+  ]
+ },
+ "ui.repair": {
+  "sounds": [
+   "poxinventory:ui/repair"
+  ]
+ },
+ "ui.notch": {
+  "sounds": [
+   "poxinventory:ui/notch"
+  ]
+ },
+ "ui.zap": {
+  "sounds": [
+   "poxinventory:ui/zap"
+  ]
+ },
+ "ui.popout": {
+  "sounds": [
+   "poxinventory:ui/popout"
+  ]
+ },
+ "ui.ploink": {
+  "sounds": [
+   "poxinventory:ui/ploink"
+  ]
+ }
+}

@@ -1,0 +1,66 @@
+<style>
+.wp-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.wp-row:last-child { border-bottom: 0; }
+.wp-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.wp-row .t { flex: 1; min-width: 0; }
+.wp-row .t div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wp-row.off .t { opacity: .5; }
+.wp-row .btn.small { padding: 6px 9px; }
+</style>
+<section data-tab="poxmap">
+  <div class="card">
+    <h2>New waypoint where you stand</h2>
+    <div class="row" style="gap:8px"><input type="text" id="wp-name" placeholder="Name" style="flex:1"><button class="btn primary" id="wp-add">Add</button></div>
+  </div>
+  <div class="card">
+    <h2>Waypoints <span id="wp-count" class="muted"></span></h2>
+    <div class="row" style="gap:6px;margin-bottom:6px"><input type="search" id="wp-q" placeholder="Search" style="flex:1"></div>
+    <div id="wp-list" class="muted">–</div>
+  </div>
+</section>
+<script>
+const api = (p, b) => Pox.api("/api/m/poxmap/" + p, b === undefined ? {} : b);
+let list = [];
+function draw() {
+  const q = $("wp-q").value.trim().toLowerCase(), box = $("wp-list");
+  $("wp-count").textContent = list.length ? "(" + list.length + ")" : "";
+  const rows = list.filter(w => !q || w.name.toLowerCase().includes(q))
+    .sort((a, b) => (b.focus - a.focus) || ((a.dist ?? 1e9) - (b.dist ?? 1e9)));
+  box.className = rows.length ? "" : "muted";
+  box.innerHTML = rows.length ? "" : (list.length ? "Nothing matches" : "No waypoints in this world yet");
+  for (const w of rows) {
+    const row = document.createElement("div");
+    row.className = "wp-row" + (w.visible ? "" : " off");
+    row.innerHTML = `<span class="wp-dot" style="background:${w.color}"></span><div class="t"><div>${w.death ? "☠ " : ""}${Pox.esc(w.name)}</div>`
+      + `<div class="muted">${w.dist !== undefined ? w.dist + " m · " : ""}${w.x} ${w.y} ${w.z} · ${Pox.esc(w.dim)}</div></div>`;
+    const go = document.createElement("button");
+    go.className = "btn small" + (w.focus ? " primary" : "");
+    go.textContent = w.focus ? "Stop" : "Go";
+    go.title = "Guide me there (arrow and distance above the hotbar)";
+    go.onclick = () => act("go", w.i);
+    const vis = document.createElement("button");
+    vis.className = "btn small";
+    vis.textContent = w.visible ? "👁" : "–";
+    vis.title = "Show / hide the beam";
+    vis.onclick = () => act("visible", w.i);
+    const del = document.createElement("button");
+    del.className = "btn small danger";
+    del.textContent = "✕";
+    del.onclick = () => { if (confirm("Delete \"" + w.name + "\"?")) act("delete", w.i); };
+    row.append(go, vis, del);
+    box.appendChild(row);
+  }
+}
+async function act(what, i) {
+  try { const r = await api(what, { i }); list = r.list; draw(); } catch (e) {}
+}
+async function load() {
+  try { const r = await api("list"); list = r.list; if (!r.ok) { $("wp-list").textContent = r.message; return; } draw(); } catch (e) {}
+}
+$("wp-add").onclick = async () => {
+  try { const r = await api("add", { name: $("wp-name").value }); if (!r.ok) { Pox.toast("Waypoints", r.message); return; } list = r.list; $("wp-name").value = ""; draw(); Pox.toast("Waypoints", "Added where you stand"); } catch (e) {}
+};
+$("wp-q").oninput = draw;
+Pox.on("poxmap", "show", load);
+Pox.every(3000, () => { if (Pox.view === "poxmap") load(); });
+</script>

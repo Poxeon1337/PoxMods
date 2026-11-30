@@ -1,0 +1,62 @@
+{
+ "ui.click_soft": {
+  "sounds": [
+   "poxmon:ui/click_soft"
+  ]
+ },
+ "ui.release_soft": {
+  "sounds": [
+   "poxmon:ui/release_soft"
+  ]
+ },
+ "ui.hover_tick": {
+  "sounds": [
+   "poxmon:ui/hover_tick"
+  ]
+ },
+ "ui.danger": {
+  "sounds": [
+   "poxmon:ui/danger"
+  ]
+ },
+ "ui.blocked": {
+  "sounds": [
+   "poxmon:ui/blocked"
+  ]
+ },
+ "ui.broken": {
+  "sounds": [
+   "poxmon:ui/broken"
+  ]
+ },
+ "ui.crack": {
+  "sounds": [
+   "poxmon:ui/crack"
+  ]
+ },
+ "ui.repair": {
+  "sounds": [
+   "poxmon:ui/repair"
+  ]
+ },
+ "ui.notch": {
+  "sounds": [
+   "poxmon:ui/notch"
+  ]
+ },
+ "ui.zap": {
+  "sounds": [
+   "poxmon:ui/zap"
+  ]
+ },
+ "ui.popout": {
+  "sounds": [
+   "poxmon:ui/popout"
+  ]
+ },
+ "ui.ploink": {
+  "sounds": [
+   "poxmon:ui/ploink"
+  ]
+ }
+}

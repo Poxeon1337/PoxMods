@@ -1,0 +1,62 @@
+{
+ "ui.click_soft": {
+  "sounds": [
+   "poxchat:ui/click_soft"
+  ]
+ },
+ "ui.release_soft": {
+  "sounds": [
+   "poxchat:ui/release_soft"
+  ]
+ },
+ "ui.hover_tick": {
+  "sounds": [
+   "poxchat:ui/hover_tick"
+  ]
+ },
+ "ui.danger": {
+  "sounds": [
+   "poxchat:ui/danger"
+  ]
+ },
+ "ui.blocked": {
+  "sounds": [
+   "poxchat:ui/blocked"
+  ]
+ },
+ "ui.broken": {
+  "sounds": [
+   "poxchat:ui/broken"
+  ]
+ },
+ "ui.crack": {
+  "sounds": [
+   "poxchat:ui/crack"
+  ]
+ },
+ "ui.repair": {
+  "sounds": [
+   "poxchat:ui/repair"
+  ]
+ },
+ "ui.notch": {
+  "sounds": [
+   "poxchat:ui/notch"
+  ]
+ },
+ "ui.zap": {
+  "sounds": [
+   "poxchat:ui/zap"
+  ]
+ },
+ "ui.popout": {
+  "sounds": [
+   "poxchat:ui/popout"
+  ]
+ },
+ "ui.ploink": {
+  "sounds": [
+   "poxchat:ui/ploink"
+  ]
+ }
+}

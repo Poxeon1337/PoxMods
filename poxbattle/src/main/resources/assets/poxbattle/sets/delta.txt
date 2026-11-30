@@ -1,0 +1,1571 @@
+Clefgar @ Choice Scarf
+Ability: Unaware
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Moonblast
+- Shadow Ball
+- Energy Ball
+- Sludge Wave
+
+Shaykarp @ Focus Sash
+Ability: Fabled
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Seed Flare
+- Chilling Water
+- Leech Seed
+- Magical Leaf
+
+Grimmeon @ Life Orb
+Ability: Synchronize
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Nasty Plot
+- Alluring Voice
+- Dark Pulse
+- Focus Blast
+
+Mesprit-Delta @ Leftovers
+Ability: Toxic Chain
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Coil
+- Close Combat
+- Gunk Shot
+- Recover
+
+Lucaurus @ Life Orb
+Ability: Strong Jaw
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Crunch
+- Adamantine Molars
+- High Jump Kick
+
+Savage Scar @ Life Orb
+Ability: Protosynthesis
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Earthquake
+- Stone Edge
+- Dragon Claw
+
+Brawleon @ Life Orb
+Ability: Moxie
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Stone Edge
+- Knock Off
+
+Draceon @ Life Orb
+Ability: Mold Breaker
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Crimson Storm
+- Superpower
+- Iron Head
+
+Guardeon @ Leftovers
+Ability: Guardian
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Body Press
+- Spikes
+- Toxic
+- Head Smash
+
+Manteon @ Choice Band
+Ability: Dire Ambush
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Earthquake
+- Close Combat
+- First Impression
+- U-turn
+
+Eeveeon @ Life Orb
+Ability: Adaptability
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Double-Edge
+- Stomping Tantrum
+- Knock Off
+
+Obsideon @ Life Orb
+Ability: Rock Head
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Bulk Up
+- Head Smash
+- Superpower
+- Earthquake
+
+Ancieon @ Life Orb
+Ability: Pressure
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Headlong Rush
+- Ice Spinner
+- Close Combat
+
+Roserade-Delta @ Life Orb
+Ability: Sharpness
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Leaf Blade
+- Sacred Sword
+- Night Slash
+
+Wisphir @ Focus Sash
+Ability: Beast Boost
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Hurricane
+- Heat Wave
+- Thunderbolt
+
+Looming Tune @ Leftovers
+Ability: Protosynthesis
+EVs: 252 HP / 4 SpA / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Boomburst
+- Psychic
+- Roost
+
+Malevorus @ Heavy-Duty Boots
+Ability: Guts
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+- Moonrift Storm
+- Earth Power
+- Focus Blast
+- U-turn
+
+Iron Runner @ Life Orb
+Ability: Quark Drive
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Double-Edge
+- Iron Head
+- Drill Run
+
+Greninja-Omega @ Loaded Dice
+Ability: Battle Bond
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Superpower
+- Icicle Spear
+- Rock Slide
+
+Hoopa-Delta @ Life Orb
+Ability: Sand Rush
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Bulk Up
+- Knock Off
+- Earthquake
+- Sandstorm Sphere
+
+Tentacruel-Delta @ Choice Specs
+Ability: Motor Drive
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Ice Beam
+- Sludge Wave
+- Volt Switch
+
+Rotom-Dowse @ Life Orb
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Boomburst
+- Thunderbolt
+- Dark Pulse
+
+Rotom-Radio @ Life Orb
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Thunderbolt
+- Psychic
+- Signal Beam
+
+Gorebyss-Delta @ Life Orb
+Ability: Exalt
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Shell Smash
+- Moonblast
+- Earth Power
+- Ice Beam
+
+Huntail-Delta @ Life Orb
+Ability: Breach
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Shell Smash
+- Crunch
+- Close Combat
+- Iron Head
+
+Gorochu @ Choice Band
+Ability: Transistor
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Volt Tackle
+- Ice Fang
+- Extreme Speed
+- U-turn
+
+Gastrodon-Delta @ Toxic Orb
+Ability: Poison Heal
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Surf
+- Recover
+- Stealth Rock
+- Thunder Wave
+
+Ambipom-Delta @ Life Orb
+Ability: Technician
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Fake Out
+- Poltergeist
+- Double-Edge
+- U-turn
+
+Hover Pollen @ Life Orb
+Ability: Protosynthesis
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Nasty Plot
+- Energy Ball
+- Earth Power
+- Draco Meteor
+
+Golurk-Delta @ Assault Vest
+Ability: Contrary
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Planet Demolition
+- Close Combat
+- Poltergeist
+- Stone Edge
+
+Glimmora-Ultra @ Life Orb
+Ability: Volt Absorb
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Thunderbolt
+- Psychic
+- Earth Power
+
+Glimmora-Delta @ Choice Scarf
+Ability: Slush Rush
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Ice Beam
+- Earth Power
+- Power Gem
+- Energy Ball
+
+Raticate-Delta @ Leftovers
+Ability: Thick Fat
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Thunderbolt
+- Ice Beam
+- Thunder Wave
+- Synthesis
+
+Lochtrier @ Life Orb
+Ability: Abyssal Neigh
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Agility
+- Surf
+- Ice Beam
+- Energy Ball
+
+Iron Pilot-Dread @ Life Orb
+Ability: Afterburner
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Shift Gear
+- Supercell Slam
+- Close Combat
+- Iron Head
+
+Flygon-Delta @ Heavy-Duty Boots
+Ability: Chromatic Scales
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Quiver Dance
+- Draco Meteor
+- Earth Power
+- Bug Buzz
+
+Victini-Delta @ Choice Band
+Ability: Valor Heart
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- V-Ascend
+- V-create
+- Extreme Speed
+- U-turn
+
+Dragetsu @ Life Orb
+Ability: Shed Skin
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Dragon Energy
+- Fire Blast
+- Earth Power
+- Ice Beam
+
+Perrception @ Focus Sash
+Ability: Quick Wit
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Nasty Plot
+- Psychic
+- Thunderbolt
+- Dazzling Gleam
+
+Meloetta-Delta @ Life Orb
+Ability: Fervor Switch
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Calm Mind
+- Sparkling Aria
+- Fire Blast
+- Alluring Voice
+
+Curesola @ Life Orb
+Ability: Natural Cure
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Rock Polish
+- Moonblast
+- Earth Power
+- Energy Ball
+
+Arcanine-Delta @ Life Orb
+Ability: Intimidate
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Wave Crash
+- Close Combat
+- Flare Blitz
+
+Volcarona-Delta @ Heavy-Duty Boots
+Ability: Swarm
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Quiver Dance
+- Psychic
+- Bug Buzz
+- Fire Blast
+
+Charizard-Delta @ Choice Band
+Ability: Stoneheart
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Flare Blitz
+- Earthquake
+- Superpower
+- Dragon Claw
+
+Rogue Prince @ Life Orb
+Ability: Drizzle
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Surf
+- Psychic
+- Ice Beam
+
+Labsire @ Black Sludge
+Ability: Liquid Ooze
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Body Press
+- Recover
+- Stealth Rock
+- Toxic
+
+Snorlax-Delta-Winter @ Assault Vest
+Ability: Snow Warning
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Power Whip
+- Earthquake
+- Double-Edge
+- Superpower
+
+Snorlax-Delta-Spring @ Assault Vest
+Ability: Grassy Surge
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Power Whip
+- Earthquake
+- Double-Edge
+- Superpower
+
+Snorlax-Delta-Summer @ Assault Vest
+Ability: Thick Fat
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Power Whip
+- Earthquake
+- Double-Edge
+- Superpower
+
+Snorlax-Delta-Autumn @ Assault Vest
+Ability: Thick Fat
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Power Whip
+- Earthquake
+- Double-Edge
+- Superpower
+
+Snorlax-Delta-Cherry @ Assault Vest
+Ability: Unaware
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Power Whip
+- Earthquake
+- Double-Edge
+- Superpower
+
+Maestrot @ Heavy-Duty Boots
+Ability: Conductor
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Boomburst
+- Heat Wave
+- Hurricane
+
+Operettot @ Heavy-Duty Boots
+Ability: Performer
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Quiver Dance
+- Boomburst
+- Heat Wave
+- Hurricane
+
+Metagross-Delta @ Life Orb
+Ability: Bulletproof
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Rock Polish
+- Head Smash
+- Wood Hammer
+- Earthquake
+
+Polfeegeist @ Leftovers
+Ability: Sheltered Slumber
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+- Body Press
+- Strength Sap
+- Will-O-Wisp
+- Coffee Splatter
+
+Sableye-Delta @ Leftovers
+Ability: No Guard
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Hypnosis
+- Shadow Ball
+- Recover
+- Stealth Rock
+
+Turnizone @ Assault Vest
+Ability: Water Absorb
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+IVs: 0 Atk
+- Earth Power
+- Energy Ball
+- Sludge Bomb
+- Ancient Power
+
+Furret-Delta @ Leftovers
+Ability: Fur Coat
+EVs: 252 HP / 4 Def / 252 SpD
+Careful Nature
+- Ice Spinner
+- Knock Off
+- Bite of Winter
+- Toxic
+
+Palossand-Delta @ Leftovers
+Ability: Aroma Veil
+EVs: 252 HP / 4 SpA / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Peculiar Candy
+- Earth Power
+- Recover
+
+Gogoat-Delta @ Flame Orb
+Ability: Guts
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Bulk Up
+- Double-Edge
+- Earthquake
+- Heavy Slam
+
+Perrgatory @ Focus Sash
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Reckoning
+- Hyper Voice
+- Power Gem
+
+Azumarill-Delta @ Choice Band
+Ability: Thick Fat
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Icicle Flail
+- Superpower
+- Play Rough
+- Ice Shard
+
+Falinks-Delta @ Life Orb
+Ability: Filter
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- No Retreat
+- Close Combat
+- Heavy Slam
+- Stone Edge
+
+Shaymin-Delta-Sky @ Heavy-Duty Boots
+Ability: Serene Grace
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Snow Flare
+- Earth Power
+- Energy Ball
+- Air Slash
+
+Emolga-Delta @ Focus Sash
+Ability: Hustle
+EVs: 252 HP / 4 Def / 252 Spe
+Jolly Nature
+- Soul Sap
+- Dual Wingbeat
+- Thunder Wave
+- Roost
+
+Heliolisk-Ultra @ Choice Specs
+Ability: Solar Power
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+- Energy Ball
+- Hyper Voice
+- Focus Blast
+- U-turn
+
+Iron Revival @ Heavy-Duty Boots
+Ability: Quark Drive
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Refraction Reactor
+- Hurricane
+- Focus Blast
+
+Iron Storm @ Life Orb
+Ability: Quark Drive
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Brave Bird
+- Titanium Tempest
+- Body Press
+
+Rising Phoenix @ Life Orb
+Ability: Protosynthesis
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Flare Blitz
+- High Jump Kick
+- Head Smash
+
+Whirling Abyss @ Life Orb
+Ability: Protosynthesis
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Tidal Trance
+- Expanding Force
+- Ice Beam
+
+Mewthree @ Life Orb
+Ability: Pressure
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Retribution
+- Ice Beam
+- Fire Blast
+
+Kyurem-Original @ Life Orb
+Ability: Boundless
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Fusion Finale
+- Fusion Flare
+- Earth Power
+- Ice Beam
+
+Hattirage @ Heavy-Duty Boots
+Ability: Magician
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Dazzling Gleam
+- Giga Drain
+
+Etherion @ Life Orb
+Ability: Renegade
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Shadow Claw
+- Smart Strike
+
+Grimorgon @ Life Orb
+Ability: Intimidate
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Rock Polish
+- Head Smash
+- Superpower
+- Earthquake
+
+Jirachi-Delta @ Choice Band
+Ability: Wish Reaper
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Knock Off
+- Meteor Mash
+- Ice Punch
+- U-turn
+
+Zeraora-Delta @ Heavy-Duty Boots
+Ability: Unburden
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Bulk Up
+- Flare Blitz
+- Close Combat
+- Plasma Fists
+
+Cresselia-Delta @ Heavy-Duty Boots
+Ability: Serene Grace
+EVs: 252 HP / 4 SpA / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Fire Blast
+- Ice Beam
+- Moonlight
+
+Chimecho-Delta @ Life Orb
+Ability: Levitate
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Nasty Plot
+- Psychic
+- The Bell Tolls
+- Energy Ball
+
+Ogerpon-Shadowcrest @ Life Orb
+Ability: Cursed Body
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Wood Hammer
+- Superpower
+- Knock Off
+
+Meloetta-Omega-Amped @ Life Orb
+Ability: Crescendo Switch
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Thunderbolt
+- Alluring Voice
+- Energy Ball
+
+Dunecargo @ Life Orb
+Ability: Earth Eater
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Shell Smash
+- Earthquake
+- Stone Edge
+- Body Press
+
+Staralyx @ Choice Specs
+Ability: Heatproof
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Psychic
+- Flash Cannon
+- Thunderbolt
+- Volt Switch
+
+Zephior @ Focus Sash
+Ability: Tempest Veil
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Hurricane
+- Heat Wave
+- Thunderbolt
+
+Miraiton @ Life Orb
+Ability: Hadron Cell
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Swords Dance
+- Gigaton Hammer
+- Supercell Slam
+- Brick Break
+
+Koraiton @ Life Orb
+Ability: Orichalcum Scale
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Bulk Up
+- Collision Course
+- Play Rough
+- Flare Blitz
+
+Regiroot @ Assault Vest
+Ability: Overgrow
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Power Whip
+- Superpower
+- Double-Edge
+- Seed Bomb
+
+Regisurge @ Choice Scarf
+Ability: Water Absorb
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Surf
+- Ice Beam
+- Focus Blast
+- Ancient Power
+
+Regiblaze @ Choice Scarf
+Ability: Flash Fire
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Fire Blast
+- Focus Blast
+- Ancient Power
+- Sludge Bomb
+
+Regipsych @ Life Orb
+Ability: Mind Dive
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+IVs: 0 Atk
+- Calm Mind
+- Psychic
+- Focus Blast
+- Shadow Ball
+
+Diancie-Sapphire @ Leftovers
+Ability: Clear Body
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Body Press
+- Stealth Rock
+- Toxic
+- Sapphire Storm
+
+Ursasola @ Heavy-Duty Boots
+Ability: Bulletproof
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Swords Dance
+- Flare Blitz
+- Earthquake
+- Close Combat
+
+Ursasola-Solarflare @ Heavy-Duty Boots
+Ability: Mind's Eye
+EVs: 252 HP / 252 Def / 4 SpA
+Bold Nature
+IVs: 0 Atk
+- Calm Mind
+- Fire Blast
+- Hyper Voice
+- Morning Sun
+
+Rawstrunt @ Life Orb
+Ability: Burn Berserker
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Flare Blitz
+- Searing Chain
+- Phantom Force
+- Will-O-Wisp
+
+Cherirunt @ Choice Specs
+Ability: Paralysis Phantom
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Stunning Chain
+- Shadow Ball
+- Volt Switch
+- Thunderbolt
+
+Chestorunt @ Leftovers
+Ability: Sleep Sentinel
+EVs: 252 HP / 252 Def / 4 SpD
+Bold Nature
+IVs: 0 Atk
+- Hypnotic Chain
+- Rest
+- Shadow Ball
+- Yawn
+
+Persimrunt @ Leftovers
+Ability: Confusion Conjurer
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Chaotic Chain
+- Recover
+- Shadow Ball
+- Signal Beam
+
+Galvantula-Delta @ Choice Scarf
+Ability: Compound Eyes
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Fire Blast
+- Bug Buzz
+- Energy Ball
+- Volt Switch
+
+Chandelure-Delta @ Life Orb
+Ability: Volt Absorb
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Thunderbolt
+- Shadow Ball
+- Fire Blast
+
+Cobalion-Delta @ Leftovers
+Ability: Redress
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Body Press
+- Stealth Rock
+- Thunder Wave
+- Close Combat
+
+Virizion-Delta @ Leftovers
+Ability: Redress
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Ice Beam
+- Synthesis
+- Toxic
+- Focus Blast
+
+Iron Moon @ Life Orb
+Ability: Quark Drive
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Selene Pulse
+- Psychic
+- Focus Blast
+
+Striding Sun @ Life Orb
+Ability: Protosynthesis
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Helios Storm
+- Flare Blitz
+- Iron Head
+
+Magearna-Original-Delta @ Life Orb
+Ability: Hollow-Heart
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Shift Gear
+- Spectre Cannon
+- Flash Cannon
+- Ice Beam
+
+Vrelie-Delta @ Choice Band
+Ability: Toxic Chain
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Poltergeist
+- Gunk Shot
+- Ice Punch
+- U-turn
+
+Urshifu-Flash-Strike @ Life Orb
+Ability: Unseen Fist
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Supercell Slam
+- Ice Punch
+
+Glacierus @ Heavy-Duty Boots
+Ability: Prankster
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Ice Beam
+- Focus Blast
+- Sludge Wave
+
+Glacierus-Therian @ Heavy-Duty Boots
+Ability: Icebound
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Ice Spinner
+- Superpower
+- Knock Off
+
+Celebi-Delta @ Heavy-Duty Boots
+Ability: Trace
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Ice Beam
+- Earth Power
+- Shadow Ball
+
+Flaring Quill @ Choice Scarf
+Ability: Protosynthesis
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Flare Blitz
+- Earthquake
+- Stone Edge
+- Crunch
+
+Slakoth-ATOM @ Leftovers
+Ability: Levitate
+EVs: 252 HP / 4 Atk / 252 SpD
+Careful Nature
+- Bulk Up
+- Double-Edge
+- Zen Headbutt
+- Slack Off
+
+Amoonguss-ATOM @ Leftovers
+Ability: Effect Spore
+EVs: 252 HP / 252 Def / 4 SpA
+Bold Nature
+IVs: 0 Atk
+- Calm Mind
+- Psychic
+- Beast Mine
+- Synthesis
+
+Gallade-ATOM @ Life Orb
+Ability: Justified
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Close Combat
+- Play Rough
+- Earthquake
+
+Gardevoir-ATOM @ Heavy-Duty Boots
+Ability: Justified
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Swords Dance
+- Play Rough
+- Sacred Sword
+- Dual Wingbeat
+
+Lotad-ATOM @ Leftovers
+Ability: Speed Boost
+EVs: 252 HP / 4 Def / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Surf
+- Thunderbolt
+- Thunder Wave
+- Synthesis
+
+Wynaut-ATOM @ Assault Vest
+Ability: Unnerve
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Ice Hammer
+- Psychic Fangs
+- Knock Off
+- Iron Head
+
+Pachirisu-ATOM @ Choice Band
+Ability: Infiltrator
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Knock Off
+- Wild Charge
+- Play Rough
+- U-turn
+
+Tandemaus-ATOM @ Choice Scarf
+Ability: Hustle
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Population Bomb
+- Poltergeist
+- Low Kick
+- U-turn
+
+Terapagos-ATOM @ Choice Band
+Ability: Cosmo Shift
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Double-Edge
+- Earthquake
+- Flare Blitz
+- Ice Spinner
+
+Spinda-ATOM @ Life Orb
+Ability: Tangled Feet
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Double-Edge
+- Superpower
+- Sucker Punch
+- Ice Spinner
+
+Apex Tyrant @ Life Orb
+Ability: Protosynthesis
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Bulk Up
+- Superpower
+- Annihilate
+- Earthquake
+
+Girashadow @ Life Orb
+Ability: Shadow Wick
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Close Combat
+- Ice Punch
+- Shadow Punch
+
+Silent Sting @ Heavy-Duty Boots
+Ability: Intercept
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Dragon Dance
+- Megahorn
+- Dragon Claw
+- Drill Run
+
+Iron Sentinel @ Heavy-Duty Boots
+Ability: Sky Ward
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+- Surf
+- Hurricane
+- Disarming Voice
+- Flip Turn
+
+Appletun-Ultra @ Assault Vest
+Ability: Thick Fat
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+- Sludge Bomb
+- Draco Meteor
+- Body Press
+- Apple Acid
+
+Flapple-Ultra @ Life Orb
+Ability: Hustle
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Dragon Dance
+- Grav Venom
+- Outrage
+- Grav Apple
+
+Hydrapple-Ultra @ Life Orb
+Ability: Spoiled Goods
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+IVs: 0 Atk
+- Nasty Plot
+- Sludge Bomb
+- Earth Power
+- Draco Meteor
+
+Sevygarde @ Choice Scarf
+Ability: Shed Skin
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Earth Power
+- Sludge Wave
+- Focus Blast
+- Dragon Pulse
+
+Trapinch-ATOM @ Assault Vest
+Ability: Strong Jaw
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Crabhammer
+- Superpower
+- Ice Fang
+- First Impression
+
+Calyrex-Wave @ Leftovers
+Ability: As One (Lochtrier)
+EVs: 252 HP / 4 SpA / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Tidal Flood
+- Psychic
+- Moonlight
+
+Gholdengo-Omega @ Life Orb
+Ability: Weeding
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Full Blossom
+- Power Gem
+- Focus Blast
+
+Reuniclus-Ultra @ Choice Band
+Ability: Overcoat
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Superpower
+- Poison Jab
+- Ice Punch
+- Knock Off
+
+Buizel-ATOM @ Life Orb
+Ability: Water Veil
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Wave Crash
+- Flare Blitz
+- Ice Spinner
+- Flip Turn
+
+Shaymin-Omega @ Choice Specs
+Ability: Static
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Earth Power
+- Seed Flare
+- Volt Switch
+
+Shaymin-Omega-Sky @ Heavy-Duty Boots
+Ability: Unchained
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Thunderbolt
+- Air Slash
+- Dazzling Gleam
+- Volt Switch
+
+Ampharia @ Life Orb
+Ability: Pixilate
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Tail Glow
+- Alluring Voice
+- Thunderbolt
+- Fire Blast
+
+Hoopa-Omega @ Life Orb
+Ability: Storm Drain
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Nasty Plot
+- Surf
+- Psychic
+- Ice Beam
+
+Hoopa-Omega-Unbound @ Choice Scarf
+Ability: Emperor Wake
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Hydroswirl Fury
+- Knock Off
+- Gunk Shot
+- Brick Break
+
+Sunken Realm @ Choice Specs
+Ability: Protosynthesis
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+IVs: 0 Atk
+- Water Spout
+- Shadow Ball
+- Ice Beam
+- Energy Ball
+
+Uxie-Omega @ Heavy-Duty Boots
+Ability: Magic Guard
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Hurricane
+- Earth Power
+- Thunderbolt
+
+Mesprit-Omega @ Life Orb
+Ability: Natural Cure
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Energy Ball
+- Ice Beam
+- Earth Power
+
+Azelf-Omega @ Heavy-Duty Boots
+Ability: Flash Fire
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Flare Blitz
+- Ice Punch
+- Knock Off
+- U-turn
+
+Vrelie-Omega @ Life Orb
+Ability: Speed Boost
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Azure Storm
+- Ice Beam
+- Earth Power
+
+Celesteelurk @ Life Orb
+Ability: Levitate
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Autotomize
+- Earthquake
+- Heavy Slam
+- Stone Edge
+
+Chatirisu @ Heavy-Duty Boots
+Ability: Volt Absorb
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Brave Bird
+- Wild Charge
+- U-turn
+- Facade
+
+Deciraptor @ Leftovers
+Ability: Contrary
+EVs: 252 HP / 252 Atk / 4 Spe
+Adamant Nature
+- Close Combat
+- Brave Bird
+- Knock Off
+- U-turn
+
+Draganium @ Choice Scarf
+Ability: Multiscale
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Alluring Voice
+- Earth Power
+- Energy Ball
+- Draco Meteor
+
+Basculalie @ Choice Scarf
+Ability: Swift Swim
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Ice Spinner
+- Head Smash
+- Psychic Fangs
+- Flip Turn
+
+Gougeon @ Leftovers
+Ability: Mold Breaker
+EVs: 252 HP / 4 Atk / 252 Def
+Impish Nature
+- Bulk Up
+- Flare Blitz
+- Earthquake
+- Morning Sun
+
+Meowsette @ Life Orb
+Ability: Shadow Puppeteer
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Psychic
+- Shadow Ball
+- Energy Ball
+
+Mr. Crime @ Life Orb
+Ability: Screen Cleaner
+EVs: 4 HP / 252 SpA / 252 Spe
+Modest Nature
+IVs: 0 Atk
+- Shell Smash
+- Shadow Ball
+- Sludge Wave
+- Dark Pulse
+
+Musharna-Unbound @ Leftovers
+Ability: Wonder Mist
+EVs: 252 HP / 4 SpA / 252 SpD
+Calm Nature
+IVs: 0 Atk
+- Calm Mind
+- Psychic
+- Moonblast
+- Moonlight
+
+Absovoir-Flare @ Life Orb
+Ability: Magic Bounce
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Doomcutter
+- Zen Headbutt
+- Fire Punch
+
+Absovoir-Plasma @ Life Orb
+Ability: Serene Grace
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Psychic
+- Doomfall
+- Focus Blast
+
+Bolteon @ Life Orb
+Ability: Mold Breaker
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Thunderbolt
+- Dark Pulse
+- Hyper Voice
+
+Wakeon @ Heavy-Duty Boots
+Ability: Mold Breaker
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Calm Mind
+- Ice Beam
+- Surf
+- Shadow Ball
+
+Zaciape @ Life Orb
+Ability: Autonomous Blade
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Behemoth Blade
+- Supercell Slam
+- Earthquake
+
+Chi-Yu-Delta @ Life Orb
+Ability: Beads of Corruption
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Sludge Wave
+- Dark Pulse
+- Fire Blast
+
+Guilloqueen @ Life Orb
+Ability: Checkmate
+EVs: 4 HP / 252 Atk / 252 Spe
+Adamant Nature
+- Swords Dance
+- Iron Head
+- Return
+- Sacred Sword
+
+Darkrai-ATOM @ Heavy-Duty Boots
+Ability: Photonomy
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Nasty Plot
+- Fire Blast
+- Ice Beam
+- Dark Pulse
+
+Cresselia-Bloodmoon @ Choice Specs
+Ability: Levitate
+EVs: 252 HP / 252 SpA / 4 SpD
+Modest Nature
+IVs: 0 Atk
+- Dark Pulse
+- Ice Beam
+- Moonblast
+- Energy Ball
+
+Chien-Pao-Delta @ Life Orb
+Ability: Sword of Corruption
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Wild Charge
+- Ice Spinner
+- Sacred Sword
+
+Wo-Chien-Delta @ Choice Scarf
+Ability: Tablets of Corruption
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+IVs: 0 Atk
+- Water Spout
+- Ice Beam
+- Dark Pulse
+- Energy Ball
+
+Ting-Lu-Delta @ Leftovers
+Ability: Vessel of Corruption
+EVs: 252 HP / 252 Def / 4 SpD
+Impish Nature
+- Body Press
+- Stealth Rock
+- Taunt
+- Heavy Slam
+
+Empoleon-Delta @ Life Orb
+Ability: Royal Proxy
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Swords Dance
+- Knock Off
+- Iron Head
+- Earthquake
+
+Iron Helix @ Focus Sash
+Ability: Effluence
+EVs: 4 HP / 252 Atk / 252 Spe
+Jolly Nature
+- Superpower
+- Poison Jab
+- Zen Headbutt
+- Knock Off

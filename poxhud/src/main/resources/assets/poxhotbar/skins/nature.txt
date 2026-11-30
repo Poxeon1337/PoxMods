@@ -1,0 +1,6 @@
+scale 3
+socket 0 0 84 84 28
+tile 88 0 288 288
+plate 2E4428F8 101A0FF8
+rim D6E28CFF 6E8C3CFF
+label E8F2C8FF

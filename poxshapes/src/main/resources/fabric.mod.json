@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "poxshapes",
+	"version": "${version}",
+	"name": "PoxShapes",
+	"description": "Client-side building guides: circles, ellipses, spheres, domes, cylinders, cones, torus, arches and more as translucent cubes. Cubes vanish where you placed a block. Works on any server.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxshapes/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.poxshapes.PoxShapes",
+			"dev.poxshapes.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.poxshapes.ModMenuIntegration"
+		]
+	},
+	"accessWidener": "poxshapes.accesswidener",
+	"mixins": [
+		"poxshapes.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}

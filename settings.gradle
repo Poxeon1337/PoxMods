@@ -1,0 +1,21 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		mavenCentral()
+		gradlePluginPortal()
+	}
+}
+
+rootProject.name = 'PoxMods'
+
+include 'poxchat'
+include 'poxinventory'
+include 'poxjournal'
+include 'poxmap'
+include 'poxshapes'
+include 'poxmon'
+include 'poxhud'
+include 'poxbattle'

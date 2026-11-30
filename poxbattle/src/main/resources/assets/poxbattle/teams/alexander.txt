@@ -1,0 +1,53 @@
+Glimmora @ Focus Sash
+Ability: Toxic Debris
+EVs: 4 HP / 252 SpA / 252 Spe
+Timid Nature
+- Mortal Spin
+- Stealth Rock
+- Earth Power
+- Power Gem
+
+Grimmsnarl-Delta @ Life Orb
+Ability: Technician
+EVs: 252 Atk / 4 SpD / 252 Spe
+Adamant Nature
+- Ice Shard
+- Icicle Crash
+- Drain Punch
+- Bulk Up
+
+Slaughtermaus @ Slaughtermausite
+Ability: Vorpal
+EVs: 252 Atk / 4 SpA / 252 Spe
+Jolly Nature
+- Barbaric Incision
+- Cross Poison
+- Swords Dance
+- Low Kick
+
+Dragascue @ Choice Band
+Ability: Refrigerate
+EVs: 252 Atk / 252 Spe
+Jolly Nature
+- Dragon Darts
+- Quick Attack
+- Body Slam
+- U-turn
+
+Ceruledge @ Focus Sash
+Ability: Weak Armor
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Swords Dance
+- Bitter Blade
+- Poltergeist
+- Shadow Sneak
+
+Raging Bolt @ Booster Energy
+Ability: Protosynthesis
+EVs: 4 Atk / 252 SpA / 252 Spe
+Modest Nature
+- Thunderclap
+- Calm Mind
+- Dragon Pulse
+- Thunderbolt

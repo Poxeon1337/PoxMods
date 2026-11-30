@@ -1,0 +1,36 @@
+{
+	"schemaVersion": 1,
+	"id": "poxbattle",
+	"version": "${version}",
+	"name": "PoxBattle",
+	"description": "Pokemon battle simulator for Cobblemon (and the Cobblemon Delta forms): build teams freely, then fight 6 vs 6 against trainers from easy to expert. Battles run on Cobblemon's own Showdown engine. Fully client side.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxbattle/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxbattle.PoxBattle"
+		],
+		"modmenu": [
+			"dev.pox.poxbattle.ModMenuEntry"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*",
+		"cobblemon": ">=1.8.0"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
+}

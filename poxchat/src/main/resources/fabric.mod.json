@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "poxchat",
+	"version": "${version}",
+	"name": "PoxChat",
+	"description": "A better chat for servers: tabs with own rules (and \"/p\"-style prefixes for what you type in them), highlighted name and keywords, a searchable history per server, merged and hidden spam, Windows notifications while the game is in the background. Fully client side; server chat formats and other chat mods keep working.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxchat/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxchat.PoxChat",
+			"dev.pox.poxchat.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.poxchat.core.PublicModMenu"
+		]
+	},
+	"mixins": [
+		"poxchat.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"accessWidener": "poxchat.accesswidener"
+}

@@ -1,0 +1,6 @@
+{
+  "providers": [
+    { "type": "ttf", "file": "poxjournal:fell_sc.ttf", "size": 16, "oversample": 4.0, "shift": [0, 0] },
+    { "type": "reference", "id": "minecraft:default" }
+  ]
+}

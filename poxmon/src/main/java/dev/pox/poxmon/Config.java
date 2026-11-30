@@ -1,0 +1,91 @@
+package dev.pox.poxmon;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** PoxMon settings, stored in config/poxmon/config.json. Saved immediately on every change. */
+public final class Config {
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+	private static Config instance = new Config();
+
+	// PC (owner's choice: drafts A + B)
+	/** PoxMon's own PC (owner 2026-11-30: draft 11, stage in the glass look) instead of Cobblemon's screen. */
+	public boolean glassPc = true;
+	public boolean pcPanel = true;
+	/** Panel side: true = right of the PC, false = left. */
+	public boolean pcPanelRight = true;
+	public boolean pcBadges = true;
+	public boolean pcHighlightBar = true;
+	public boolean pcMoves = true;
+
+	// breeding
+	public boolean leaveOutNeutered = true;
+	/** The planner's target, kept between sessions. */
+	public Target target = new Target();
+
+	// daycare
+	public boolean daycarePanel = true;
+
+	// battle
+	public boolean moveTooltips = true;
+	public boolean opponentPanel = true;
+	public boolean statPanel = true;
+	public boolean catchPanel = true;
+	/** Damage panel in battle (owner 2026-11-29: on by default, switch in the settings). */
+	public boolean damagePanel = true;
+	public boolean switchPreview = true;
+
+	// over time (owner's picks 2026-11-29)
+	public boolean catchRating = true;
+	public boolean counterPanel = true;
+	public boolean evPanel = true;
+	public boolean cleanupHints = true;
+
+	// interface
+	public boolean tooltips = true;
+	public boolean uiSounds = true;
+	public boolean hoverSounds = true;
+
+	/** Breeding target. species: Cobblemon id like "cobblemon:eevee"; empty fields mean "any". */
+	public static final class Target {
+		public String species = "";
+		public String nature = "";
+		public boolean hiddenAbility = false;
+		/** Per stat (HP, Atk, Def, SpA, SpD, Spe): true = wants 31. */
+		public boolean[] perfect = {true, true, true, true, true, true};
+	}
+
+	public static Config get() {
+		return instance;
+	}
+
+	public static Path dir() {
+		return FabricLoader.getInstance().getConfigDir().resolve("poxmon");
+	}
+
+	public static void load() {
+		Path f = dir().resolve("config.json");
+		try {
+			if (Files.exists(f)) instance = GSON.fromJson(Files.readString(f), Config.class);
+		} catch (Exception e) {
+			PoxMon.LOG.warn("PoxMon: could not read {}: {}", f, e.toString());
+		}
+		if (instance == null) instance = new Config();
+		if (instance.target == null) instance.target = new Target();
+		if (instance.target.perfect == null || instance.target.perfect.length != 6) instance.target.perfect = new boolean[] {true, true, true, true, true, true};
+	}
+
+	public void save() {
+		try {
+			Files.createDirectories(dir());
+			Files.writeString(dir().resolve("config.json"), GSON.toJson(this));
+		} catch (Exception e) {
+			PoxMon.LOG.warn("PoxMon: could not save the settings: {}", e.toString());
+		}
+		PoxMon.applyUiSettings();
+	}
+}

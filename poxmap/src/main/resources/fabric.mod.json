@@ -1,0 +1,40 @@
+{
+	"schemaVersion": 1,
+	"id": "poxmap",
+	"version": "${version}",
+	"name": "PoxMap",
+	"description": "A 3D map of the world you explored, in a window you can turn and zoom: the surface of every chunk you loaded, cave walls you saw yourself, waypoints with beams in the world, and a zoom key. Shows no players, no mobs and nothing you have not seen. Fully client side.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxmap/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxmap.PoxMap",
+			"dev.pox.poxmap.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.poxmap.core.PublicModMenu"
+		]
+	},
+	"mixins": [
+		"poxmap.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"accessWidener": "poxmap.accesswidener"
+}

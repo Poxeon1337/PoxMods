@@ -1,0 +1,5 @@
+base { archivesName = 'PoxHud' }
+
+loom {
+	accessWidenerPath = file("src/main/resources/poxhud.accesswidener")
+}

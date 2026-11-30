@@ -1,0 +1,9 @@
+base { archivesName = 'PoxChat' }
+
+jar {
+	from(rootProject.file("LICENSE"))
+}
+
+loom {
+	accessWidenerPath = file("src/main/resources/poxchat.accesswidener")
+}

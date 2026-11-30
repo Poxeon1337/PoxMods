@@ -1,0 +1,79 @@
+<style>
+.ps-p { border-bottom: 1px solid var(--border); padding: 8px 0; }
+.ps-p:last-child { border-bottom: 0; }
+.ps-head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 600; }
+.ps-body { margin-top: 6px; }
+.ps-mat { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 4px; }
+.ps-mat td, .ps-mat th { padding: 4px 2px; text-align: right; border-bottom: 1px solid var(--border); }
+.ps-mat td:first-child, .ps-mat th:first-child { text-align: left; }
+.ps-mat th { color: var(--muted); font-weight: 500; }
+.ps-get { color: var(--warn); }
+</style>
+<section data-tab="poxshapes">
+  <div class="card">
+    <h2>Projects</h2>
+    <div id="ps-list" class="muted">–</div>
+  </div>
+  <div class="card">
+    <h2>Zones</h2>
+    <div id="ps-zones" class="muted">–</div>
+  </div>
+</section>
+<script>
+const api = (p, b) => Pox.api("/api/m/poxshapes/" + p, b || {});
+let open = Pox.store("psOpen") || "", data = { projects: [], zones: [] };
+function draw() {
+  const box = $("ps-list");
+  box.className = data.projects.length ? "" : "muted";
+  box.innerHTML = data.projects.length ? "" : "No projects yet (PoxShapes > Plan in the game).";
+  for (const p of data.projects) {
+    const d = document.createElement("div");
+    d.className = "ps-p";
+    const done = p.checklist.filter(c => c.done).length;
+    const head = document.createElement("div");
+    head.className = "ps-head";
+    head.innerHTML = `<span>${Pox.esc(p.name)}</span><span class="muted">${p.shapes.length} shapes · ${done}/${p.checklist.length} ${p.name === open ? "▴" : "▾"}</span>`;
+    head.onclick = () => { open = open === p.name ? "" : p.name; Pox.store("psOpen", open); load("detail"); };
+    d.appendChild(head);
+    if (p.name === open) {
+      const body = document.createElement("div");
+      body.className = "ps-body";
+      if (p.notes) body.insertAdjacentHTML("beforeend", `<div class="muted" style="white-space:pre-wrap;margin-bottom:6px">${Pox.esc(p.notes)}</div>`);
+      p.checklist.forEach((c, i) => {
+        const row = document.createElement("label");
+        row.className = "sw";
+        row.innerHTML = `<span style="${c.done ? "color:var(--muted);text-decoration:line-through" : ""}">${Pox.esc(c.text)}</span>`;
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = c.done;
+        cb.onchange = () => load("tick", { project: p.name, i });
+        row.appendChild(cb);
+        body.appendChild(row);
+      });
+      const add = document.createElement("div");
+      add.className = "row";
+      add.style.gap = "6px";
+      add.innerHTML = '<input type="text" placeholder="New to-do line" style="flex:1"><button class="btn small primary">Add</button>';
+      add.querySelector("button").onclick = () => { const t = add.querySelector("input").value.trim(); if (t) load("add", { project: p.name, text: t }); };
+      body.appendChild(add);
+      if (p.materials && p.materials.length) {
+        const rows = p.materials.sort((a, b) => b.toGet - a.toGet || b.left - a.left).map(m =>
+          `<tr><td>${Pox.esc(m.name)}</td><td>${m.left}</td><td>${m.have}</td><td>${m.chest}</td><td class="${m.toGet ? "ps-get" : ""}">${m.toGet || "✓"}</td></tr>`).join("");
+        body.insertAdjacentHTML("beforeend", `<div class="muted" style="margin-top:10px">Materials</div><table class="ps-mat"><tr><th>Block</th><th>Needed</th><th>Have</th><th>Chests</th><th>Get</th></tr>${rows}</table>`);
+      } else if (p.shapes.length) body.insertAdjacentHTML("beforeend", '<div class="muted" style="margin-top:8px">Shapes: ' + p.shapes.map(Pox.esc).join(", ") + "</div>");
+      d.appendChild(body);
+    }
+    box.appendChild(d);
+  }
+  const zb = $("ps-zones");
+  zb.className = data.zones.length ? "" : "muted";
+  zb.innerHTML = data.zones.length ? data.zones.sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)).map(z =>
+    `<div class="kv"><span><span style="color:${z.color}">■</span> ${Pox.esc(z.name)}${z.owner ? ' <span class="muted">· ' + Pox.esc(z.owner) + "</span>" : ""}${z.inside ? ' <span class="badge good">here</span>' : ""}</span>`
+    + `<span class="muted">${Pox.esc(z.size)}${z.dist !== undefined ? " · " + z.dist + " m" : ""}</span></div>`).join("") : "No zones";
+}
+async function load(what, b) {
+  try { data = await api(what || "detail", Object.assign({ project: open }, b || {})); draw(); } catch (e) {}
+}
+Pox.on("poxshapes", "show", () => load("detail"));
+Pox.every(6000, () => { if (Pox.view === "poxshapes" && !document.activeElement.matches("input[type=text]")) load("detail"); });
+</script>

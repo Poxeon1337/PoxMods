@@ -1,0 +1,38 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: microsoft
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: chmod +x gradlew && ./gradlew build --no-daemon
+      - name: Collect jars
+        run: |
+          mkdir -p out
+          for d in */build/libs; do
+            for j in $d/*.jar; do case "$j" in *-sources.jar|*-dev.jar) ;; *) cp "$j" out/ ;; esac; done
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mods
+          path: out/*.jar
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/*.jar --title "$GITHUB_REF_NAME" --generate-notes

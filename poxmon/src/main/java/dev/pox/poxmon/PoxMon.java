@@ -1,0 +1,84 @@
+package dev.pox.poxmon;
+
+import dev.pox.poxmon.battle.BattleHelp;
+import dev.pox.poxmon.breed.PlannerScreen;
+import dev.pox.poxmon.cobble.Cobble;
+import dev.pox.poxmon.daycare.Daycare;
+import dev.pox.poxmon.pc.PcOverlay;
+import dev.pox.poxmon.ui.UiSettings;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * PoxMon: everything for Cobblemon in one client mod. Without Cobblemon only the hub tile (with a hint) exists.
+ * Cobblemon is never referenced at compile time; all of it goes through {@link dev.pox.poxmon.cobble.R}.
+ */
+public final class PoxMon implements ClientModInitializer {
+	public static final String MOD_ID = "poxmon";
+	public static final Logger LOG = LoggerFactory.getLogger("PoxMon");
+
+	public static KeyBinding plannerKey, calcKey, panelKey;
+
+	@Override
+	public void onInitializeClient() {
+		Config.load();
+		UiSettings.MOD_ID = MOD_ID;
+		UiSettings.ICON_ATLAS = "/assets/poxmon/textures/gui/icons.png";
+		applyUiSettings();
+		if (!Cobble.LOADED) {
+			LOG.info("PoxMon: Cobblemon is not installed; only the hint is shown");
+			return;
+		}
+		plannerKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.planner", InputUtil.Type.KEYSYM,
+			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		calcKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.calc", InputUtil.Type.KEYSYM,
+			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		panelKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.pcpanel", InputUtil.Type.KEYSYM,
+			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			while (plannerKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new PlannerScreen(null));
+			while (calcKey.wasPressed()) BattleHelp.toggleDamage();
+			try {
+				dev.pox.poxmon.battle.BattleLog.tick();
+				dev.pox.poxmon.track.Tracker.tick(mc);
+			} catch (Throwable t) {
+				LOG.warn("PoxMon: tick failed: {}", t.toString());
+			}
+		});
+		ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
+			try {
+				PcOverlay.attach(screen);
+				Daycare.attach(screen);
+				BattleHelp.attach(screen);
+				dev.pox.poxmon.pc.GlassPc.maybeReplace(mc, screen); // last: may open PoxMon's PC instead
+			} catch (Throwable t) {
+				LOG.warn("PoxMon: overlay failed for {}: {}", screen.getClass().getName(), t.toString());
+			}
+		});
+		HudRenderCallback.EVENT.register(BattleHelp::hud);
+		HudRenderCallback.EVENT.register((g, t) -> {
+			try {
+				dev.pox.poxmon.track.Tracker.hud(g);
+			} catch (Throwable e) {
+				LOG.warn("PoxMon: hud failed: {}", e.toString());
+			}
+		});
+		BattleHelp.declarePanels();
+		dev.pox.poxmon.track.Tracker.declarePanels();
+	}
+
+	public static void applyUiSettings() {
+		Config c = Config.get();
+		UiSettings.tooltips = c.tooltips;
+		UiSettings.sounds = c.uiSounds;
+		UiSettings.hoverSounds = c.hoverSounds;
+	}
+}

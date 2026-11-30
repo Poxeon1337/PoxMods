@@ -1,0 +1,12 @@
+accessWidener v2 named
+accessible field net/minecraft/client/gui/screen/ingame/HandledScreen x I
+accessible field net/minecraft/client/gui/screen/ingame/HandledScreen y I
+accessible field net/minecraft/client/gui/screen/ingame/HandledScreen backgroundWidth I
+accessible field net/minecraft/client/gui/screen/ingame/HandledScreen backgroundHeight I
+accessible field net/minecraft/client/gui/screen/ingame/HandledScreen focusedSlot Lnet/minecraft/screen/slot/Slot;
+accessible field net/minecraft/client/render/VertexFormat$DrawMode glMode I
+accessible field net/minecraft/client/render/VertexFormat$DrawMode firstVertexCount I
+accessible field net/minecraft/client/render/VertexFormat$DrawMode additionalVertexCount I
+accessible method net/minecraft/client/MinecraftClient doItemPick ()V
+# backdrop: blur behind the screens
+accessible field net/minecraft/client/render/GameRenderer blurPostProcessor Lnet/minecraft/client/gl/PostEffectProcessor;

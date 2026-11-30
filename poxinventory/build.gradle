@@ -1,0 +1,5 @@
+base { archivesName = 'PoxInventory' }
+
+loom {
+	accessWidenerPath = file("src/main/resources/poxinventory.accesswidener")
+}

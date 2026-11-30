@@ -1,0 +1,722 @@
+package dev.pox.poxhotbar.editor;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.util.math.MatrixStack;
+import org.joml.Matrix4f;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Every movable HUD element is drawn inside a "slot": before it draws we move/scale the draw matrix,
+ * and while it draws we record which area it paints (so the editor knows where it is and how big).
+ * Nested slots (hearts inside the status bars) are drawn relative to the original matrix,
+ * so moving the outer element does not drag the inner ones along.
+ */
+public final class HudSlots {
+    private HudSlots() {
+    }
+
+    /** Fallback area while an element was never seen: x, y, w, h for a screen of the given size. */
+    public interface Fallback {
+        float[] rect(int w, int h);
+    }
+
+    public static final class Element {
+        public final String id;
+        public final String name;
+        public final String group;
+        public final boolean vanilla;
+        final Fallback fallback;
+        /** Area as the game/mod draws it, without our changes. */
+        public float nx, ny, nw, nh;
+        public boolean known;
+        long lastFrame = -10;
+
+        Element(String id, String name, String group, boolean vanilla, Fallback fallback) {
+            this.id = id;
+            this.name = name;
+            this.group = group;
+            this.vanilla = vanilla;
+            this.fallback = fallback;
+        }
+
+        /** True when it was drawn in one of the last frames. */
+        public boolean visibleNow() {
+            return frame - lastFrame <= 2;
+        }
+
+        /** Native area; falls back to the last saved or a typical place. */
+        public float[] nativeRect(int sw, int sh) {
+            if (known) {
+                return new float[]{nx, ny, nw, nh};
+            }
+            HudLayout.Seen s = HudLayout.get().seen.get(id);
+            if (s != null && s.screenW > 0 && s.screenH > 0) {
+                // keep it where it was relative to the nearest screen edge
+                float cx = s.x + s.w / 2f, cy = s.y + s.h / 2f;
+                float nxp = cx < s.screenW / 3f ? s.x : cx > s.screenW * 2f / 3f ? s.x + (sw - s.screenW) : s.x + (sw - s.screenW) / 2f;
+                float nyp = cy < s.screenH / 3f ? s.y : cy > s.screenH * 2f / 3f ? s.y + (sh - s.screenH) : s.y + (sh - s.screenH) / 2f;
+                return new float[]{nxp, nyp, s.w, s.h};
+            }
+            return fallback != null ? fallback.rect(sw, sh) : null;
+        }
+    }
+
+    private static final Map<String, Element> ELEMENTS = new LinkedHashMap<>();
+    private static final ArrayDeque<String> STACK = new ArrayDeque<>();
+    private static final Map<String, float[]> FRAME = new HashMap<>();
+    /** Offset each element was drawn with in this frame (so measuring undoes exactly that). */
+    private static final Map<String, float[]> USED = new HashMap<>();
+    private static Matrix4f base;
+    static long frame;
+    /** While the editor is open hidden elements are drawn, so they can be found and shown again. */
+    public static boolean editorOpen;
+    /** Element selected in the editor: shown as a preview when it is not on screen (title, action bar, Tab list). */
+    public static String previewing;
+    private static final float HIDE = -100000f;
+
+    static {
+        vanilla("hotbar", "Hotbar", (w, h) -> r(w / 2f - 91, h - 22, 182, 22));
+        vanilla("health", "Health", (w, h) -> r(w / 2f - 91, h - 39, 81, 9));
+        vanilla("armor", "Armor", (w, h) -> r(w / 2f - 91, h - 49, 81, 9));
+        vanilla("food", "Hunger", (w, h) -> r(w / 2f + 10, h - 39, 81, 9));
+        vanilla("air", "Air bubbles", (w, h) -> r(w / 2f + 10, h - 49, 81, 9));
+        vanilla("mount_health", "Mount health", (w, h) -> r(w / 2f + 10, h - 39, 81, 9));
+        vanilla("experience", "Experience bar", (w, h) -> r(w / 2f - 91, h - 35, 182, 11));
+        vanilla("held_item", "Item name", (w, h) -> r(w / 2f - 40, h - 59, 80, 9));
+        vanilla("crosshair", "Crosshair", (w, h) -> r(w / 2f - 7, h / 2f - 7, 15, 15));
+        vanilla("effects", "Status effects", (w, h) -> r(w - 51, 1, 50, 24));
+        vanilla("bossbar", "Boss bars", (w, h) -> r(w / 2f - 91, 3, 182, 15));
+        vanilla("scoreboard", "Scoreboard", (w, h) -> r(w - 82, h / 2f - 40, 80, 80));
+        vanilla("actionbar", "Action bar", (w, h) -> r(w / 2f - 60, h - 72, 120, 9));
+        vanilla("title", "Title", (w, h) -> r(w / 2f - 80, h / 2f - 34, 160, 40));
+        vanilla("chat", "Chat", (w, h) -> r(2, h - 48 - 90, 320, 90));
+        vanilla("playerlist", "Player list (Tab)", (w, h) -> r(w / 2f - 80, 10, 160, 50));
+        vanilla("subtitles", "Subtitles", (w, h) -> r(w - 160, h - 70, 150, 40));
+    }
+
+    private static float[] r(float x, float y, float w, float h) {
+        return new float[]{x, y, w, h};
+    }
+
+    private static void vanilla(String id, String name, Fallback f) {
+        ELEMENTS.put(id, new Element(id, name, "Minecraft", true, f));
+    }
+
+    /** HUD drawn by another mod through Fabric's HUD event. */
+    static String registerMod(String modId, String modName) {
+        String id = "mod:" + modId;
+        ELEMENTS.computeIfAbsent(id, k -> new Element(id, modName + " HUD", modName, false, null));
+        return id;
+    }
+
+    /** Mods that draw their HUD parts through the shared PoxHud (their whole-mod slot is then not used). */
+    private static final java.util.Set<String> OWN_SLOTS = new java.util.HashSet<>();
+
+    /** One named HUD part of a mod, drawn through the shared {@code PoxHud}. Id "modid:part". */
+    static String registerPart(String id, String name) {
+        Element el = ELEMENTS.get(id);
+        if (el == null) {
+            int c = id.indexOf(':');
+            String mod = c > 0 ? id.substring(0, c) : id;
+            OWN_SLOTS.add(mod);
+            if (mod.equals("poxhotbar")) mod = "poxhud"; // old part ids (kept so saved places still match)
+            String group = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer(mod)
+                    .map(m -> m.getMetadata().getName()).orElse(mod);
+            OWN_SLOTS.add(mod);
+            ELEMENTS.put(id, new Element(id, name, group, false, null));
+        }
+        return id;
+    }
+
+    /**
+     * Cobblemon draws party, battle HUD and ride controls in one hook; moving that hook as a whole also moved (and
+     * shrank) the battle HUD while its mouse-over areas stayed. So with Cobblemon installed its whole-mod element is
+     * replaced by own parts (party, ride controls) and the battle HUD stays in place.
+     */
+    public static void registerModParts() {
+        if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("cobblemon")) return;
+        cobblemonPart("party");
+        cobblemonPart("ride");
+        // a party placed with the old whole-mod element keeps its place
+        HudLayout l = HudLayout.get();
+        HudLayout.Placement old = l.placement("mod:cobblemon");
+        if (old != null && l.placement("cobblemon:party") == null) {
+            l.elements.put("cobblemon:party", old.copy());
+            l.elements.remove("mod:cobblemon");
+            l.save();
+        }
+    }
+
+    public static String cobblemonPart(String part) {
+        return registerPart("cobblemon:" + part, part.equals("party") ? "Cobblemon party" : "Cobblemon ride controls");
+    }
+
+    /** True when the mod draws its HUD parts as own elements. */
+    static boolean hasOwnParts(String mod) {
+        return OWN_SLOTS.contains(mod);
+    }
+
+    /**
+     * Elements the editor offers: vanilla parts another mod draws itself (PoxHotbar's health, food, XP ...) and
+     * mod hooks that never drew anything (logic-only mixins) are left out.
+     */
+    public static List<Element> editable() {
+        List<Element> out = new ArrayList<>();
+        for (Element e : elements()) {
+            if (e.vanilla && replaced(e.id)) continue;
+            if (!e.vanilla && !e.known && HudLayout.get().seen.get(e.id) == null) continue;
+            out.add(e);
+        }
+        return out;
+    }
+
+    private static boolean replaced(String part) {
+        try {
+            return dev.pox.poxhotbar.core.PoxHud.isVanillaReplaced(part);
+        } catch (Throwable t) {
+            return false; // older the shared without this method
+        }
+    }
+
+    /** Last known place exists (drawn this session or saved from an earlier one). */
+    public static boolean placeKnown(Element e) {
+        return e.known || HudLayout.get().seen.get(e.id) != null;
+    }
+
+    public static List<Element> elements() {
+        // Minecraft first, then each mod's elements together; a mod's whole-HUD slot is left out once it names its parts
+        List<Element> out = new ArrayList<>();
+        List<String> groups = new ArrayList<>();
+        for (Element e : ELEMENTS.values()) {
+            if (e.vanilla) out.add(e);
+            else if (!groups.contains(e.group)) groups.add(e.group);
+        }
+        for (String g : groups) {
+            for (Element e : ELEMENTS.values()) {
+                if (e.vanilla || !e.group.equals(g)) continue;
+                if (e.id.startsWith("mod:") && OWN_SLOTS.contains(e.id.substring(4))) continue;
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    public static Element element(String id) {
+        return ELEMENTS.get(id);
+    }
+
+    // ------------------------------------------------------------------ frame
+
+    private static int lastW, lastH;
+
+    public static void beginFrame() {
+        flushAll();
+        // things drawn after the last HUD frame (the chat of an open chat screen) are measured now
+        commit(lastW, lastH);
+        frame++;
+        renderThread = Thread.currentThread();
+        vertexW = 0;
+        primitiveDepth = 0;
+        USED.clear();
+        MOD_STACK.clear();
+        STACK.clear();
+        modSlotOpen = false;
+        base = null;
+        slotStack = null;
+        patchedEntry = null;
+        patch = null;
+        guiProjection = new Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix());
+        boundFramebuffer = -1;
+        HudCallbacks.refresh();
+    }
+
+    public static void endFrame(int screenW, int screenH) {
+        flushAll();
+        lastW = screenW;
+        lastH = screenH;
+        commit(screenW, screenH);
+        STACK.clear();
+        modSlotOpen = false;
+        base = null;
+        slotStack = null;
+    }
+
+    private static void commit(int screenW, int screenH) {
+        for (Map.Entry<String, float[]> e : FRAME.entrySet()) {
+            Element el = ELEMENTS.get(e.getKey());
+            if (el == null) continue;
+            float[] b = e.getValue();
+            el.nx = b[0];
+            el.ny = b[1];
+            el.nw = Math.max(1, b[2] - b[0]);
+            el.nh = Math.max(1, b[3] - b[1]);
+            el.known = true;
+            el.lastFrame = frame;
+            HudLayout.Seen s = HudLayout.get().seen.computeIfAbsent(el.id, k -> new HudLayout.Seen());
+            s.x = el.nx;
+            s.y = el.ny;
+            s.w = el.nw;
+            s.h = el.nh;
+            s.screenW = screenW;
+            s.screenH = screenH;
+            if ("chat".equals(el.id) && openChat()) {
+                // what the open chat covers (with what chat mods draw around it: side bars, tab bars, the field):
+                // the moved chat is kept so that all of it stays on the screen (see offset)
+                HudLayout.Seen o = HudLayout.get().seen.computeIfAbsent(OPEN_CHAT, k -> new HudLayout.Seen());
+                o.x = el.nx;
+                o.y = el.ny;
+                o.w = el.nw;
+                o.h = el.nh;
+                o.screenW = screenW;
+                o.screenH = screenH;
+            }
+        }
+        FRAME.clear();
+    }
+
+    // ------------------------------------------------------------------ screen size
+
+    /**
+     * Offset (x, y) to use for an element on a screen of the given size. Placed on the same size: the stored offset.
+     * On another size: the element keeps its distance to the edge (or centre) it was closest to and stays inside
+     * the screen, so moved HUD elements follow window and GUI-scale changes.
+     */
+    public static float[] offset(String id, HudLayout.Placement p, int sw, int sh) {
+        float[] o = rawOffset(id, p, sw, sh);
+        if ("chat".equals(id)) {
+            // Like vanilla, the chat ends 40 px above the screen bottom: room for the input field (and what other
+            // mods put above it, e.g. tab bars) when the chat opens. A chat placed lower sits that much higher.
+            float s = p.scale <= 0 ? 1 : p.scale;
+            HudLayout.Seen open = HudLayout.get().seen.get(OPEN_CHAT);
+            if (open != null && open.screenH > 0 && open.w > 0 && open.h > 0) {
+                // keep the whole open chat on the screen (it is anchored to the bottom like the chat)
+                float x0 = open.x * s, y0 = (open.y + sh - open.screenH) * s, w = open.w * s, h = open.h * s;
+                if (w <= sw) o[0] = Math.max(-x0, Math.min(sw - w - x0, o[0]));
+                if (h <= sh) o[1] = Math.min(sh - h - y0, o[1]);
+                o[1] = Math.min(o[1], (float) Math.floor((sh - 40) * (1 - s)));
+                if (h <= sh) o[1] = Math.max(-y0, o[1]);
+            } else {
+                o[1] = Math.min(o[1], (float) Math.floor((sh - 40) * (1 - s)));
+            }
+        }
+        return o;
+    }
+
+    /** Seen key of the area the open chat covers. */
+    static final String OPEN_CHAT = "chat#open";
+
+    private static boolean openChat() {
+        net.minecraft.client.gui.screen.Screen sc = net.minecraft.client.MinecraftClient.getInstance().currentScreen;
+        return sc instanceof net.minecraft.client.gui.screen.ChatScreen && !(sc instanceof HudEditorScreen);
+    }
+
+    private static float[] rawOffset(String id, HudLayout.Placement p, int sw, int sh) {
+        float s = p.scale <= 0 ? 1 : p.scale;
+        boolean stamped = p.refW > 0 && p.refH > 0 && p.fw > 0 && p.fh > 0;
+        if (stamped && p.refW == sw && p.refH == sh) {
+            // Same screen as when placed: the move is exactly what the editor stored, never taken from the live
+            // size. A mod that briefly draws something more (Xaero's Minimap shows a small popup next to the map on
+            // some keys) must not push the whole element around (it jumped while a key was spammed / held).
+            float fx = Math.max(0, Math.min(Math.max(0, sw - p.fw), p.fx));
+            float fy = Math.max(0, Math.min(Math.max(0, sh - p.fh), p.fy));
+            return new float[]{Math.round(p.x + fx - p.fx), Math.round(p.y + fy - p.fy)};
+        }
+        Element el = ELEMENTS.get(id);
+        float[] n = el == null || sw <= 0 || sh <= 0 ? null : el.nativeRect(sw, sh);
+        if (n == null) {
+            return new float[]{p.x, p.y};
+        }
+        float w = stamped ? p.fw : n[2] * s, h = stamped ? p.fh : n[3] * s;
+        float fx, fy;
+        if (stamped) {
+            // other screen size: keep the distance to the nearest edge (or the centre)
+            fx = anchored(p.fx, p.fw, p.refW, sw);
+            fy = anchored(p.fy, p.fh, p.refH, sh);
+        } else {
+            fx = p.x + n[0] * s;
+            fy = p.y + n[1] * s;
+        }
+        // never (partly) outside the screen, e.g. after the window got smaller
+        fx = Math.max(0, Math.min(Math.max(0, sw - w), fx));
+        fy = Math.max(0, Math.min(Math.max(0, sh - h), fy));
+        return new float[]{Math.round(fx - n[0] * s), Math.round(fy - n[1] * s)};
+    }
+
+    private static float anchored(float pos, float size, int ref, int now) {
+        float c = pos + size / 2f;
+        if (c < ref / 3f) return pos;                      // left / top third: same distance to that edge
+        if (c > ref * 2f / 3f) return pos + (now - ref);   // right / bottom third: same distance to that edge
+        return pos + (now - ref) / 2f;                     // middle: same distance to the centre
+    }
+
+    /** Remembers screen size and on-screen place after the editor changed an element. */
+    public static void stamp(String id, HudLayout.Placement p, int sw, int sh) {
+        Element el = ELEMENTS.get(id);
+        float[] n = el == null ? null : el.nativeRect(sw, sh);
+        if (n == null) {
+            p.refW = 0;
+            p.refH = 0;
+            return;
+        }
+        float s = p.scale <= 0 ? 1 : p.scale;
+        p.refW = sw;
+        p.refH = sh;
+        p.fx = p.x + n[0] * s;
+        p.fy = p.y + n[1] * s;
+        p.fw = n[2] * s;
+        p.fh = n[3] * s;
+    }
+
+    // ------------------------------------------------------------------ slots
+
+    public static void begin(DrawContext ctx, String id) {
+        MatrixStack ms = ctx.getMatrices();
+        ms.push();
+        Matrix4f pm = ms.peek().getPositionMatrix();
+        if (STACK.isEmpty()) {
+            base = new Matrix4f(pm);
+            slotStack = ms;
+        } else if (base != null) {
+            pm.set(base); // nested: undo the outer element's move
+        }
+        HudLayout.Placement p = HudLayout.get().placement(id);
+        if (p != null) {
+            if (p.hidden && !editorOpen) {
+                ms.translate(HIDE, HIDE, 0f);
+            } else {
+                float[] o = offset(id, p, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight());
+                USED.put(id, o);
+                ms.translate(o[0], o[1], 0f);
+                ms.scale(p.scale, p.scale, 1f);
+            }
+        }
+        STACK.push(id);
+        updateModSlot();
+    }
+
+    /** The matrix stack the outermost open element was started on. */
+    private static MatrixStack slotStack;
+
+    /**
+     * Some mods reset the matrix to identity before drawing their HUD (Xaero's Minimap does
+     * {@code push(); loadIdentity(); translate(...)}), which would throw away our move. Inside another mod's element
+     * the reset keeps the element's move and size, so for that mod "identity" is the moved place.
+     */
+    public static void afterLoadIdentity(MatrixStack ms) {
+        if (!modSlotOpen || ms != slotStack || Thread.currentThread() != renderThread || offScreen()) {
+            return; // (drawing into an own picture keeps its own coordinates)
+        }
+        String id = STACK.peek();
+        HudLayout.Placement p = id == null ? null : HudLayout.get().placement(id);
+        if (p == null) {
+            return;
+        }
+        if (p.hidden && !editorOpen) {
+            ms.translate(HIDE, HIDE, 0f);
+            return;
+        }
+        float[] o = USED.get(id);
+        if (o == null) {
+            return;
+        }
+        if (base != null) {
+            // keep what the GUI itself had applied (normally nothing) under the move
+            ms.peek().getPositionMatrix().set(base);
+        }
+        ms.translate(o[0], o[1], 0f);
+        ms.scale(p.scale, p.scale, 1f);
+        patchedEntry = ms.peek();
+        patch = new Matrix4f(patchedEntry.getPositionMatrix());
+    }
+
+    /** Matrix entry where {@link #afterLoadIdentity} put our move (and that move), until the mod draws elsewhere. */
+    private static MatrixStack.Entry patchedEntry;
+    private static Matrix4f patch;
+
+    /**
+     * Another framebuffer is bound for drawing. Xaero's Minimap does {@code push(); loadIdentity()} and only then
+     * binds its own map picture: the move added on loadIdentity is taken out again, so the map is drawn into its
+     * picture as usual (the picture itself is then drawn at the moved place).
+     */
+    public static void framebufferBound(int framebuffer) {
+        boundFramebuffer = framebuffer;
+        if (patchedEntry == null || slotStack == null || Thread.currentThread() != renderThread) {
+            return;
+        }
+        net.minecraft.client.gl.Framebuffer main = MinecraftClient.getInstance().getFramebuffer();
+        if (main == null || framebuffer == main.fbo) {
+            return;
+        }
+        if (slotStack.peek() == patchedEntry) {
+            Matrix4f pm = patchedEntry.getPositionMatrix();
+            pm.mulLocal(new Matrix4f(patch).invert()); // pm = patch^-1 * pm: what the mod did after loadIdentity
+        }
+        patchedEntry = null;
+        patch = null;
+    }
+
+    /**
+     * Scissor areas are given in screen coordinates and ignore the matrix. Inside a moved element (Cobblemon clips
+     * each party portrait with one) the area moves and scales with the element, else the picture is cut off.
+     * Returns null when nothing changes.
+     */
+    public static int[] scissor(int x1, int y1, int x2, int y2) {
+        String id = STACK.peek();
+        if (id == null || Thread.currentThread() != renderThread) {
+            return null;
+        }
+        HudLayout.Placement p = HudLayout.get().placement(id);
+        float[] o = USED.get(id);
+        if (p == null || o == null) {
+            return null;
+        }
+        float s = p.scale <= 0 ? 1 : p.scale;
+        return new int[]{Math.round(o[0] + x1 * s), Math.round(o[1] + y1 * s), Math.round(o[0] + x2 * s), Math.round(o[1] + y2 * s)};
+    }
+
+    public static void end(DrawContext ctx) {
+        if (!STACK.isEmpty()) {
+            STACK.pop();
+        }
+        updateModSlot();
+        ctx.getMatrices().pop();
+    }
+
+    public static void wrap(DrawContext ctx, String id, Runnable body) {
+        begin(ctx, id);
+        try {
+            body.run();
+        } finally {
+            end(ctx);
+        }
+    }
+
+    /** Called for every primitive drawn while a slot is open. Coordinates are in the drawing's own space. */
+    public static void record(DrawContext ctx, float x1, float y1, float x2, float y2) {
+        if (STACK.peek() == null) {
+            return;
+        }
+        Matrix4f m = ctx.getMatrices().peek().getPositionMatrix();
+        recordScreen(x1 * m.m00() + m.m30(), y1 * m.m11() + m.m31(), x2 * m.m00() + m.m30(), y2 * m.m11() + m.m31(),
+                ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight());
+    }
+
+    /**
+     * Fills with the game's own GUI layers are visible; mods use own layers for masks and depth clearing (Xaero's
+     * Minimap clears the depth of a large square around the map) - those do not count.
+     */
+    public static boolean guiLayer(net.minecraft.client.render.RenderLayer layer) {
+        return layer == net.minecraft.client.render.RenderLayer.getGui() || layer == net.minecraft.client.render.RenderLayer.getGuiOverlay()
+                || layer == net.minecraft.client.render.RenderLayer.getGuiTextHighlight()
+                || layer == net.minecraft.client.render.RenderLayer.getGuiGhostRecipeOverlay();
+    }
+
+    /** A filled area: invisible fills (alpha 0, used by some mods for clearing / masks) do not count. */
+    public static void recordFill(DrawContext ctx, float x1, float y1, float x2, float y2, int color) {
+        if ((color >>> 24) == 0) {
+            return;
+        }
+        record(ctx, x1, y1, x2, y2);
+    }
+
+    /** Depth of DrawContext primitives in progress: their vertices are measured by the primitive itself. */
+    public static int primitiveDepth;
+    private static int vertexW, vertexH;
+
+    /** True while an element of another mod is drawing outside DrawContext's own methods (own buffers, minimaps). */
+    public static boolean vertexRecording() {
+        // vertices are also written by chunk-building threads: only the render thread inside a mod element counts
+        return modSlotOpen && primitiveDepth == 0 && Thread.currentThread() == renderThread;
+    }
+
+    private static volatile boolean modSlotOpen;
+    private static volatile Thread renderThread;
+
+    private static void updateModSlot() {
+        String top = STACK.peek();
+        // other mods' elements (whole-mod hooks and the parts PoxKeyAtlas cuts out of them, e.g. Cobblemon's party)
+        modSlotOpen = top != null && (top.startsWith("mod:") || top.startsWith("cobblemon:"));
+    }
+
+    /** Projection of the HUD (GUI pixels): things drawn with another one go into an off-screen picture. */
+    private static Matrix4f guiProjection;
+
+    /** Last bound draw framebuffer (-1 = none bound since the HUD frame started, i.e. the screen). */
+    public static volatile int boundFramebuffer = -1;
+
+    /** True while drawing goes into an off-screen picture (own framebuffer or own projection), not onto the HUD. */
+    private static boolean offScreen() {
+        if (boundFramebuffer >= 0) {
+            net.minecraft.client.gl.Framebuffer main = MinecraftClient.getInstance().getFramebuffer();
+            if (main != null && boundFramebuffer != main.fbo) return true;
+        }
+        return guiProjection != null && !guiProjection.equals(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix());
+    }
+
+    /** Vertices of one own buffer since it was started, per element (committed when the buffer ends). */
+    private static final class Pending {
+        final String id;
+        float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE;
+
+        Pending(String id) {
+            this.id = id;
+        }
+    }
+
+    private static final Map<Object, Pending> PENDING = new java.util.IdentityHashMap<>();
+
+    /**
+     * One vertex of an own buffer (already in screen space). Collected per buffer and only counted when the buffer
+     * really covers an area: Xaero's Minimap flushes buffers with an empty rectangle at 0,0, which would otherwise
+     * stretch its element to the screen's left / top edge.
+     */
+    public static void recordVertex(Object buffer, float x, float y) {
+        String id = STACK.peek();
+        if (id == null || offScreen()) {
+            return;
+        }
+        Pending p = PENDING.get(buffer);
+        if (p != null && !p.id.equals(id)) {
+            flush(PENDING.remove(buffer));
+            p = null;
+        }
+        if (p == null) {
+            p = new Pending(id);
+            PENDING.put(buffer, p);
+        }
+        p.minX = Math.min(p.minX, x);
+        p.minY = Math.min(p.minY, y);
+        p.maxX = Math.max(p.maxX, x);
+        p.maxY = Math.max(p.maxY, y);
+    }
+
+    /** An own buffer was finished: its vertices count now (if they cover an area). */
+    public static void bufferEnded(Object buffer) {
+        if (!PENDING.isEmpty()) {
+            Pending p = PENDING.remove(buffer);
+            if (p != null) flush(p);
+        }
+    }
+
+    private static void flushAll() {
+        if (PENDING.isEmpty()) return;
+        for (Pending p : PENDING.values()) flush(p);
+        PENDING.clear();
+    }
+
+    private static void flush(Pending p) {
+        if (p == null || (p.maxX - p.minX < 0.5f && p.maxY - p.minY < 0.5f)) {
+            return; // a point or empty rectangle draws nothing
+        }
+        if (vertexW <= 0) {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            vertexW = mc.getWindow().getScaledWidth();
+            vertexH = mc.getWindow().getScaledHeight();
+        }
+        recordScreen(p.id, p.minX, p.minY, p.maxX, p.maxY, vertexW, vertexH);
+    }
+
+    /** Area in screen space, turned back into the element's own place (without our move). */
+    private static void recordScreen(float ax, float ay, float bx, float by, int sw, int sh) {
+        recordScreen(STACK.peek(), ax, ay, bx, by, sw, sh);
+    }
+
+    private static void recordScreen(String id, float ax, float ay, float bx, float by, int sw, int sh) {
+        if (id == null) {
+            return;
+        }
+        // Xaero's Minimap first draws the map into its own 512x512 framebuffer with its own projection: not on screen
+        if (modSlotOpen && offScreen()) {
+            return;
+        }
+        // full-screen layers (overlays, darkening) are not part of a HUD element's size
+        if (sw > 0 && sh > 0 && Math.abs(bx - ax) >= sw * 0.9f && Math.abs(by - ay) >= sh * 0.9f) {
+            return;
+        }
+        HudLayout.Placement p = HudLayout.get().placement(id);
+        float ox = 0, oy = 0, s = 1;
+        if (p != null) {
+            if (p.hidden && !editorOpen) {
+                ox = HIDE;
+                oy = HIDE;
+            } else {
+                float[] o = USED.get(id);
+                ox = o != null ? o[0] : p.x;
+                oy = o != null ? o[1] : p.y;
+                s = p.scale <= 0 ? 1 : p.scale;
+            }
+        }
+        float bsx = 1, bsy = 1, btx = 0, bty = 0;
+        if (base != null) {
+            bsx = base.m00() == 0 ? 1 : base.m00();
+            bsy = base.m11() == 0 ? 1 : base.m11();
+            btx = base.m30();
+            bty = base.m31();
+        }
+        ax = btx + ((ax - btx) / bsx - ox) / s * bsx;
+        bx = btx + ((bx - btx) / bsx - ox) / s * bsx;
+        ay = bty + ((ay - bty) / bsy - oy) / s * bsy;
+        by = bty + ((by - bty) / bsy - oy) / s * bsy;
+        float minX = Math.min(ax, bx), maxX = Math.max(ax, bx), minY = Math.min(ay, by), maxY = Math.max(ay, by);
+        if (maxX - minX <= 0 || maxY - minY <= 0) {
+            return;
+        }
+        float[] acc = FRAME.get(id);
+        if (acc == null) {
+            FRAME.put(id, new float[]{minX, minY, maxX, maxY});
+        } else {
+            acc[0] = Math.min(acc[0], minX);
+            acc[1] = Math.min(acc[1], minY);
+            acc[2] = Math.max(acc[2], maxX);
+            acc[3] = Math.max(acc[3], maxY);
+        }
+    }
+
+    // ------------------------------------------------------------------ chat
+
+    /** {offsetX, offsetY, scale} of the moved chat on this screen size, or null when the chat is not moved. */
+    public static float[] chatTransform(int sw, int sh) {
+        HudLayout.Placement p = HudLayout.get().placement("chat");
+        if (p == null || p.isDefault() || (p.hidden && !editorOpen)) return null;
+        float[] o = offset("chat", p, sw, sh);
+        return new float[]{o[0], o[1], p.scale <= 0 ? 1 : p.scale};
+    }
+
+    // ------------------------------------------------------------------ HUDs drawn from other mods' mixins
+
+    private static final ArrayDeque<Boolean> MOD_STACK = new ArrayDeque<>();
+    private static final Map<String, String> MOD_NAMES = new HashMap<>();
+
+    /**
+     * Called (by bytecode the mixin plugin adds) right before another mod's {@code @Inject} handler in
+     * {@code InGameHud} runs: everything the handler draws becomes that mod's movable element. Inside a vanilla
+     * element (e.g. an overlay on the hunger bar) it simply moves with that element.
+     */
+    public static void beginMod(DrawContext ctx, String mod) {
+        if (ctx == null || !STACK.isEmpty() || hasOwnParts(mod)) {
+            MOD_STACK.push(false);
+            return;
+        }
+        String name = MOD_NAMES.computeIfAbsent(mod, m -> net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getModContainer(m).map(c -> c.getMetadata().getName()).orElse(m));
+        begin(ctx, registerMod(mod, name));
+        MOD_STACK.push(true);
+    }
+
+    public static void endMod(DrawContext ctx) {
+        if (!MOD_STACK.isEmpty() && MOD_STACK.pop()) {
+            end(ctx);
+        }
+    }
+
+    public static boolean recording() {
+        return !STACK.isEmpty();
+    }
+}

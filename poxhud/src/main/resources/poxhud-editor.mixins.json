@@ -1,0 +1,26 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.pox.poxhotbar.editormixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "InGameHudMixin",
+    "BossBarHudMixin",
+    "SubtitlesHudMixin",
+    "DrawContextMixin",
+    "ChatHudMixin",
+    "ChatScreenMixin",
+    "ChatInputSuggestorMixin",
+    "BufferBuilderMixin",
+    "InGameHudAccessor",
+    "MatrixStackMixin",
+    "DrawContextScissorMixin",
+    "GlStateManagerMixin",
+    "compat.CobblemonPartyOverlayMixin",
+    "compat.CobblemonRideControlsOverlayMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "dev.pox.poxhotbar.editor.EditorMixinPlugin"
+}

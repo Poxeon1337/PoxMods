@@ -1,0 +1,53 @@
+Tinkaton-Gamma @ Heavy-Duty Boots
+Ability: Parasol Prayer
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+- Moonlight
+- Updraft
+- Defog
+- Moonblast
+
+Tapu Lele @ Choice Scarf
+Ability: Psychic Surge
+EVs: 252 SpA / 4 SpD / 252 Spe
+Timid Nature
+- Moonblast
+- Psyshock
+- Focus Blast
+- Psychic
+
+Diancette @ Heavy-Duty Boots
+Ability: Diamond Grove
+EVs: 4 Atk / 252 SpA / 252 Spe
+Hasty Nature
+- Earth Power
+- Moonblast
+- Energy Ball
+- Diamond Storm
+
+Grimmsnarl @ Light Clay
+Ability: Prankster
+EVs: 252 HP / 4 Def / 252 SpD
+Calm Nature
+- Reflect
+- Light Screen
+- Parting Shot
+- Taunt
+
+Iron Valiant @ Booster Energy
+Ability: Quark Drive
+EVs: 4 Atk / 252 SpA / 252 Spe
+Naive Nature
+- Moonblast
+- Thunderbolt
+- Close Combat
+- Calm Mind
+
+Primarina @ Choice Specs
+Ability: Liquid Voice
+EVs: 76 HP / 252 SpA / 180 Spe
+Modest Nature
+- Moonblast
+- Hydro Pump
+- Psychic Noise
+- Hyper Voice

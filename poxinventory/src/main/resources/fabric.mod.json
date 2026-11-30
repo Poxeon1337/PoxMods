@@ -1,0 +1,37 @@
+{
+	"schemaVersion": 1,
+	"id": "poxinventory",
+	"version": "${version}",
+	"name": "PoxInventory",
+	"description": "Lock inventory slots, sort containers with the middle mouse button and search the contents of chests you have opened. Client side only.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxinventory/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.inventory.PoxInventoryClient",
+			"dev.pox.inventory.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.inventory.ModMenuEntry"
+		]
+	},
+	"accessWidener": "poxinventory.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	}
+}

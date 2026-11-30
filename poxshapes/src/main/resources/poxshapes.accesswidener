@@ -1,0 +1,5 @@
+accessWidener v2 named
+accessible field net/minecraft/client/render/VertexFormat$DrawMode firstVertexCount I
+accessible field net/minecraft/client/render/VertexFormat$DrawMode additionalVertexCount I
+accessible field net/minecraft/client/render/VertexFormat$DrawMode shareVertices Z
+accessible field net/minecraft/client/option/KeyBinding timesPressed I

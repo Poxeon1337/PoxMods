@@ -1,0 +1,5 @@
+base { archivesName = 'PoxShapes' }
+
+loom {
+	accessWidenerPath = file("src/main/resources/poxshapes.accesswidener")
+}

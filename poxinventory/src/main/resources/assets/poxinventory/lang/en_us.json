@@ -1,0 +1,9 @@
+{
+  "key.categories.poxinventory": "PoxInventory",
+  "key.poxinventory.search": "Open storage",
+  "key.poxinventory.lock": "Lock / unlock hovered slot",
+  "key.poxinventory.recent": "Open recent items",
+  "key.poxinventory.note": "Note on hovered item",
+  "key.poxinventory.whereto": "Where does the held item go?",
+  "key.poxinventory.nearby": "Store into nearby containers"
+}

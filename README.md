@@ -1,2 +1,46 @@
-# PoxMods
-Client-side mods by Poxeon and Claude AI. Each mod stands alone: Fabric API is the only dependency, no shared library, works on public servers and in big modpacks. Mods that know each other work together automatically when both are installed.
+# Pox Mods
+
+Client-side Minecraft mods by Poxeon.
+
+**Currently:** Minecraft 1.21.1 on Fabric. **Planned:** more Minecraft versions and other mod loaders.
+
+## What makes them different
+- **Client-side only:** they run on any server, including public ones. The server needs nothing.
+- **Standalone:** every mod is a single jar. On Fabric, the only thing it needs is Fabric API.
+  There is no shared core library to install or keep up to date.
+- **Better together:** some mods know each other. With both installed, they work together on their own.
+  With only one, it works just as well alone.
+- **Modpack-friendly:** built to work next to other mods without hooking into more than they need.
+- **One look:** all mods share the same UI style. Every mod has a settings screen where optional parts,
+  tooltips and sounds can be switched off.
+
+## Installing (Fabric 1.21.1)
+1. Install [Fabric Loader](https://fabricmc.net/use/) for 1.21.1 and [Fabric API](https://modrinth.com/mod/fabric-api).
+2. Download the jars you want from the [Releases](../../releases) page.
+3. Put them into your `mods` folder.
+
+The file name of each jar says which Minecraft version and loader it is for.
+
+## Opening the mods
+- Every mod has its own keys (Options → Controls → Key Binds). Keys that are not set at first can be set there.
+- With [Mod Menu](https://modrinth.com/mod/modmenu) installed, each mod's settings open from its button there.
+- **PoxHud** is the HUD editor of all Pox mods: with it installed, the HUD parts of the other mods can be moved,
+  resized and switched off row by row ("Move HUD"). Without it they stay where each mod puts them.
+
+## Mods
+| Mod | What it does | Also needs |
+|-----|--------------|------------|
+| PoxChat | Chat tabs, highlights, a searchable history and notifications. | - |
+| PoxInventory | Remembers what is in your chests, finds items, sorts and locks slots. | - |
+| PoxJournal | An old leather journal that writes down your adventures by itself. | - |
+| PoxMap | Minimap and world map with waypoints, drawn as an old parchment scroll. | - |
+| PoxShapes | Building helper: circles, spheres, domes and more as a ghost outline, plus project lists. | - |
+| PoxMon | Helpers for Cobblemon: team planner, damage calculator and hints. | Cobblemon (optional) |
+| PoxHud | Move and resize every HUD part, plus a to-do list (also places the HUD parts of the other Pox mods). | - |
+| PoxBattle | A new look for Cobblemon battles. | Cobblemon |
+
+## Feedback
+Found a bug or have an idea? Open an [issue](../../issues).
+
+## License
+[MIT](LICENSE.md)

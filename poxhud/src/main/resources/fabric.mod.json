@@ -1,0 +1,41 @@
+{
+	"schemaVersion": 1,
+	"id": "poxhud",
+	"version": "${version}",
+	"name": "PoxHud",
+	"description": "Everything on the HUD in one mod: PoxUI hotbar styles with big heart, status bars, window designs, Cobblemon party tiles, a to-do list and the editor that moves and scales every HUD part. Formerly PoxHotbar. Client-side only.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxhotbar/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxhotbar.PoxHotbarClient",
+			"dev.pox.poxhotbar.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.poxhotbar.core.PublicModMenu"
+		]
+	},
+	"mixins": [
+		"poxhud.mixins.json",
+		"poxhud-editor.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"accessWidener": "poxhud.accesswidener"
+}

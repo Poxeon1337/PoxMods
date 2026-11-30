@@ -1,0 +1,38 @@
+{
+	"schemaVersion": 1,
+	"id": "poxmon",
+	"version": "${version}",
+	"name": "PoxMon",
+	"description": "Everything for Cobblemon in one client mod: its own big PC (glass look, big models and slots), more info in the PC (size, skin, nature, ability, IVs / EVs), a breeding planner for your boxes, checks for the server's daycare pens, and battle helpers (move tooltips, catch rate, opponent and stat panels, damage calculator). Cobblemon is optional: without it PoxMon only shows a hint.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxmon/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxmon.PoxMon",
+			"dev.pox.poxmon.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.poxmon.core.PublicModMenu"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"cobblemon": ">=1.8.0",
+		"modmenu": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"accessWidener": "poxmon.accesswidener"
+}

@@ -1,0 +1,9 @@
+base { archivesName = 'PoxMap' }
+
+jar {
+	from(rootProject.file("LICENSE"))
+}
+
+loom {
+	accessWidenerPath = file("src/main/resources/poxmap.accesswidener")
+}
