@@ -84,7 +84,15 @@ public final class Sorter {
 			region.sort(Comparator.comparingInt(s -> s.getIndex() < 9 ? s.getIndex() + 100 : s.getIndex()));
 		} else {
 			for (Slot s : h.slots) if (s.inventory == ref.inventory) region.add(s);
-			if (!Slots.isStorage(h) && !plainStorage(h, region)) return false;
+			if (!Slots.isStorage(h)) {
+				// screens of other mods: their slots can all share one inventory object (wrappers), the player's
+				// inventory included. The player's 36 slots come last in every container screen: never sort them
+				// together with the container (and never sort through a wrapper at all when clicked there).
+				int n = h.slots.size();
+				if (n < 36 + 9 || ref.id >= n - 36) return false;
+				region.removeIf(s -> s.id >= n - 36 || s.inventory instanceof PlayerInventory || isPlayerStack(mc, s));
+				if (!plainStorage(h, region)) return false;
+			}
 			region.sort(Comparator.comparingInt(s -> s.id));
 		}
 		if (region.size() < 2) return true;
@@ -103,6 +111,15 @@ public final class Sorter {
 	 * Containers of other mods / servers (backpacks, bags ...): a block of at least 9 plain item slots in a screen
 	 * that is no crafting, smelting, trading ... screen.
 	 */
+	/** The slot shows a stack that is in the player's inventory (same object): a wrapped player slot. */
+	private static boolean isPlayerStack(MinecraftClient mc, Slot s) {
+		ItemStack st = s.getStack();
+		if (st.isEmpty()) return false;
+		PlayerInventory inv = mc.player.getInventory();
+		for (int i = 0; i < inv.size(); i++) if (inv.getStack(i) == st) return true;
+		return false;
+	}
+
 	private static boolean plainStorage(ScreenHandler h, List<Slot> region) {
 		if (region.size() < 9) return false;
 		if (h instanceof net.minecraft.screen.AbstractRecipeScreenHandler<?, ?> || h instanceof net.minecraft.screen.MerchantScreenHandler
