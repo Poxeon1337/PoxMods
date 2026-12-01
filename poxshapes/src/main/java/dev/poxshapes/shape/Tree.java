@@ -35,15 +35,52 @@ final class Tree {
     }
 
     // ------------------------------------------------------------------ building
-    private static final class Grid {
-        final HashMap<Long, Integer> m = new HashMap<>();
-        static long k(int x, int y, int z) { return ((long) (x & 0x1FFFFF) << 42) | ((long) (y & 0x1FFFFF) << 21) | (z & 0x1FFFFF); }
-        void wood(int x, int y, int z, int tag) {
-            Integer cur = m.get(k(x, y, z));
-            if (cur == null || cur >= LEAVES) m.put(k(x, y, z), tag);      // wood beats leaves
+    /** Sparse block volume in 16 x 16 x 16 sections (fast and small even for giant trees with millions of leaves). */
+    private static final class Cells {
+        final HashMap<Long, byte[]> secs = new HashMap<>();
+        private long lastKey = Long.MIN_VALUE;
+        private byte[] last;
+        static long sk(int x, int y, int z) { return ((long) ((x >> 4) & 0x1FFFFF) << 42) | ((long) ((y >> 4) & 0x1FFFFF) << 21) | ((z >> 4) & 0x1FFFFF); }
+        static int idx(int x, int y, int z) { return ((y & 15) << 8) | ((z & 15) << 4) | (x & 15); }
+        private byte[] sec(int x, int y, int z, boolean create) {
+            long k = sk(x, y, z);
+            if (k == lastKey) return last;
+            byte[] a = secs.get(k);
+            if (a == null) {
+                if (!create) return null;
+                secs.put(k, a = new byte[4096]);
+            }
+            lastKey = k; last = a;
+            return a;
         }
-        void leaf(int x, int y, int z, int tag) { m.putIfAbsent(k(x, y, z), tag); }
-        boolean has(int x, int y, int z) { return m.containsKey(k(x, y, z)); }
+        int get(int x, int y, int z) { byte[] a = sec(x, y, z, false); return a == null ? 0 : a[idx(x, y, z)]; }
+        void set(int x, int y, int z, int v) { sec(x, y, z, true)[idx(x, y, z)] = (byte) v; }
+        interface Each { void at(int x, int y, int z, int v); }
+        /** Every set cell (sections in any order). Cells may be changed while walking, new sections not. */
+        void each(Each e) {
+            for (Map.Entry<Long, byte[]> en : new ArrayList<>(secs.entrySet())) {
+                long k = en.getKey();
+                int bx = (int) ((k >>> 42) << 43 >> 43) << 4, by = (int) (((k >>> 21) & 0x1FFFFF) << 43 >> 43) << 4, bz = (int) ((k & 0x1FFFFF) << 43 >> 43) << 4;
+                byte[] a = en.getValue();
+                for (int i = 0; i < 4096; i++) if (a[i] != 0) e.at(bx + (i & 15), by + (i >> 8), bz + ((i >> 4) & 15), a[i]);
+            }
+        }
+    }
+
+    private static final class Grid {
+        final Cells c = new Cells();
+        int count;
+        /** Most blocks while building: with a leaf shell the crown is hollowed afterwards, so more may be built first. */
+        int limit = ShapeType.MAX_BLOCKS;
+        void wood(int x, int y, int z, int tag) {
+            int cur = c.get(x, y, z);
+            if (cur == 0) { c.set(x, y, z, tag); count++; }
+            else if (cur >= LEAVES) c.set(x, y, z, tag);                   // wood beats leaves
+        }
+        void leaf(int x, int y, int z, int tag) { if (c.get(x, y, z) == 0) { c.set(x, y, z, tag); count++; } }
+        boolean has(int x, int y, int z) { return c.get(x, y, z) != 0; }
+        void remove(int x, int y, int z) { if (c.get(x, y, z) != 0) { c.set(x, y, z, 0); count--; } }
+        boolean full() { return count > limit; }
     }
 
     static void build(ShapeType.P p, Voxels out, BooleanSupplier cancelled) {
@@ -52,6 +89,8 @@ final class Tree {
         int style = p.i("style");
         double tw = Math.max(1, p.i("tw"));
         int nBranches = Math.max(0, p.i("branches"));
+        int twigs = Math.max(0, Math.min(4, p.i("twigs")));
+        int shell = Math.max(0, p.i("shell"));
         double lean = p.get("lean");
         int nRoots = p.i("roots");
         double flare = p.get("flare");
@@ -61,6 +100,7 @@ final class Tree {
         double mix = p.get("mix") / 100.0;
         Random rnd = new Random(seed);
         Grid g = new Grid();
+        if (shell > 0) g.limit = ShapeType.MAX_BLOCKS * 6;
 
         // ---- trunk: bezier curves ("stems"): one, or a short trunk that splits into 2 / 3 forks
         int split = p.i("split");
@@ -108,11 +148,13 @@ final class Tree {
         for (int si = stems.size() == 1 ? 0 : 1; si < stems.size(); si++) tops.add(stems.get(si));
         double[] top = at(stems.get(stems.size() - 1), 1);
 
+        // trunks wider than 5 blocks: roots and bumps grow with the tree (smaller trees stay exactly as they were)
+        double big = Math.max(0, baseR - 2.5);
         // ---- roots: short arms on the ground that sink in
         for (int i = 0; i < nRoots; i++) {
             double a = Math.PI * 2 * i / Math.max(1, nRoots) + rnd.nextDouble() * 0.8;
-            double len = baseR + flare + 1.5 + rnd.nextDouble() * 2.5;
-            double ry = 1 + rnd.nextDouble() * Math.min(2, h * 0.2);
+            double len = baseR + flare + 1.5 + rnd.nextDouble() * 2.5 + big * 2.2;
+            double ry = 1 + rnd.nextDouble() * Math.min(2 + big * 0.9, h * 0.2);
             int n = (int) Math.ceil(len * 3);
             for (int s = 0; s <= n; s++) {
                 double t = (double) s / n;
@@ -155,6 +197,21 @@ final class Tree {
                 ballWood(g, bx, by, bz, Math.max(0.45, baseR * 0.55 * (1 - t * 0.6)));
             }
             clusters.add(new double[]{ex, ey + cr * 0.15, ez, cr * (0.75 + rnd.nextDouble() * 0.35)});
+            // side branches: leave the branch to one side and carry a smaller cluster
+            for (int j = 0; j < twigs; j++) {
+                double tt = 0.35 + rnd.nextDouble() * 0.5;
+                double tx0 = sx + (ex - sx) * tt, tz0 = sz + (ez - sz) * tt, ty0 = sy + (ey - sy) * (tt * tt * 0.6 + tt * 0.4);
+                double ta = a + (j % 2 == 0 ? 1 : -1) * (0.6 + rnd.nextDouble() * 0.8);
+                double tr = reach * (0.4 + rnd.nextDouble() * 0.25), tri = rise * (0.25 + rnd.nextDouble() * 0.4);
+                double tx1 = tx0 + Math.cos(ta) * tr, tz1 = tz0 + Math.sin(ta) * tr, ty1 = ty0 + tri;
+                int tn = (int) Math.ceil(tr * 3) + 2;
+                for (int s = 0; s <= tn; s++) {
+                    double t = (double) s / tn;
+                    ballWood(g, tx0 + (tx1 - tx0) * t, ty0 + (ty1 - ty0) * (t * t * 0.6 + t * 0.4), tz0 + (tz1 - tz0) * t,
+                            Math.max(0.45, baseR * 0.32 * (1 - t * 0.6)));
+                }
+                clusters.add(new double[]{tx1, ty1 + cr * 0.1, tz1, cr * (0.5 + rnd.nextDouble() * 0.25)});
+            }
             // a smaller side cluster halfway out
             if (rnd.nextDouble() < 0.6) {
                 double t = 0.55;
@@ -182,19 +239,18 @@ final class Tree {
                 double ox = b == 0 ? 0 : (rnd.nextDouble() - 0.5) * c[3] * 1.2;
                 double oz = b == 0 ? 0 : (rnd.nextDouble() - 0.5) * c[3] * 1.2;
                 double oy = b == 0 ? 0 : (rnd.nextDouble() - 0.35) * c[3] * 0.7;
-                blob(g, c[0] + ox, c[1] + oy, c[2] + oz, br * crX, br * crY * 0.8, br * crX, fluff, seed + b * 31L, mix, style == 3, minLeafY);
+                if (!blob(g, c[0] + ox, c[1] + oy, c[2] + oz, br * crX, br * crY * 0.8, br * crX, fluff, seed + b * 31L, mix, style == 3, minLeafY, cancelled))
+                    return;
+                if (g.full()) { out.error = shell > 0 ? "Too many blocks - make the crown smaller" : "Too many blocks - make the crown smaller or set a leaf shell"; return; }
             }
         }
+        if (shell > 0) hollow(g, shell, cancelled);
+        if (cancelled.getAsBoolean()) return;
 
         // ---- hanging leaves (or weeping style): strands below the clusters
         if (hang || style == 3) {
             List<long[]> under = new ArrayList<>();
-            for (Map.Entry<Long, Integer> e : g.m.entrySet()) {
-                if (e.getValue() < LEAVES) continue;
-                long k = e.getKey();
-                int x = (int) ((k >>> 42) << 43 >> 43), y = (int) (((k >>> 21) & 0x1FFFFF) << 43 >> 43), z = (int) ((k & 0x1FFFFF) << 43 >> 43);
-                if (!g.has(x, y - 1, z)) under.add(new long[]{x, y, z});
-            }
+            g.c.each((x, y, z, v) -> { if (v >= LEAVES && !g.has(x, y - 1, z)) under.add(new long[]{x, y, z}); });
             for (long[] q : under) {
                 double chance = style == 3 ? 0.55 : 0.18;
                 if (hash(q[0], q[1], q[2], seed) * 0.5 + 0.5 > chance) continue;
@@ -208,24 +264,20 @@ final class Tree {
         }
 
         // drop lonely leaves (floating single blocks look like mistakes)
-        List<Long> lonely = new ArrayList<>();
-        for (Map.Entry<Long, Integer> e : g.m.entrySet()) {
-            if (e.getValue() < LEAVES) continue;
-            long k = e.getKey();
-            int x = (int) ((k >>> 42) << 43 >> 43), y = (int) (((k >>> 21) & 0x1FFFFF) << 43 >> 43), z = (int) ((k & 0x1FFFFF) << 43 >> 43);
-            int n = 0;
-            if (g.has(x + 1, y, z)) n++; if (g.has(x - 1, y, z)) n++; if (g.has(x, y + 1, z)) n++;
-            if (g.has(x, y - 1, z)) n++; if (g.has(x, y, z + 1)) n++; if (g.has(x, y, z - 1)) n++;
-            if (n < 2 && !(hang || style == 3)) lonely.add(k);
+        if (!(hang || style == 3)) {
+            List<int[]> lonely = new ArrayList<>();
+            g.c.each((x, y, z, v) -> {
+                if (v < LEAVES) return;
+                int n = 0;
+                if (g.has(x + 1, y, z)) n++; if (g.has(x - 1, y, z)) n++; if (g.has(x, y + 1, z)) n++;
+                if (g.has(x, y - 1, z)) n++; if (g.has(x, y, z + 1)) n++; if (g.has(x, y, z - 1)) n++;
+                if (n < 2) lonely.add(new int[]{x, y, z});
+            });
+            for (int[] q : lonely) g.remove(q[0], q[1], q[2]);
         }
-        for (long k : lonely) g.m.remove(k);
 
-        for (Map.Entry<Long, Integer> e : g.m.entrySet()) {
-            long k = e.getKey();
-            int x = (int) ((k >>> 42) << 43 >> 43), y = (int) (((k >>> 21) & 0x1FFFFF) << 43 >> 43), z = (int) ((k & 0x1FFFFF) << 43 >> 43);
-            if (out.size >= ShapeType.MAX_BLOCKS) { out.error = "Too many blocks"; return; }
-            out.addTagged(x, y, z, e.getValue());
-        }
+        if (g.count > ShapeType.MAX_BLOCKS) { out.error = "Too many blocks - make the tree smaller or the leaf shell thinner"; return; }
+        g.c.each((x, y, z, v) -> out.addTagged(x, y, z, v));
     }
 
     /** Point on a stem's bezier curve. */
@@ -269,19 +321,54 @@ final class Tree {
     }
 
     /** Leaf blob: ellipsoid with a bumpy surface and a flatter underside. */
-    private static void blob(Grid g, double cx, double cy, double cz, double rx, double ry, double rz, double fluff, long seed, double mix, boolean weeping, int minY) {
+    private static boolean blob(Grid g, double cx, double cy, double cz, double rx, double ry, double rz, double fluff, long seed, double mix,
+                                boolean weeping, int minY, BooleanSupplier cancelled) {
+        // big blobs get bigger bumps (up to radius 8 nothing changes)
+        double rMax = Math.max(rx, Math.max(ry, rz)), f = rMax <= 8 ? 1 : 8 / rMax;
         int RX = (int) Math.ceil(rx * (1 + fluff)) + 1, RY = (int) Math.ceil(ry * (1 + fluff)) + 1, RZ = (int) Math.ceil(rz * (1 + fluff)) + 1;
         int bx = (int) Math.floor(cx), by = (int) Math.floor(cy), bz = (int) Math.floor(cz);
-        for (int x = bx - RX; x <= bx + RX; x++) for (int y = by - RY; y <= by + RY; y++) for (int z = bz - RZ; z <= bz + RZ; z++) {
-            double dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, dz = (z + 0.5 - cz) / rz;
-            if (dy < 0) dy *= weeping ? 1.0 : 1.45;          // flatter underside, like real crowns
-            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            double n = noise(x * 0.42, y * 0.42, z * 0.42, seed) * 0.7 + noise(x * 0.9, y * 0.9, z * 0.9, seed + 99) * 0.3;
-            if (d > 1 + fluff * n) continue;
-            if (y < minY) continue;
-            int tag = mix > 0 && (noise(x * 0.6, y * 0.6, z * 0.6, seed + 7) * 0.5 + 0.5) < mix ? LEAVES2 : LEAVES;
-            g.leaf(x, y, z, tag);
+        for (int x = bx - RX; x <= bx + RX; x++) {
+            if (((x - bx) & 7) == 0 && (cancelled.getAsBoolean() || g.full())) return !cancelled.getAsBoolean();
+            for (int y = Math.max(minY, by - RY); y <= by + RY; y++) for (int z = bz - RZ; z <= bz + RZ; z++) {
+                double dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry, dz = (z + 0.5 - cz) / rz;
+                if (dy < 0) dy *= weeping ? 1.0 : 1.45;          // flatter underside, like real crowns
+                double d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 > (1 + fluff) * (1 + fluff)) continue;     // outside even the biggest bump
+                if (g.has(x, y, z)) continue;                     // already a block (clusters overlap a lot)
+                // well inside (below the deepest dent) no noise is needed for the outline
+                if (d2 > (1 - fluff) * (1 - fluff)) {
+                    double n = noise(x * 0.42 * f, y * 0.42 * f, z * 0.42 * f, seed) * 0.7 + noise(x * 0.9 * f, y * 0.9 * f, z * 0.9 * f, seed + 99) * 0.3;
+                    if (Math.sqrt(d2) > 1 + fluff * n) continue;
+                }
+                int tag = mix > 0 && (noise(x * 0.6, y * 0.6, z * 0.6, seed + 7) * 0.5 + 0.5) < mix ? LEAVES2 : LEAVES;
+                g.leaf(x, y, z, tag);
+            }
         }
+        return true;
+    }
+
+    /** Keeps only the outer {@code n} blocks of leaves (depth counted from the open side); wood stays. */
+    private static void hollow(Grid g, int n, BooleanSupplier cancelled) {
+        int[][] d6 = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+        Cells keep = new Cells();
+        List<int[]> cur = new ArrayList<>();
+        g.c.each((x, y, z, v) -> {
+            if (v < LEAVES) return;
+            for (int[] d : d6) if (!g.has(x + d[0], y + d[1], z + d[2])) { keep.set(x, y, z, 1); cur.add(new int[]{x, y, z}); break; }
+        });
+        List<int[]> front = cur;
+        for (int depth = 1; depth < n && !front.isEmpty(); depth++) {
+            if (cancelled.getAsBoolean()) return;
+            List<int[]> next = new ArrayList<>();
+            for (int[] c : front) for (int[] d : d6) {
+                int x = c[0] + d[0], y = c[1] + d[1], z = c[2] + d[2];
+                if (g.c.get(x, y, z) < LEAVES || keep.get(x, y, z) != 0) continue;
+                keep.set(x, y, z, 1);
+                next.add(new int[]{x, y, z});
+            }
+            front = next;
+        }
+        g.c.each((x, y, z, v) -> { if (v >= LEAVES && keep.get(x, y, z) == 0) g.remove(x, y, z); });
     }
 
     // ------------------------------------------------------------------ noise

@@ -1557,23 +1557,28 @@ public final class ShapeType {
         // ---------- nature
         ShapeType treeT = new ShapeType("tree", "Tree", "Natural tree: flared trunk with roots, branches and fluffy leaf clusters",
                 p -> Tree.build(p, out(p), cancelledOf(p)),
-                integer("h", "Trunk height", 9, 3, 96, "Height of the trunk up to the crown"),
-                num("cr", "Crown size", 5, 2, 32, 0.5, "Radius of the leaf clusters"),
+                integer("h", "Trunk height", 9, 3, 256, "Height of the trunk up to the crown"),
+                num("cr", "Crown size", 5, 2, 64, 0.5, "Radius of the leaf clusters"),
                 choice("style", "Crown", 0, "Shape of the crown", "Round", "Wide", "Tall", "Weeping"),
-                integer("tw", "Trunk width", 2, 1, 5, "Thickness of the trunk"),
+                integer("tw", "Trunk width", 2, 1, 32, "Thickness of the trunk in blocks (giant trees: 8 and more)"),
                 choice("split", "Trunk", 0, "One trunk, or a trunk that splits into forks", "Single", "Split in 2", "Split in 3"),
                 num("splitat", "Split height %", 45, 20, 80, 5, "Where the trunk splits (share of the trunk height)"),
-                integer("branches", "Branches", 4, 0, 12, "Branches that carry leaf clusters"),
-                num("lean", "Lean", 2, 0, 16, 0.5, "How much the trunk bends"),
-                integer("roots", "Roots", 4, 0, 8, "Roots spreading on the ground"),
-                num("flare", "Trunk flare", 1.5, 0, 6, 0.5, "Trunk gets wider at the bottom"),
+                integer("branches", "Branches", 4, 0, 32, "Branches that carry leaf clusters"),
+                integer("twigs", "Side branches", 0, 0, 4, "Smaller branches on every branch, each with its own leaf cluster (fills the crown of big trees)"),
+                num("lean", "Lean", 2, 0, 48, 0.5, "How much the trunk bends"),
+                integer("roots", "Roots", 4, 0, 16, "Roots spreading on the ground (longer and higher on thick trunks)"),
+                num("flare", "Trunk flare", 1.5, 0, 16, 0.5, "Trunk gets wider at the bottom"),
                 num("fluff", "Fluffiness %", 45, 0, 80, 5, "Bumpy, uneven leaf clusters"),
                 bool("hang", "Hanging leaves", false, "Leaves hanging down from the crown"),
+                integer("shell", "Leaf shell", 0, 0, 16, "Big crowns: only the outer N blocks of leaves are built, the inside stays empty "
+                        + "(0 = solid crown). Saves a lot of leaves on giant trees"),
                 integer("seed", "Variant", 1, 1, 9999, "Another tree with the same settings"),
                 choice("wood", "Wood", 0, "Log and leaves used for the blocks",
                         "Oak", "Birch", "Spruce", "Jungle", "Acacia", "Dark oak", "Mangrove", "Cherry"),
                 num("mix", "Leaf mix %", 25, 0, 100, 5, "Mix in a second leaf block (like azalea) for a natural look"));
         treeT.palette = Tree::palette;
+        sections(treeT, "Size", "h,cr,tw", "Trunk", "split,splitat,lean,roots,flare", "Crown", "style,branches,twigs,fluff,hang,shell,seed",
+                "Blocks", "wood,mix");
         reg(treeT);
 
         reg(new ShapeType("hill", "Hill", "Smooth hill or mountain (terraforming guide)",
