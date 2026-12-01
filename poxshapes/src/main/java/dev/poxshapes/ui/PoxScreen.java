@@ -40,6 +40,27 @@ public class PoxScreen extends Screen {
             "Generators: pixel art / map art from pictures, block mixes and gradients, paths, follow the terrain",
             "All options: layer mode, look, wrong blocks, HUD, sounds"};
     private static int tab = T_SHAPES;
+
+    /** Sidebar entry: group ("" = pinned to the bottom), label, icon, tab (-1 = help), header to jump to, help text. */
+    private record Nav(String group, String label, Icon icon, int tab, String jump, String tip) {}
+    private static final Nav[] NAVS = {
+            new Nav("BUILD", "Shapes", Icon.LIST, T_SHAPES, null, "All shapes of this world: add, select, show or hide"),
+            new Nav("BUILD", "Edit shape", Icon.EDIT, T_EDIT, null, "The selected shape: size, position, look, extras"),
+            new Nav("BUILD", "Build", Icon.LAYERS, T_LAYERS, null, "How to build it: everything, layer by layer or in small steps"),
+            new Nav("BUILD", "Materials", Icon.CUBE, T_LAYERS, "Materials", "Which blocks the shape needs and what you still have to get"),
+            new Nav("MAKE", "Blueprints", Icon.FOLDER, T_BLUEPRINTS, null, "Saved builds: capture something you built and place it again"),
+            new Nav("MAKE", "Live editor", Icon.BRUSH, T_LIVE, null, "Fly around and draw guide blocks freely, like in creative mode"),
+            new Nav("MAKE", "Generators", Icon.BOLT, T_CREATE, null, "Pixel art, block mixes and palettes, paths, follow the terrain"),
+            new Nav("PLAN", "Planner", Icon.MAP, T_PLAN, null, "Map from above, notes in the world, measurements, zones"),
+            new Nav("PLAN", "Projects", Icon.PIN, T_PLAN, "Projects", "Groups of shapes with notes and a to-do list"),
+            new Nav("", "Settings", Icon.GEAR, T_SETTINGS, null, "The basics first, every option behind \"All settings\""),
+            new Nav("", "Help", Icon.HELP, -1, null, "The welcome window and the short tour again"),
+    };
+    private static int nav = 0;
+    private static final int SIDE_W = 100, NAV_H = 14;
+    /** Width of the sidebar: with names, or icons only on small windows. */
+    private int side;
+    private String jumpHeader;
     private static int addTypeIndex = 0;
     /** Which shapes the move buttons affect: 0 all, 1 selected group, 2 selected shape. */
     private static int moveTarget = 0;
@@ -55,6 +76,8 @@ public class PoxScreen extends Screen {
     private final List<W> widgets = new ArrayList<>();
     /** Title bar buttons (not scrolled). */
     private final List<W> fixed = new ArrayList<>();
+    /** Action row of the page, pinned above the status bar (does not scroll). */
+    private final List<W> pinned = new ArrayList<>();
     private int px, py, pw, ph;       // panel
     private int cx, cy, cw, ch;       // content area
     private int contentH;
@@ -83,11 +106,12 @@ public class PoxScreen extends Screen {
     @Override
     protected void init() {
         bpCacheAt = 0;   // blueprints may have been saved in the editor
-        pw = Math.max(300, Math.min(340, (int) (width * 0.42)));
-        pw = Math.min(pw, width - 16);
+        int content = Math.max(300, Math.min(340, (int) (width * 0.42)));
+        side = width - 16 >= SIDE_W + content ? SIDE_W : 24;
+        pw = Math.min(side + content, width - 16);
         px = 8; py = 8; ph = height - 16;
-        cx = px + 8; cw = pw - 16;
-        cy = py + TITLE_H + TABS_H + 6;
+        cx = px + side + 8; cw = pw - side - 16;
+        cy = py + TITLE_H + 6;
         ch = ph - (cy - py) - STATUS_H - 4;
         Widgets.confirmHook = this::ask;
         fixed.clear();
@@ -102,6 +126,81 @@ public class PoxScreen extends Screen {
 
     @Override
     public boolean shouldPause() { return false; }
+
+    @Override
+    public void tick() {
+        super.tick();
+        // first time: the welcome window with three ways to start
+        if (!Settings.welcomed && client != null && client.currentScreen == this) client.setScreen(new WelcomeScreen(this));
+    }
+
+    // ------------------------------------------------------------------ tour
+    /** Sidebar entries the tour walks through, with what to say about each. */
+    private static final int[] TOUR_NAV = {0, 1, 2, 3, 4, 5, 9};
+    private static final String[] TOUR_TEXT = {
+            "Every shape of this world is in this list. \"New shape\" adds one where you look.",
+            "The selected shape: size, position, look, extras and progress - as cards, one open at a time.",
+            "Choose how to build: everything at once, layer by layer or in small steps.",
+            "Which blocks the shape needs and what is still missing.",
+            "Capture something you built and place it again, or import a schematic.",
+            "Fly around and draw guide blocks freely, like in creative mode.",
+            "The basics first. Everything else is behind \"All settings\"."};
+    /** Step of the tour, -1 = off. */
+    private static int tour = -1;
+
+    public static void startTour() { tour = 0; tab = NAVS[TOUR_NAV[0]].tab; nav = TOUR_NAV[0]; }
+
+    private int[] tourBox() {
+        int w = pw - side - 16, h = 20 + Ui.wrap(TOUR_TEXT[tour], w - 12).size() * 9 + 24;
+        return new int[]{px + side + 8, py + ph - STATUS_H - h - 6, w, h};
+    }
+
+    private void tourGo(int step) {
+        if (step < 0 || step >= TOUR_NAV.length) { tour = -1; Sounds.click(); return; }
+        tour = step;
+        Nav n = NAVS[TOUR_NAV[step]];
+        nav = TOUR_NAV[step];
+        tab = n.tab;
+        jumpHeader = n.jump;
+        if (n.jump == null) SCROLL[tab] = 0;
+        Sounds.click();
+        rebuild();
+    }
+
+    private void renderTour(DrawContext c, int mx, int my) {
+        int[] b = tourBox(), nr = navRect(TOUR_NAV[tour]);
+        c.getMatrices().push();
+        c.getMatrices().translate(0f, 0f, 300f);
+        // frame around the sidebar entry the card talks about
+        c.fill(nr[0], nr[1], nr[0] + nr[2], nr[1] + 1, a(ACCENT));
+        c.fill(nr[0], nr[1] + nr[3] - 1, nr[0] + nr[2], nr[1] + nr[3], a(ACCENT));
+        c.fill(nr[0] + nr[2] - 1, nr[1], nr[0] + nr[2], nr[1] + nr[3], a(ACCENT));
+        c.fill(b[0] - 3, b[1] - 3, b[0] + b[2] + 3, b[1] + b[3] + 3, a(BG, 0xC0));
+        Ui.box(c, b[0], b[1], b[2], b[3], a(PANEL), a(ACCENT));
+        Ui.text(c, "Tour  " + (tour + 1) + " / " + TOUR_NAV.length, b[0] + 6, b[1] + 5, ACCENT_LIGHT);
+        Ui.textRight(c, NAVS[TOUR_NAV[tour]].label, b[0] + b[2] - 6, b[1] + 5, WHITE);
+        List<String> lines = Ui.wrap(TOUR_TEXT[tour], b[2] - 12);
+        for (int i = 0; i < lines.size(); i++) Ui.text(c, lines.get(i), b[0] + 6, b[1] + 18 + i * 9, TEXT);
+        int by = b[1] + b[3] - 20;
+        boolean last = tour == TOUR_NAV.length - 1;
+        boolean hn = mx >= b[0] + 6 && mx < b[0] + 66 && my >= by && my < by + 15, hs = mx >= b[0] + b[2] - 46 && mx < b[0] + b[2] - 6 && my >= by && my < by + 15;
+        Ui.box(c, b[0] + 6, by, 60, 15, a(hn ? ACCENT_LIGHT : ACCENT), a(ACCENT));
+        Ui.textCentered(c, last ? "Done" : "Next", b[0] + 36, by + 4, WHITE);
+        if (!last) {
+            Ui.box(c, b[0] + b[2] - 46, by, 40, 15, a(hs ? ROW_HOVER : PANEL_LIGHT), a(PANEL_BORDER));
+            Ui.textCentered(c, "Stop", b[0] + b[2] - 26, by + 4, hs ? WHITE : TEXT_DIM);
+        }
+        c.getMatrices().pop();
+    }
+
+    /** @return true when the click was on the tour card */
+    private boolean clickTour(double mx, double my) {
+        int[] b = tourBox();
+        int by = b[1] + b[3] - 20;
+        if (mx >= b[0] + 6 && mx < b[0] + 66 && my >= by && my < by + 15) { tourGo(tour + 1); return true; }
+        if (mx >= b[0] + b[2] - 46 && mx < b[0] + b[2] - 6 && my >= by && my < by + 15) { tourGo(-1); return true; }
+        return mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3];
+    }
 
     @Override
     public void close() {
@@ -217,6 +316,30 @@ public class PoxScreen extends Screen {
         y += ROW + 4;
     }
 
+    /** A row of buttons with relative widths. */
+    private void buttonsW(int[] weights, W... bs) {
+        flushHeader();
+        place(weights, cy + y, bs);
+        for (W b : bs) widgets.add(b);
+        y += ROW + 4;
+    }
+
+    /** The action row of the page: stays above the status bar while the page scrolls. */
+    private void pin(int[] weights, W... bs) {
+        place(weights, py + ph - STATUS_H - ROW - 4, bs);
+        for (W b : bs) pinned.add(b);
+    }
+
+    private void place(int[] weights, int top, W... bs) {
+        int n = bs.length, gapW = 4, sum = 0, bx = cx;
+        for (int w : weights) sum += w;
+        for (int i = 0; i < n; i++) {
+            int w = i == n - 1 ? cx + cw - bx : (cw - gapW * (n - 1)) * weights[i] / sum;
+            bs[i].at(bx, top, w, ROW);
+            bx += w + gapW;
+        }
+    }
+
     private static Btn btn(java.util.function.Supplier<String> label, Icon icon, String tip, Runnable r) {
         Btn b = new Btn(label, r);
         if (icon != null) b.icon(icon);
@@ -258,8 +381,13 @@ public class PoxScreen extends Screen {
     private static String two(double d) { return String.format(Locale.ROOT, "%.2f", d); }
 
     void rebuild() {
+        if (pendingJump != null) { jumpHeader = pendingJump; pendingJump = null; }
+        if (NAVS[nav].tab != tab) for (int i = 0; i < NAVS.length; i++) if (NAVS[i].tab == tab) { nav = i; break; }
+        cardTop = -1;
         blurAll();
         widgets.clear();
+        pinned.clear();
+        ch = ph - (cy - py) - STATUS_H - 4;
         openDD = null;
         wheelTarget = null;
         searchBox = null;
@@ -282,6 +410,14 @@ public class PoxScreen extends Screen {
             default -> tabSettings();
         }
         contentH = y;
+        if (!pinned.isEmpty()) ch -= ROW + 7;
+        if (jumpHeader != null) {
+            for (W w : widgets) {
+                String t = w instanceof Header h ? h.text : w instanceof FoldHeader fh ? fh.title : null;
+                if (t != null && t.startsWith(jumpHeader)) { SCROLL[tab] = w.baseY - cy; break; }
+            }
+            jumpHeader = null;
+        }
         if (jumpSection != null) {
             for (W w : widgets) if (w instanceof SectionHeader h && h.name.equals(jumpSection)) SCROLL[tab] = h.baseY - cy;
             jumpSection = null;
@@ -294,12 +430,53 @@ public class PoxScreen extends Screen {
 
     private void showTab(int t) {
         if (tab != t) { tab = t; Sounds.click(); }
+        if (NAVS[nav].tab != t) for (int i = 0; i < NAVS.length; i++) if (NAVS[i].tab == t) { nav = i; break; }
         rebuild();
+    }
+
+    /** Sidebar click: the page of that entry (scrolled to its part), or the help window. */
+    private void showNav(int i) {
+        Nav n = NAVS[i];
+        Sounds.click();
+        if (n.tab < 0) { client.setScreen(new WelcomeScreen(this)); return; }
+        boolean same = tab == n.tab;
+        nav = i;
+        tab = n.tab;
+        if (n.jump != null) jumpHeader = n.jump;
+        else if (same) SCROLL[tab] = 0;
+        rebuild();
+    }
+
+    /** Opens the menu on a page from outside (welcome window, keys). */
+    public static void openAt(int t, String header) {
+        tab = t;
+        for (int i = 0; i < NAVS.length; i++) if (NAVS[i].tab == t && java.util.Objects.equals(NAVS[i].jump, header)) { nav = i; break; }
+        pendingJump = header;
+    }
+    private static String pendingJump;
+
+    /** Position of a sidebar entry: x, y, w, h. */
+    private int[] navRect(int i) {
+        int top = py + TITLE_H + 4, bottomN = 0;
+        for (Nav n : NAVS) if (n.group.isEmpty()) bottomN++;
+        if (NAVS[i].group.isEmpty()) {
+            int k = 0;
+            for (int j = 0; j < i; j++) if (NAVS[j].group.isEmpty()) k++;
+            return new int[]{px + 1, py + ph - STATUS_H - 4 - (bottomN - k) * NAV_H, side - 1, NAV_H};
+        }
+        int yy = top;
+        String g = null;
+        for (int j = 0; j <= i; j++) {
+            if (!NAVS[j].group.equals(g)) { g = NAVS[j].group; yy += j == 0 ? 0 : 6; if (side > 24) yy += 11; }
+            if (j < i) yy += NAV_H;
+        }
+        return new int[]{px + 1, yy, side - 1, NAV_H};
     }
 
     /** Opens the settings tab at a section. */
     private void openSettings(String section) {
         settingsQuery = "";
+        settingsAll = true;
         tab = T_SETTINGS;
         jumpSection = section;
         Sounds.click();
@@ -350,9 +527,10 @@ public class PoxScreen extends Screen {
                 ShapeManager.markDirty();
             }
         }).tip("Click to select, double click to edit, eye to show / hide"), rows * 16 + 2);
-        buttons(btn("Edit", Icon.EDIT, "Opens the Edit tab for the selected shape", () -> showTab(T_EDIT))
-                        .accent().enabled(() -> ShapeManager.selected() != null),
-                btn("Duplicate", Icon.COPY, "Makes a copy of the selected shape", () -> {
+        buttonsW(new int[]{3, 2, 2, 2}, btn("New shape", Icon.PLUS, "Choose a shape - it appears where you look", this::newShape).accent(),
+                btn("Edit", Icon.EDIT, "Opens the Edit page for the selected shape", () -> showTab(T_EDIT))
+                        .enabled(() -> ShapeManager.selected() != null),
+                btn("Copy", Icon.COPY, "Makes a copy of the selected shape", () -> {
                     Shape cur = ShapeManager.selected();
                     if (cur != null) { ShapeManager.duplicate(cur); rebuild(); }
                 }).enabled(() -> ShapeManager.selected() != null),
@@ -364,11 +542,9 @@ public class PoxScreen extends Screen {
         add(new Toggle("Show shapes", () -> Settings.showAll, v -> { Settings.showAll = v; ShapeManager.markDirty(); })
                 .tip("Master switch for all shapes  [" + PoxShapes.keyName(PoxShapes.TOGGLE) + "]"), ROW);
 
-        header("Add a shape");
-        addRow();
-
-        header("Presets");
-        note("Save a shape with all its settings, use it in every world.");
+        if (fold("shapes:add", "Add with a list, blueprints and presets", false)) {
+            addRow();
+            note("Presets: save a shape with all its settings, use it in every world.");
         buttons(btn("Save selected", Icon.SAVE, "Keeps type, size, look and settings - shows up in the Type list above", () -> {
                     Shape cur = ShapeManager.selected();
                     if (cur != null) { ShapeManager.saveAsPreset(cur); rebuild(); }
@@ -379,8 +555,9 @@ public class PoxScreen extends Screen {
                     rebuild();
                 }).confirm("Delete preset?", "The preset is removed from all worlds.", "Delete")
                         .enabled(() -> presetIndex() >= 0 && presetIndex() < ShapeManager.presets().size()));
+        }
 
-        header("Groups");
+        if (fold("shapes:groups", "Groups", false)) {
         if (ShapeManager.groups().isEmpty()) {
             note("No groups yet - give a shape a group in the Edit tab.");
         } else {
@@ -393,8 +570,9 @@ public class PoxScreen extends Screen {
                         ShapeManager.markDirty();
                     }));
         }
+        }
 
-        header("Move shapes");
+        if (fold("shapes:move", "Move shapes", false)) {
         add(new Dropdown("Move", () -> MOVE_TARGETS, () -> moveTarget, i -> moveTarget = i)
                 .tip("Which shapes the buttons below move. Locked shapes never move"), ROW);
         buttons(move("X-", -1, 0, 0), move("X+", 1, 0, 0), move("Y-", 0, -1, 0), move("Y+", 0, 1, 0), move("Z-", 0, 0, -1), move("Z+", 0, 0, 1));
@@ -405,8 +583,9 @@ public class PoxScreen extends Screen {
             int dx = (int) Math.floor(p.getX()) - cur.x, dy = (int) Math.floor(p.getY()) - cur.y, dz = (int) Math.floor(p.getZ()) - cur.z;
             moveAll(dx, dy, dz);
         }).enabled(() -> ShapeManager.selected() != null));
+        }
 
-        header("Share");
+        if (!fold("shapes:share", "Share", false)) return;
         note("Shapes as a short code - send it to a friend.");
         buttons(btn("Copy shape", Icon.COPY, "Copies the selected shape as a code  [Ctrl+C]", () -> ShapeManager.copyToClipboard(false))
                         .enabled(() -> ShapeManager.selected() != null),
@@ -858,11 +1037,10 @@ public class PoxScreen extends Screen {
     private void tabEdit(Shape s) {
         if (s == null) {
             header("No shape selected");
-            note("Select a shape in the Shapes tab, or add one:");
-            addRow();
+            note("Select a shape on the Shapes page, or add one:");
+            buttons(btn("New shape", Icon.PLUS, "Choose a shape - it appears where you look", this::newShape).accent());
             return;
         }
-        header("Shape");
         add(new TextInput(() -> s.name, v -> { s.name = v; ShapeManager.markDirty(); }, 40).labeled("Name", "shape name")
                 .tip("Click to rename"), ROW);
         if (s.locked) {
@@ -876,225 +1054,324 @@ public class PoxScreen extends Screen {
             add(new Info("Size", () -> s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ + "   " + Ui.num(s.rt.total) + " blocks", () -> TEXT), 9);
             return;
         }
-        typeRow(new Dropdown("Type", () -> new Picker(false).names, () -> new Picker(false).indexOfType(ShapeType.indexOf(s.type)), i -> {
-            int ti = new Picker(false).map[i];
-            if (ti < 0) return;
-            changeType(s, ti);
-        }).tip("Click to choose the shape type (sorted by category)"), () -> client.setScreen(new ShapePickerScreen(this, ti -> changeType(s, ti))));
-        note(s.type.description);
-        if (s.type.id.equals("blueprint")) {
-            add(new Dropdown("Blueprint", PoxScreen::bpNames, () -> Math.max(0, java.util.Arrays.asList(bpNames()).indexOf(s.blueprint)), i -> {
-                String[] n = bpNames();
-                if (i >= 0 && i < n.length) { s.blueprint = n[i]; ShapeManager.changed(s, true); }
-            }).tip("Which saved blueprint this shape shows"), ROW);
-        }
-        if (s.type.id.equals("footroof")) {
-            add(new Info("Floor plan", () -> {
-                Footprint f = Footprint.decode(s.foot);
-                return f == null ? "rectangle (Width × Depth)" : f.w + " × " + f.d + ", " + Ui.num(f.count()) + " blocks";
-            }, () -> s.foot.isEmpty() ? TEXT_DIM : GOOD), 9);
-            buttons(btn("From the blocks", Icon.SELECT, "Look at the top of a wall and click: the roof takes the floor plan of the walls "
-                            + "(all blocks connected to it in that layer, with the inside) and sits on top", () -> { ShapeManager.footFromCrosshair(s); rebuild(); }).accent(),
-                    btn("Rectangle", Icon.RECT, "No floor plan: a rectangle of Width × Depth", () -> { s.foot = ""; ShapeManager.changed(s, true); rebuild(); })
-                            .enabled(() -> !s.foot.isEmpty()));
-            List<Shape> others = new ArrayList<>();
-            for (Shape o : ShapeManager.shapes) if (o != s && ShapeManager.inThisDim(o) && o.rt.total > 0) others.add(o);
-            if (!others.isEmpty()) {
-                if (footIndex >= others.size()) footIndex = 0;
-                flushHeader();
-                Dropdown dd = new Dropdown("From shape", () -> others.stream().map(o -> o.name).toArray(String[]::new), () -> footIndex, i -> footIndex = i);
-                dd.tip("Another shape (e.g. walls, a house): the roof gets its floor plan and sits on top of it");
-                dd.at(cx, cy + y, cw - 22, ROW);
-                Btn go = (Btn) new Btn("", () -> { ShapeManager.footFromShape(s, others.get(footIndex)); rebuild(); }).icon(Icon.CHECK).tip("Take this shape's floor plan");
-                go.at(cx + cw - 18, cy + y, 18, ROW);
-                widgets.add(dd);
-                widgets.add(go);
-                y += ROW + 4;
+        // type with its picture; the grid button opens the gallery to change it
+        flushHeader();
+        ShapeHead sh = new ShapeHead(s);
+        sh.at(cx, cy + y, cw - 22, 26);
+        Btn other = (Btn) new Btn("", () -> client.setScreen(new ShapePickerScreen(this, ti -> changeType(s, ti)))).icon(Icon.GRID)
+                .tip("Other type: choose with pictures");
+        other.at(cx + cw - 18, cy + y + 4, 18, ROW);
+        widgets.add(sh);
+        widgets.add(other);
+        y += 30;
+        gap(2);
+
+        // cards: a summary each, one open at a time
+        if (card("size", Icon.CUBE, "Size & shape", () -> s.rt.generating ? "..." : s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ)) {
+            if (s.type.id.equals("blueprint")) {
+                add(new Dropdown("Blueprint", PoxScreen::bpNames, () -> Math.max(0, java.util.Arrays.asList(bpNames()).indexOf(s.blueprint)), i -> {
+                    String[] n = bpNames();
+                    if (i >= 0 && i < n.length) { s.blueprint = n[i]; ShapeManager.changed(s, true); }
+                }).tip("Which saved blueprint this shape shows"), ROW);
             }
-        }
-        if (s.type.id.equals("text")) {
-            add(new TextInput(() -> s.text, v -> { s.text = v.isEmpty() ? " " : v; ShapeManager.changed(s, true); }, 64).labeled("Text", "type text")
-                    .tip("Letters A-Z, numbers and . , ! ? - : + / ( ) = & #"), ROW);
-        }
-        if (!s.type.params.isEmpty()) {
-            header("Properties");
-            // size right away, so you see what a change does
-            add(new Info("Size", () -> sizeText(s), () -> s.rt.error != null ? CONFLICT : farAway(s) ? CONFLICT : ACCENT_LIGHT)
-                    .tip("Width x height x depth, blocks and stacks of 64. Orange: bigger than your render distance"), 9);
-            // many properties: in sections that fold away (rarely used ones start folded)
-            boolean sectioned = s.type.params.size() > 6;
-            java.util.LinkedHashMap<String, List<ParamSpec>> groups = new java.util.LinkedHashMap<>();
-            for (ParamSpec p : s.type.params) groups.computeIfAbsent(sectioned ? p.sectionName() : "", k -> new ArrayList<>()).add(p);
-            if (groups.size() == 1) sectioned = false;
-            // Size first, then the order the type gives its sections, else the order of the properties
-            List<String> order = new ArrayList<>(groups.keySet());
-            final var byName = groups;
-            order.sort(java.util.Comparator.comparingInt(k -> k.equals("Size") ? -1 : byName.get(k).get(0).sectionOrder));
-            java.util.LinkedHashMap<String, List<ParamSpec>> sorted = new java.util.LinkedHashMap<>();
-            for (String k : order) sorted.put(k, byName.get(k));
-            groups = sorted;
-            for (var g : groups.entrySet()) {
-                if (sectioned && !fold("prop:" + s.type.id + ":" + g.getKey(), g.getKey(),
-                        !(g.getKey().equals("Blocks") || g.getKey().contains("blocks")) || groups.size() <= 2)) continue;
-                for (ParamSpec p : g.getValue()) {
-                    W w;
-                    switch (p.kind) {
-                        case BOOL -> w = new Toggle(p.label, () -> s.get(p.key) >= 0.5, v -> { s.set(p.key, v ? 1 : 0); ShapeManager.changed(s, true); });
-                        case ENUM -> w = new Dropdown(p.label, () -> p.options, () -> (int) s.get(p.key), i -> { s.set(p.key, i); ShapeManager.changed(s, true); });
-                        default -> w = new Num(p.label, () -> s.get(p.key), v -> {
-                            double old = s.get(p.key);
-                            s.set(p.key, v);
-                            if (s.get(p.key) != old) ShapeManager.changed(s, true);
-                        }, p.step, p.kind == ParamSpec.Kind.INT);
-                    }
-                    w.tip(p.hint);
-                    add(w, ROW);
+            if (s.type.id.equals("footroof")) {
+                add(new Info("Floor plan", () -> {
+                    Footprint f = Footprint.decode(s.foot);
+                    return f == null ? "rectangle (Width × Depth)" : f.w + " × " + f.d + ", " + Ui.num(f.count()) + " blocks";
+                }, () -> s.foot.isEmpty() ? TEXT_DIM : GOOD), 9);
+                buttons(btn("From the blocks", Icon.SELECT, "Look at the top of a wall and click: the roof takes the floor plan of the walls "
+                                + "(all blocks connected to it in that layer, with the inside) and sits on top", () -> { ShapeManager.footFromCrosshair(s); rebuild(); }).accent(),
+                        btn("Rectangle", Icon.RECT, "No floor plan: a rectangle of Width × Depth", () -> { s.foot = ""; ShapeManager.changed(s, true); rebuild(); })
+                                .enabled(() -> !s.foot.isEmpty()));
+                List<Shape> others = new ArrayList<>();
+                for (Shape o : ShapeManager.shapes) if (o != s && ShapeManager.inThisDim(o) && o.rt.total > 0) others.add(o);
+                if (!others.isEmpty()) {
+                    if (footIndex >= others.size()) footIndex = 0;
+                    flushHeader();
+                    Dropdown dd = new Dropdown("From shape", () -> others.stream().map(o -> o.name).toArray(String[]::new), () -> footIndex, i -> footIndex = i);
+                    dd.tip("Another shape (e.g. walls, a house): the roof gets its floor plan and sits on top of it");
+                    dd.at(cx, cy + y, cw - 22, ROW);
+                    Btn go = (Btn) new Btn("", () -> { ShapeManager.footFromShape(s, others.get(footIndex)); rebuild(); }).icon(Icon.CHECK).tip("Take this shape's floor plan");
+                    go.at(cx + cw - 18, cy + y, 18, ROW);
+                    widgets.add(dd);
+                    widgets.add(go);
+                    y += ROW + 4;
                 }
             }
-            buttons(btn("Reset", Icon.RESET, "Back to the default values of this type", () -> { s.resetParams(); ShapeManager.changed(s, true); }),
-                    btn("Copy", Icon.COPY, "Remembers all properties and extras of this shape  [" + PoxShapes.keyName(PoxShapes.COPY_PROPS) + "]",
-                            () -> ShapeManager.copyProps(s)),
-                    btn("Paste", Icon.DOWNLOAD, "Gives this shape the remembered properties (same type: all of them, other type: the ones it has too)  ["
-                            + PoxShapes.keyName(PoxShapes.PASTE_PROPS) + "]", () -> { ShapeManager.pasteProps(s); rebuild(); })
-                            .enabled(() -> ShapeManager.propsClip != null));
+            if (s.type.id.equals("text")) {
+                add(new TextInput(() -> s.text, v -> { s.text = v.isEmpty() ? " " : v; ShapeManager.changed(s, true); }, 64).labeled("Text", "type text")
+                        .tip("Letters A-Z, numbers and . , ! ? - : + / ( ) = & #"), ROW);
+            }
+            if (!s.type.params.isEmpty()) {
+                // size right away, so you see what a change does
+                add(new Info("Size", () -> sizeText(s), () -> s.rt.error != null ? CONFLICT : farAway(s) ? CONFLICT : ACCENT_LIGHT)
+                        .tip("Width x height x depth, blocks and stacks of 64. Orange: bigger than your render distance"), 9);
+                // many properties: in sections that fold away (rarely used ones start folded)
+                boolean sectioned = s.type.params.size() > 6;
+                java.util.LinkedHashMap<String, List<ParamSpec>> groups = new java.util.LinkedHashMap<>();
+                for (ParamSpec p : s.type.params) groups.computeIfAbsent(sectioned ? p.sectionName() : "", k -> new ArrayList<>()).add(p);
+                if (groups.size() == 1) sectioned = false;
+                // Size first, then the order the type gives its sections, else the order of the properties
+                List<String> order = new ArrayList<>(groups.keySet());
+                final var byName = groups;
+                order.sort(java.util.Comparator.comparingInt(k -> k.equals("Size") ? -1 : byName.get(k).get(0).sectionOrder));
+                java.util.LinkedHashMap<String, List<ParamSpec>> sorted = new java.util.LinkedHashMap<>();
+                for (String k : order) sorted.put(k, byName.get(k));
+                groups = sorted;
+                for (var g : groups.entrySet()) {
+                    if (sectioned && !fold("prop:" + s.type.id + ":" + g.getKey(), g.getKey(),
+                            !(g.getKey().equals("Blocks") || g.getKey().contains("blocks")) || groups.size() <= 2)) continue;
+                    for (ParamSpec p : g.getValue()) {
+                        W w;
+                        switch (p.kind) {
+                            case BOOL -> w = new Toggle(p.label, () -> s.get(p.key) >= 0.5, v -> { s.set(p.key, v ? 1 : 0); ShapeManager.changed(s, true); });
+                            case ENUM -> w = new Dropdown(p.label, () -> p.options, () -> (int) s.get(p.key), i -> { s.set(p.key, i); ShapeManager.changed(s, true); });
+                            default -> w = new Num(p.label, () -> s.get(p.key), v -> {
+                                double old = s.get(p.key);
+                                s.set(p.key, v);
+                                if (s.get(p.key) != old) ShapeManager.changed(s, true);
+                            }, p.step, p.kind == ParamSpec.Kind.INT);
+                        }
+                        w.tip(p.hint);
+                        add(w, ROW);
+                    }
+                }
+                buttons(btn("Reset", Icon.RESET, "Back to the default values of this type", () -> { s.resetParams(); ShapeManager.changed(s, true); }),
+                        btn("Copy", Icon.COPY, "Remembers all properties and extras of this shape  [" + PoxShapes.keyName(PoxShapes.COPY_PROPS) + "]",
+                                () -> ShapeManager.copyProps(s)),
+                        btn("Paste", Icon.DOWNLOAD, "Gives this shape the remembered properties (same type: all of them, other type: the ones it has too)  ["
+                                + PoxShapes.keyName(PoxShapes.PASTE_PROPS) + "]", () -> { ShapeManager.pasteProps(s); rebuild(); })
+                                .enabled(() -> ShapeManager.propsClip != null));
+            }
+
         }
+        if (card("pos", Icon.PIN, "Position", () -> s.x + " / " + s.y + " / " + s.z + (s.turn > 0 ? "  ·  " + s.turn * 90 + "°" : ""))) {
+            buttons(btn("My position", Icon.USER, "Set the origin to the block you stand in", () -> {
+                        ClientPlayerEntity p = client.player;
+                        if (p == null) return;
+                        setOrigin(s, (int) Math.floor(p.getX()), (int) Math.floor(p.getY()), (int) Math.floor(p.getZ()));
+                    }),
+                    btn("Crosshair", Icon.SELECT, "Set the origin to the block you looked at", () -> {
+                        HitResult hit = client.crosshairTarget;
+                        if (hit instanceof BlockHitResult bhr && client.world != null && !client.world.getBlockState(bhr.getBlockPos()).isAir()) {
+                            BlockPos b = bhr.getBlockPos();
+                            setOrigin(s, b.getX(), b.getY(), b.getZ());
+                        } else Stats.toast("Look at a block first");
+                    }));
+            add(new Num("X", () -> s.x, v -> setOrigin(s, (int) Math.round(v), s.y, s.z), 1, true).tip("Shift = 10 blocks"), ROW);
+            add(new Num("Y", () -> s.y, v -> setOrigin(s, s.x, (int) Math.round(v), s.z), 1, true).tip("Shift = 10 blocks"), ROW);
+            add(new Num("Z", () -> s.z, v -> setOrigin(s, s.x, s.y, (int) Math.round(v)), 1, true).tip("Shift = 10 blocks"), ROW);
+            buttons(btn("Drop to ground", Icon.DOWN, "Moves the origin down onto the ground (or up out of it)", () -> ShapeManager.dropToGround(s)),
+                    btn("Copy coords", Icon.COPY, "Copies the origin as \"x y z\" to the clipboard", () -> ShapeManager.copyCoords(s)));
 
-        extras(s);
+            header("Fit between two blocks");
+            note("Look at a block and click A, then B.");
+            Btn ma = new Btn(() -> ShapeManager.markLabel(true), () -> ShapeManager.mark(true));
+            ma.tip("Look at a block and click: first edge (e.g. one side of a wall)  [" + PoxShapes.keyName(PoxShapes.MARK_A) + "]");
+            Btn mb = new Btn(() -> ShapeManager.markLabel(false), () -> ShapeManager.mark(false));
+            mb.tip("Look at a block and click: opposite edge  [" + PoxShapes.keyName(PoxShapes.MARK_B) + "]");
+            buttons(ma, mb, btn("Fit", Icon.MOVE, "Centres the shape between A and B and sizes it to touch both. Line: from A to B", () -> {
+                if (ShapeManager.markA == null || ShapeManager.markB == null) { Stats.toast("Mark two blocks first (look at them)"); return; }
+                ShapeManager.fitBetween(s, ShapeManager.markA, ShapeManager.markB);
+                rebuild();
+            }).accent().enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null));
+            add(new Info("Distance A → B", () -> ShapeManager.measure() == null ? "mark two blocks" : ShapeManager.measure(),
+                    () -> ShapeManager.measure() == null ? TEXT_MUTED : ACCENT_LIGHT), 9);
+            buttons(btn("Clear marks", Icon.CLOSE, "Removes both marks", ShapeManager::clearMarks)
+                    .enabled(() -> ShapeManager.markA != null || ShapeManager.markB != null));
 
-        header("Details");
-        add(new TextInput(() -> s.group, v -> { s.group = v; ShapeManager.markDirty(); }, 24).labeled("Group", "none")
-                .tip("Put shapes in a group to show, hide or move them together"), ROW);
-        add(new TextInput(() -> s.note, v -> { s.note = v; ShapeManager.markDirty(); }, 60).labeled("Note", "e.g. deepslate tiles")
-                .tip("A short note, shown in the HUD under the shape name"), ROW);
-        add(new Toggle("Visible", () -> s.visible, v -> { s.visible = v; ShapeManager.markDirty(); }).tip("Show or hide this shape"), ROW);
-        add(new Toggle("Locked", () -> s.locked, v -> { s.locked = v; ShapeManager.markDirty(); rebuild(); })
-                .tip("Protects the shape: no editing, moving or deleting until unlocked"), ROW);
+            header("Repeat");
+            add(new Num("Copies", () -> s.rep, v -> { s.rep = (int) Math.max(1, Math.min(64, Math.round(v))); ShapeManager.changed(s, true); }, 1, true)
+                    .tip("Repeat the shape, e.g. a row of pillars, lanterns or houses (1 = off)"), ROW);
+            if (s.rep > 1) {
+                add(new Num("Step X", () -> s.repX, v -> { s.repX = (int) Math.round(v); ShapeManager.changed(s, true); }, 1, true).tip("Blocks between the copies (east)"), ROW);
+                add(new Num("Step Y", () -> s.repY, v -> { s.repY = (int) Math.round(v); ShapeManager.changed(s, true); }, 1, true).tip("Blocks between the copies (up)"), ROW);
+                add(new Num("Step Z", () -> s.repZ, v -> { s.repZ = (int) Math.round(v); ShapeManager.changed(s, true); }, 1, true).tip("Blocks between the copies (south)"), ROW);
+            }
 
-        if (s.rt.palette != null) buttons(btn("Materials & swaps...", Icon.LIST, "Material list; right click a block there to swap it for another one in this shape",
-                () -> client.setScreen(new MaterialScreen(this, s))));
-        header("Info");
-        add(new Info("Size", () -> s.rt.generating ? "..." : s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ
-                + "   " + Ui.num(s.rt.total) + " blocks", () -> s.rt.error != null ? CONFLICT : TEXT), 9);
-        add(new Info("Placed", () -> Ui.num(s.rt.placed()) + " of " + Ui.num(s.rt.total)
-                + (s.rt.total > 0 ? "  (" + Math.round(100.0 * s.rt.placed() / s.rt.total) + "%)" : ""),
-                () -> s.rt.total > 0 && s.rt.placed() >= s.rt.total ? GOOD : TEXT), 9);
-        add(new Info("Wrong blocks", () -> s == Stats.shape && Stats.wrong >= 0 ? (Stats.wrong == 0 ? "none" : Ui.num(Stats.wrong))
-                : !Settings.checkWrong ? "check is off (Settings)" : "-",
-                () -> s == Stats.shape && Stats.wrong > 0 ? DANGER : s == Stats.shape && Stats.wrong == 0 ? GOOD : TEXT_MUTED), 9);
-        if (!s.removed.isEmpty()) {
-            add(new Info("Removed blocks", () -> Ui.num(s.removed.size()) + " (kept empty)", () -> CONFLICT), 9);
-            buttons(btn("Restore removed blocks", Icon.RESET, "Puts back all guide blocks you removed in the live editor",
-                    () -> { s.removed.clear(); ShapeManager.changed(s, true); rebuild(); }));
-        }
-
-        buttons(btn("Check list...", Icon.SHIELD, "Missing, wrong, turned and extra blocks of this shape, nearest first", () -> client.setScreen(new CheckScreen(this, s))));
-
-        header("Progress");
-        add(new Info("Building time", () -> duration(s.buildMs), () -> TEXT), 9);
-        add(new Info("Placed by you", () -> Ui.num(s.placedMine), () -> TEXT), 9);
-        add(new Info("Speed", () -> {
-            double h = s.buildMs / 3_600_000.0;
-            return h < 0.02 ? "-" : Ui.num(Math.round(s.placedMine / h)) + " blocks / hour";
-        }, () -> TEXT_DIM), 9);
-        add(new Info("Time left", () -> {
-            double h = s.buildMs / 3_600_000.0;
-            int left = s.rt.total - s.rt.placed();
-            if (left <= 0) return "done";
-            if (h < 0.02 || s.placedMine <= 0) return "-";
-            return "~" + duration((long) (left / (s.placedMine / h) * 3_600_000));
-        }, () -> TEXT_DIM), 9);
-        add(new DayBars(s).tip("Blocks you placed per day (last 14 days)"), 34);
-
-        header("Position");
-        buttons(btn("My position", Icon.USER, "Set the origin to the block you stand in", () -> {
-                    ClientPlayerEntity p = client.player;
-                    if (p == null) return;
-                    setOrigin(s, (int) Math.floor(p.getX()), (int) Math.floor(p.getY()), (int) Math.floor(p.getZ()));
-                }),
-                btn("Crosshair", Icon.SELECT, "Set the origin to the block you looked at", () -> {
-                    HitResult hit = client.crosshairTarget;
-                    if (hit instanceof BlockHitResult bhr && client.world != null && !client.world.getBlockState(bhr.getBlockPos()).isAir()) {
-                        BlockPos b = bhr.getBlockPos();
-                        setOrigin(s, b.getX(), b.getY(), b.getZ());
-                    } else Stats.toast("Look at a block first");
+            header("Snap & align");
+            add(new Num("Grid", () -> Settings.snapGrid, v -> { Settings.snapGrid = (int) Math.max(1, Math.min(256, Math.round(v))); ShapeManager.markDirty(); }, 1, true)
+                    .tip("Grid size for snapping (16 = chunk borders)"), ROW);
+            buttons(btn("Snap to grid", Icon.GRID, "Moves the origin to the nearest grid point (Y stays)", () -> {
+                        int g = Math.max(1, Settings.snapGrid);
+                        setOrigin(s, Math.round(s.x / (float) g) * g, s.y, Math.round(s.z / (float) g) * g);
+                    }),
+                    btn("Snap all moves", Icon.PIN, "Moving with the buttons / arrows jumps by the grid size", () -> { Settings.snapMoves = !Settings.snapMoves; ShapeManager.markDirty(); })
+                            .active(() -> Settings.snapMoves));
+            List<Shape> others = new ArrayList<>();
+            for (Shape o : ShapeManager.shapes) if (o != s && ShapeManager.inThisDim(o)) others.add(o);
+            if (!others.isEmpty()) {
+                if (alignIndex >= others.size()) alignIndex = 0;
+                add(new Dropdown("Align with", () -> others.stream().map(o -> o.name).toArray(String[]::new), () -> alignIndex, i -> alignIndex = i)
+                        .tip("Another shape to line this one up with"), ROW);
+                buttons(btn("Same X", null, "Same east-west position as the other shape's origin", () -> setOrigin(s, others.get(alignIndex).x, s.y, s.z)),
+                        btn("Same Y", null, "Same height", () -> setOrigin(s, s.x, others.get(alignIndex).y, s.z)),
+                        btn("Same Z", null, "Same north-south position", () -> setOrigin(s, s.x, s.y, others.get(alignIndex).z)));
+                buttons(btn("Next to it (east)", Icon.ARROW_RIGHT, "Puts this shape right next to the other one, touching its east side", () -> {
+                    Shape o = others.get(alignIndex);
+                    if (o.rt.total == 0 || s.rt.total == 0) return;
+                    int dx = (o.rt.maxX + 1) - s.rt.minX;
+                    setOrigin(s, s.x + dx, o.y, o.z);
+                }), btn("On top", Icon.UP, "Puts this shape on top of the other one", () -> {
+                    Shape o = others.get(alignIndex);
+                    if (o.rt.total == 0 || s.rt.total == 0) return;
+                    setOrigin(s, o.x, s.y + (o.rt.maxY + 1) - s.rt.minY, o.z);
                 }));
-        add(new Num("X", () -> s.x, v -> setOrigin(s, (int) Math.round(v), s.y, s.z), 1, true).tip("Shift = 10 blocks"), ROW);
-        add(new Num("Y", () -> s.y, v -> setOrigin(s, s.x, (int) Math.round(v), s.z), 1, true).tip("Shift = 10 blocks"), ROW);
-        add(new Num("Z", () -> s.z, v -> setOrigin(s, s.x, s.y, (int) Math.round(v)), 1, true).tip("Shift = 10 blocks"), ROW);
-        buttons(btn("Drop to ground", Icon.DOWN, "Moves the origin down onto the ground (or up out of it)", () -> ShapeManager.dropToGround(s)),
-                btn("Copy coords", Icon.COPY, "Copies the origin as \"x y z\" to the clipboard", () -> ShapeManager.copyCoords(s)));
+            }
 
-        header("Fit between two blocks");
-        note("Look at a block and click A, then B.");
-        Btn ma = new Btn(() -> ShapeManager.markLabel(true), () -> ShapeManager.mark(true));
-        ma.tip("Look at a block and click: first edge (e.g. one side of a wall)  [" + PoxShapes.keyName(PoxShapes.MARK_A) + "]");
-        Btn mb = new Btn(() -> ShapeManager.markLabel(false), () -> ShapeManager.mark(false));
-        mb.tip("Look at a block and click: opposite edge  [" + PoxShapes.keyName(PoxShapes.MARK_B) + "]");
-        buttons(ma, mb, btn("Fit", Icon.MOVE, "Centres the shape between A and B and sizes it to touch both. Line: from A to B", () -> {
-            if (ShapeManager.markA == null || ShapeManager.markB == null) { Stats.toast("Mark two blocks first (look at them)"); return; }
-            ShapeManager.fitBetween(s, ShapeManager.markA, ShapeManager.markB);
-            rebuild();
-        }).accent().enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null));
-        add(new Info("Distance A → B", () -> ShapeManager.measure() == null ? "mark two blocks" : ShapeManager.measure(),
-                () -> ShapeManager.measure() == null ? TEXT_MUTED : ACCENT_LIGHT), 9);
-        buttons(btn("Clear marks", Icon.CLOSE, "Removes both marks", ShapeManager::clearMarks)
-                .enabled(() -> ShapeManager.markA != null || ShapeManager.markB != null));
+            header("Turn & mirror");
+            buttons(btn("Turn 90°", Icon.RESET, "Turns the shape clockwise around its origin", () -> { s.turn = (s.turn + 1) & 3; ShapeManager.changed(s, true); }),
+                    ((Btn) new Btn("Mirror X", () -> { s.mirrorX = !s.mirrorX; ShapeManager.changed(s, true); })
+                            .icon(Icon.MIRROR_X).active(() -> s.mirrorX).tip("Flips east and west")),
+                    ((Btn) new Btn("Mirror Z", () -> { s.mirrorZ = !s.mirrorZ; ShapeManager.changed(s, true); })
+                            .icon(Icon.MIRROR_Y).active(() -> s.mirrorZ).tip("Flips north and south")));
+            add(new Info("Now", () -> (s.turn * 90) + "°" + (s.mirrorX ? ", mirrored X" : "") + (s.mirrorZ ? ", mirrored Z" : ""), () -> TEXT_DIM), 9);
 
-        header("Repeat");
-        add(new Num("Copies", () -> s.rep, v -> { s.rep = (int) Math.max(1, Math.min(64, Math.round(v))); ShapeManager.changed(s, true); }, 1, true)
-                .tip("Repeat the shape, e.g. a row of pillars, lanterns or houses (1 = off)"), ROW);
-        if (s.rep > 1) {
-            add(new Num("Step X", () -> s.repX, v -> { s.repX = (int) Math.round(v); ShapeManager.changed(s, true); }, 1, true).tip("Blocks between the copies (east)"), ROW);
-            add(new Num("Step Y", () -> s.repY, v -> { s.repY = (int) Math.round(v); ShapeManager.changed(s, true); }, 1, true).tip("Blocks between the copies (up)"), ROW);
-            add(new Num("Step Z", () -> s.repZ, v -> { s.repZ = (int) Math.round(v); ShapeManager.changed(s, true); }, 1, true).tip("Blocks between the copies (south)"), ROW);
         }
+        if (card("look", Icon.EYE, "Look & details", () -> (s.visible ? "visible" : "hidden") + (s.group.isEmpty() ? "" : "  ·  " + s.group))) {
+            header("Colour");
+            add(new Swatches(Theme.CATEGORY, () -> s.color, c -> { s.color = c; ShapeManager.changed(s, false); }), 14);
+            add(new Slider("Red", () -> (s.color >> 16) & 255, v -> setRgb(s, 16, v), 0, 255, 1, d -> "" + d.intValue()), ROW - 2);
+            add(new Slider("Green", () -> (s.color >> 8) & 255, v -> setRgb(s, 8, v), 0, 255, 1, d -> "" + d.intValue()), ROW - 2);
+            add(new Slider("Blue", () -> s.color & 255, v -> setRgb(s, 0, v), 0, 255, 1, d -> "" + d.intValue()), ROW - 2);
+            add(new Slider("Opacity", () -> s.alpha, v -> { s.alpha = (float) v; ShapeManager.changed(s, false); }, 0.05, 1, 0.05,
+                    PoxScreen::pct).tip("How strong the cubes of this shape are drawn"), ROW - 2);
+            buttons(btn("Colour & cube settings...", Icon.SLIDERS, "Cube size, height gradient, see through blocks... (Settings)", () -> openSettings("Cubes")));
+            header("Details");
+            add(new TextInput(() -> s.group, v -> { s.group = v; ShapeManager.markDirty(); }, 24).labeled("Group", "none")
+                    .tip("Put shapes in a group to show, hide or move them together"), ROW);
+            add(new TextInput(() -> s.note, v -> { s.note = v; ShapeManager.markDirty(); }, 60).labeled("Note", "e.g. deepslate tiles")
+                    .tip("A short note, shown in the HUD under the shape name"), ROW);
+            add(new Toggle("Visible", () -> s.visible, v -> { s.visible = v; ShapeManager.markDirty(); }).tip("Show or hide this shape"), ROW);
+            add(new Toggle("Locked", () -> s.locked, v -> { s.locked = v; ShapeManager.markDirty(); rebuild(); })
+                    .tip("Protects the shape: no editing, moving or deleting until unlocked"), ROW);
 
-        header("Snap & align");
-        add(new Num("Grid", () -> Settings.snapGrid, v -> { Settings.snapGrid = (int) Math.max(1, Math.min(256, Math.round(v))); ShapeManager.markDirty(); }, 1, true)
-                .tip("Grid size for snapping (16 = chunk borders)"), ROW);
-        buttons(btn("Snap to grid", Icon.GRID, "Moves the origin to the nearest grid point (Y stays)", () -> {
-                    int g = Math.max(1, Settings.snapGrid);
-                    setOrigin(s, Math.round(s.x / (float) g) * g, s.y, Math.round(s.z / (float) g) * g);
-                }),
-                btn("Snap all moves", Icon.PIN, "Moving with the buttons / arrows jumps by the grid size", () -> { Settings.snapMoves = !Settings.snapMoves; ShapeManager.markDirty(); })
-                        .active(() -> Settings.snapMoves));
-        List<Shape> others = new ArrayList<>();
-        for (Shape o : ShapeManager.shapes) if (o != s && ShapeManager.inThisDim(o)) others.add(o);
-        if (!others.isEmpty()) {
-            if (alignIndex >= others.size()) alignIndex = 0;
-            add(new Dropdown("Align with", () -> others.stream().map(o -> o.name).toArray(String[]::new), () -> alignIndex, i -> alignIndex = i)
-                    .tip("Another shape to line this one up with"), ROW);
-            buttons(btn("Same X", null, "Same east-west position as the other shape's origin", () -> setOrigin(s, others.get(alignIndex).x, s.y, s.z)),
-                    btn("Same Y", null, "Same height", () -> setOrigin(s, s.x, others.get(alignIndex).y, s.z)),
-                    btn("Same Z", null, "Same north-south position", () -> setOrigin(s, s.x, s.y, others.get(alignIndex).z)));
-            buttons(btn("Next to it (east)", Icon.ARROW_RIGHT, "Puts this shape right next to the other one, touching its east side", () -> {
-                Shape o = others.get(alignIndex);
-                if (o.rt.total == 0 || s.rt.total == 0) return;
-                int dx = (o.rt.maxX + 1) - s.rt.minX;
-                setOrigin(s, s.x + dx, o.y, o.z);
-            }), btn("On top", Icon.UP, "Puts this shape on top of the other one", () -> {
-                Shape o = others.get(alignIndex);
-                if (o.rt.total == 0 || s.rt.total == 0) return;
-                setOrigin(s, o.x, s.y + (o.rt.maxY + 1) - s.rt.minY, o.z);
-            }));
+            if (s.rt.palette != null) buttons(btn("Materials & swaps...", Icon.LIST, "Material list; right click a block there to swap it for another one in this shape",
+                    () -> client.setScreen(new MaterialScreen(this, s))));
         }
+        if (card("extras", Icon.BOLT, "Extras", () -> extrasSummary(s))) {
+            extras(s);
+        }
+        if (card("progress", Icon.LAYERS, "Progress", () -> Ui.num(s.rt.placed()) + " of " + Ui.num(s.rt.total) + " placed")) {
+            add(new Info("Size", () -> s.rt.generating ? "..." : s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ
+                    + "   " + Ui.num(s.rt.total) + " blocks", () -> s.rt.error != null ? CONFLICT : TEXT), 9);
+            add(new Info("Placed", () -> Ui.num(s.rt.placed()) + " of " + Ui.num(s.rt.total)
+                    + (s.rt.total > 0 ? "  (" + Math.round(100.0 * s.rt.placed() / s.rt.total) + "%)" : ""),
+                    () -> s.rt.total > 0 && s.rt.placed() >= s.rt.total ? GOOD : TEXT), 9);
+            add(new Info("Wrong blocks", () -> s == Stats.shape && Stats.wrong >= 0 ? (Stats.wrong == 0 ? "none" : Ui.num(Stats.wrong))
+                    : !Settings.checkWrong ? "check is off (Settings)" : "-",
+                    () -> s == Stats.shape && Stats.wrong > 0 ? DANGER : s == Stats.shape && Stats.wrong == 0 ? GOOD : TEXT_MUTED), 9);
+            if (!s.removed.isEmpty()) {
+                add(new Info("Removed blocks", () -> Ui.num(s.removed.size()) + " (kept empty)", () -> CONFLICT), 9);
+                buttons(btn("Restore removed blocks", Icon.RESET, "Puts back all guide blocks you removed in the live editor",
+                        () -> { s.removed.clear(); ShapeManager.changed(s, true); rebuild(); }));
+            }
 
-        header("Turn & mirror");
-        buttons(btn("Turn 90°", Icon.RESET, "Turns the shape clockwise around its origin", () -> { s.turn = (s.turn + 1) & 3; ShapeManager.changed(s, true); }),
-                ((Btn) new Btn("Mirror X", () -> { s.mirrorX = !s.mirrorX; ShapeManager.changed(s, true); })
-                        .icon(Icon.MIRROR_X).active(() -> s.mirrorX).tip("Flips east and west")),
-                ((Btn) new Btn("Mirror Z", () -> { s.mirrorZ = !s.mirrorZ; ShapeManager.changed(s, true); })
-                        .icon(Icon.MIRROR_Y).active(() -> s.mirrorZ).tip("Flips north and south")));
-        add(new Info("Now", () -> (s.turn * 90) + "°" + (s.mirrorX ? ", mirrored X" : "") + (s.mirrorZ ? ", mirrored Z" : ""), () -> TEXT_DIM), 9);
+            buttons(btn("Check list...", Icon.SHIELD, "Missing, wrong, turned and extra blocks of this shape, nearest first", () -> client.setScreen(new CheckScreen(this, s))));
 
-        header("Colour");
-        add(new Swatches(Theme.CATEGORY, () -> s.color, c -> { s.color = c; ShapeManager.changed(s, false); }), 14);
-        add(new Slider("Red", () -> (s.color >> 16) & 255, v -> setRgb(s, 16, v), 0, 255, 1, d -> "" + d.intValue()), ROW - 2);
-        add(new Slider("Green", () -> (s.color >> 8) & 255, v -> setRgb(s, 8, v), 0, 255, 1, d -> "" + d.intValue()), ROW - 2);
-        add(new Slider("Blue", () -> s.color & 255, v -> setRgb(s, 0, v), 0, 255, 1, d -> "" + d.intValue()), ROW - 2);
-        add(new Slider("Opacity", () -> s.alpha, v -> { s.alpha = (float) v; ShapeManager.changed(s, false); }, 0.05, 1, 0.05,
-                PoxScreen::pct).tip("How strong the cubes of this shape are drawn"), ROW - 2);
-        buttons(btn("Colour & cube settings...", Icon.SLIDERS, "Cube size, height gradient, see through blocks... (Settings)", () -> openSettings("Cubes")));
+            header("Progress");
+            add(new Info("Building time", () -> duration(s.buildMs), () -> TEXT), 9);
+            add(new Info("Placed by you", () -> Ui.num(s.placedMine), () -> TEXT), 9);
+            add(new Info("Speed", () -> {
+                double h = s.buildMs / 3_600_000.0;
+                return h < 0.02 ? "-" : Ui.num(Math.round(s.placedMine / h)) + " blocks / hour";
+            }, () -> TEXT_DIM), 9);
+            add(new Info("Time left", () -> {
+                double h = s.buildMs / 3_600_000.0;
+                int left = s.rt.total - s.rt.placed();
+                if (left <= 0) return "done";
+                if (h < 0.02 || s.placedMine <= 0) return "-";
+                return "~" + duration((long) (left / (s.placedMine / h) * 3_600_000));
+            }, () -> TEXT_DIM), 9);
+            add(new DayBars(s).tip("Blocks you placed per day (last 14 days)"), 34);
+
+        }
+        endCard();
+        pin(new int[]{3, 2, 2, 2}, btn("Move here", Icon.SELECT, "Puts the shape on the block you looked at (or where you stand)", () -> {
+                    int[] b = ShapeManager.crosshairBlock();
+                    ClientPlayerEntity p = client.player;
+                    if (b != null) setOrigin(s, b[0], b[1] + 1, b[2]);
+                    else if (p != null) setOrigin(s, (int) Math.floor(p.getX()), (int) Math.floor(p.getY()), (int) Math.floor(p.getZ()));
+                    rebuild();
+                }).accent(),
+                btn("Turn", Icon.RESET, "Turns the shape 90° clockwise around its origin", () -> { s.turn = (s.turn + 1) & 3; ShapeManager.changed(s, true); }),
+                btn("Copy", Icon.COPY, "Makes a copy of this shape", () -> { ShapeManager.duplicate(s); rebuild(); }),
+                btn("Delete", Icon.TRASH, "Deletes this shape (Ctrl+Z brings it back)", () -> { ShapeManager.delete(s); rebuild(); })
+                        .confirm("Delete shape?", "The selected shape will be removed from this world.", "Delete"));
+    }
+
+    // ------------------------------------------------------------------ cards (Edit page)
+    /** The open card of the Edit page ("" = all closed). */
+    private static String openCard = "size";
+    private int cardTop = -1, cardIndex;
+
+    /** Adds a card header. @return true when the card is open (its rows should be added; they sit in a frame) */
+    private boolean card(String id, Icon icon, String title, Supplier<String> summary) {
+        endCard();
+        boolean open = id.equals(openCard);
+        int top = y;
+        add(new CardHeader(icon, title, summary, open, () -> { openCard = open ? "" : id; rebuild(); }), 18);
+        y -= 2;
+        if (open) {
+            cardTop = top;
+            cardIndex = widgets.size() - 1;
+            cx += 6;
+            cw -= 12;
+            y += 4;
+        }
+        return open;
+    }
+
+    /** Closes the frame of the open card. */
+    private void endCard() {
+        if (cardTop < 0) return;
+        cx -= 6;
+        cw += 12;
+        CardFrame fr = new CardFrame();
+        fr.at(cx, cy + cardTop, cw, y - cardTop + 2);
+        widgets.add(cardIndex, fr);
+        y += 8;
+        cardTop = -1;
+    }
+
+    private static final class CardFrame extends W {
+        @Override public void render(DrawContext c, int mx, int my, boolean hover) { Ui.box(c, x, y, w, h, a(0x1A1C21), a(ACCENT)); }
+        @Override public boolean over(double mx, double my) { return false; }
+    }
+
+    private static final class CardHeader extends W {
+        final Icon icon; final String title; final Supplier<String> summary; final boolean open; final Runnable toggle;
+        CardHeader(Icon icon, String title, Supplier<String> summary, boolean open, Runnable toggle) {
+            this.icon = icon; this.title = title; this.summary = summary; this.open = open; this.toggle = toggle;
+            tip = open ? "Click to close" : "Click to open";
+        }
+        @Override public void render(DrawContext c, int mx, int my, boolean hover) {
+            Ui.box(c, x, y, w, h, a(hover ? ROW_HOVER : PANEL_LIGHT), a(open ? ACCENT : hover ? ACCENT : PANEL_BORDER));
+            Ui.icon(c, icon, x + 6, y + 4, 10, open ? ACCENT_LIGHT : TEXT_DIM, open ? ACCENT_LIGHT : TEXT_DIM);
+            Ui.text(c, title, x + 21, y + 5, WHITE);
+            Ui.icon(c, open ? Icon.ARROW_DOWN : Icon.ARROW_RIGHT, x + w - 14, y + 5, 8, TEXT_DIM, TEXT_DIM);
+            String sum = Ui.fit(summary.get(), w - 44 - Ui.width(title));
+            Ui.textRight(c, sum, x + w - 19, y + 5, TEXT_DIM);
+        }
+        @Override public boolean click(double mx, double my, int b) { Sounds.click(); toggle.run(); return true; }
+    }
+
+    /** Type of the shape: its picture, name and what it is. */
+    private static final class ShapeHead extends W {
+        final Shape s;
+        ShapeHead(Shape s) { this.s = s; tip = "The grid button on the right changes the type"; }
+        @Override public void render(DrawContext c, int mx, int my, boolean hover) {
+            Ui.box(c, x, y, 26, 26, a(INPUT_BG), a(PANEL_BORDER));
+            DynTex tex = dev.poxshapes.Thumbs.get(s.type);
+            if (tex != null && tex.ready()) tex.draw(c, x + 1, y + 1, 24, 24);
+            Ui.text(c, Ui.fit(s.type.name, w - 34), x + 32, y + 4, WHITE);
+            Ui.text(c, Ui.fit(s.type.description, w - 34), x + 32, y + 15, TEXT_DIM);
+        }
+    }
+
+    /** "New shape": the gallery with pictures, or the search field (Settings > Basics). */
+    private void newShape() {
+        client.setScreen(Settings.addMode == 1 ? new QuickAddScreen(this) : ShapePickerScreen.place(this));
     }
 
     // ------------------------------------------------------------------ folding sections
@@ -1142,7 +1419,6 @@ public class PoxScreen extends Screen {
     // ------------------------------------------------------------------ extras of a shape
     private void extras(Shape s) {
         var m = s.mods;
-        header("Extras");
         add(new Info("Active", () -> extrasSummary(s), () -> s.mods.any() ? ACCENT_LIGHT : TEXT_MUTED), 9);
 
         if (fold("ex:cut", "Cut-out", m.cut)) {
@@ -1725,48 +2001,80 @@ public class PoxScreen extends Screen {
     }
 
     // ------------------------------------------------------------------ tab: layers
-    private void tabLayers(Shape s) {
-        header("Show layers");
-        add(new Dropdown("Mode", () -> Settings.LAYER_MODES, () -> Settings.layerMode, i -> {
-            Settings.layerMode = i;
-            if (Settings.layerMode == 2 && client.player != null) Settings.fixedLayer = (int) Math.floor(client.player.getY());
-            ShapeManager.markDirty();
-            rebuild();
-        }).tip("Off: everything. Follow player: the layer at your feet. Fixed layer: one Y level  [" + PoxShapes.keyName(PoxShapes.LAYER_TOGGLE) + "]"), ROW);
-        if (Settings.layerMode == 2) {
-            add(new Num("Layer Y", () -> Settings.fixedLayer, v -> { Settings.fixedLayer = (int) Math.round(v); ShapeManager.markDirty(); }, 1, true)
-                    .tip("The shown layer  [" + PoxShapes.keyName(PoxShapes.LAYER_UP) + " / " + PoxShapes.keyName(PoxShapes.LAYER_DOWN) + "]"), ROW);
-        }
-        buttons(btn("Next unfinished", Icon.PLAY, "Lowest layer of the shape that still has missing blocks  [" + PoxShapes.keyName(PoxShapes.LAYER_NEXT) + "]",
-                        () -> { ShapeManager.jumpToUnfinishedLayer(); rebuild(); }).accent().enabled(() -> ShapeManager.selected() != null),
-                btn("Show all", Icon.LAYERS, "Turns layer mode off", () -> { Settings.layerMode = 0; ShapeManager.markDirty(); rebuild(); })
-                        .enabled(() -> Settings.layerMode != 0));
+    /** How the shape is shown while building: 0 everything, 1 layer by layer, 2 small steps (the build guide). */
+    private static int buildMode() { return BuildGuide.active() ? 2 : Settings.layerMode != 0 ? 1 : 0; }
 
-        header("Step-by-step guide");
-        note("Small steps of about " + Settings.guideSize + " blocks, bottom to top, nearest part first.");
-        if (BuildGuide.active()) {
+    private void setBuildMode(int m) {
+        if (m != 2 && BuildGuide.active()) BuildGuide.stop();
+        if (m == 0) Settings.layerMode = 0;
+        else if (m == 1) {
+            if (ShapeManager.selected() != null) ShapeManager.jumpToUnfinishedLayer();
+            if (Settings.layerMode == 0) Settings.layerMode = 1;
+        } else BuildGuide.start(ShapeManager.selected());
+        ShapeManager.markDirty();
+        rebuild();
+    }
+
+    private void tabLayers(Shape s) {
+        if (Settings.buildPage == 0) {
+            // choose how to build: three tiles that say what they do
+            header("How do you want to build?");
+            add(new ModeTile(0, "See everything", "The whole shape at once. Good for small shapes.", () -> buildMode() == 0, () -> setBuildMode(0)), 40);
+            add(new ModeTile(1, "Layer by layer", "Only one layer is shown. Finish it, then go up.", () -> buildMode() == 1, () -> setBuildMode(1)), 40);
+            add(new ModeTile(2, "Small steps", "About " + Settings.guideSize + " blocks at a time, the nearest first. Moves on by itself.",
+                    () -> buildMode() == 2, () -> setBuildMode(2)), 40);
+            if (s != null) { header(s.name); add(new ProgressBox(s), 34); }
+        } else {
+            // build hub: progress first, one big button, then what to show
+            if (s != null) add(new ProgressBox(s), 34);
+            buttons(btn("Show me the next missing block", Icon.PIN, "A beam to the nearest mistake, or to the nearest missing block  ["
+                    + PoxShapes.keyName(PoxShapes.NEXT_PROBLEM) + "]", () -> { Problems.next(); close(); }).accent().enabled(() -> ShapeManager.selected() != null));
+            header("What to show");
+            buttons(btn("Everything", null, "The whole shape at once", () -> setBuildMode(0)).active(() -> buildMode() == 0),
+                    btn("One layer", null, "Only one layer; finish it, then go up", () -> setBuildMode(1)).active(() -> buildMode() == 1),
+                    btn("Small steps", null, "About " + Settings.guideSize + " blocks at a time, moves on by itself", () -> setBuildMode(2)).active(() -> buildMode() == 2));
+        }
+        // what belongs to the way of building in use
+        int mode = buildMode();
+        if (mode == 1) {
+            add(new Dropdown("Layer", () -> new String[]{"Follows me", "Fixed layer"}, () -> Settings.layerMode == 2 ? 1 : 0, i -> {
+                Settings.layerMode = i + 1;
+                if (Settings.layerMode == 2 && client.player != null) Settings.fixedLayer = (int) Math.floor(client.player.getY());
+                ShapeManager.markDirty();
+                rebuild();
+            }).tip("Follows me: the layer at your feet. Fixed layer: one Y level  [" + PoxShapes.keyName(PoxShapes.LAYER_TOGGLE) + "]"), ROW);
+            if (Settings.layerMode == 2) {
+                add(new Num("Layer Y", () -> Settings.fixedLayer, v -> { Settings.fixedLayer = (int) Math.round(v); ShapeManager.markDirty(); }, 1, true)
+                        .tip("The shown layer  [" + PoxShapes.keyName(PoxShapes.LAYER_UP) + " / " + PoxShapes.keyName(PoxShapes.LAYER_DOWN) + "]"), ROW);
+            }
+            buttons(btn("Next unfinished layer", Icon.PLAY, "Lowest layer of the shape that still has missing blocks  [" + PoxShapes.keyName(PoxShapes.LAYER_NEXT) + "]",
+                    () -> { ShapeManager.jumpToUnfinishedLayer(); rebuild(); }).enabled(() -> ShapeManager.selected() != null));
+        } else if (mode == 2) {
             add(new Info("Guiding", () -> BuildGuide.shape == null ? "-" : BuildGuide.shape.name + "  ·  step " + (BuildGuide.current + 1) + " / " + BuildGuide.count(),
                     () -> GOOD), 9);
-            buttons(btn("Back", Icon.UNDO, "Previous step  [" + PoxShapes.keyName(PoxShapes.STEP_PREV) + "]", () -> { BuildGuide.step(-1); rebuild(); }),
-                    btn("Next", Icon.REDO, "Next step  [" + PoxShapes.keyName(PoxShapes.STEP_NEXT) + "]", () -> { BuildGuide.step(1); rebuild(); }),
-                    btn("Stop", Icon.STOP, "Back to the normal view", () -> { BuildGuide.stop(); rebuild(); }).danger());
-        } else {
-            buttons(btn("Start the guide", Icon.PLAY, "Shows only the blocks of the current step (the next one faded) and moves on by itself when it is done",
-                    () -> { BuildGuide.start(ShapeManager.selected()); rebuild(); }).accent().enabled(() -> ShapeManager.selected() != null));
+            buttons(btn("Back", Icon.UNDO, "Previous step  [" + PoxShapes.keyName(PoxShapes.LAYER_DOWN) + "]", () -> { BuildGuide.step(-1); rebuild(); }),
+                    btn("Next", Icon.REDO, "Next step  [" + PoxShapes.keyName(PoxShapes.LAYER_UP) + "]", () -> { BuildGuide.step(1); rebuild(); }));
+            add(new Num("Blocks per step", () -> Settings.guideSize, v -> {
+                Settings.guideSize = (int) Math.max(8, Math.min(512, Math.round(v)));
+                ShapeManager.markDirty();
+                if (BuildGuide.active()) BuildGuide.start(BuildGuide.shape);
+            }, 8, true).tip("About how many blocks one step has (8 - 512)"), ROW);
         }
-        add(new Num("Blocks per step", () -> Settings.guideSize, v -> {
-            Settings.guideSize = (int) Math.max(8, Math.min(512, Math.round(v)));
-            ShapeManager.markDirty();
-            if (BuildGuide.active()) BuildGuide.start(BuildGuide.shape);
-        }, 8, true).tip("About how many blocks one step has (8 - 512)"), ROW);
-
+        if (s != null) {
+            buttons(btn("Materials", Icon.CUBE, "What is still needed, what you carry, what is in your chests  [" + PoxShapes.keyName(PoxShapes.MATERIALS) + "]",
+                            () -> { if (s.rt.palette != null) client.setScreen(new MaterialScreen(this, s)); else { jumpHeader = "Materials"; rebuild(); } }),
+                    btn(() -> Stats.mismatch + Stats.orientation > 0 && Stats.shape == s ? "Mistakes: " + (Stats.mismatch + Stats.orientation) : "Check for mistakes",
+                            Icon.SEARCH, "Missing, wrong, turned and extra blocks, nearest first", () -> client.setScreen(new CheckScreen(this, s))));
+            note(PoxShapes.keyName(PoxShapes.LAYER_UP) + " / " + PoxShapes.keyName(PoxShapes.LAYER_DOWN) + ": next / previous layer or step   ·   "
+                    + PoxShapes.keyName(PoxShapes.LAYER_NEXT) + ": next unfinished");
+        }
         if (s == null) {
             header("Layers");
             note("Select a shape to see its layers.");
             buttons(btn("Layer mode settings...", Icon.SLIDERS, "Layers below / above, ghost layers, placeable blocks only, auto next layer", () -> openSettings("Layer mode")));
             return;
         }
-        header("Progress of " + s.name);
+        if (!fold("build:layers", "Layer list", false)) { materialsPart(s); return; }
         add(new Info("Blocks left", () -> Ui.num(s.rt.total - s.rt.placed()) + " of " + Ui.num(s.rt.total), () -> TEXT), 9);
         add(new Info("In stacks", () -> Hud.stacks(s.rt.total - s.rt.placed()), () -> TEXT_DIM), 9);
         add(new Info("Layers done", () -> {
@@ -1788,23 +2096,32 @@ public class PoxScreen extends Screen {
         add(list, listH);
         if (Settings.layerMode == 2) list.reveal(Settings.fixedLayer);
         buttons(btn("Layer mode settings...", Icon.SLIDERS, "Layers below / above, ghost layers, placeable blocks only, auto next layer", () -> openSettings("Layer mode")));
-        if (s.rt.palette != null) buttons(btn("Material list...", Icon.LIST, "What is still needed, what you carry, what is in your chests  ["
-                + PoxShapes.keyName(PoxShapes.MATERIALS) + "]", () -> client.setScreen(new MaterialScreen(this, s))));
-        if (mats > 0) {
-            int[][] all = Stats.materials(s);
-            header("Materials (" + all.length + ")");
-            int shown = 0;
-            for (int[] m : all) {
-                if (shown++ >= 12) { note("... and " + (all.length - 12) + " more"); break; }
-                final int idx = m[0];
-                Object blk = s.rt.paletteBlocks != null && idx < s.rt.paletteBlocks.length ? s.rt.paletteBlocks[idx] : null;
-                add(new MatRow(s.rt.paletteNames != null && idx < s.rt.paletteNames.length ? s.rt.paletteNames[idx] : "?", () -> {
-                    int[][] cur = Stats.materials(s);
-                    for (int[] r : cur) if (r[0] == idx) return r[2] == 0 ? "done" : Ui.num(r[2]) + " left  (" + Hud.stacks(r[2]) + ")";
-                    return "-";
-                }, blk).tip("Click: show only this block type (focus). Click again: show all"), 12);
-            }
+        materialsPart(s);
+    }
+
+    /** Materials of the selected shape (the sidebar's "Materials" jumps here). */
+    private void materialsPart(Shape s) {
+        if (s.rt.palette == null) {
+            header("Materials");
+            add(new Info("Any block", () -> Ui.num(s.rt.total - s.rt.placed()) + " left  (" + Hud.stacks(s.rt.total - s.rt.placed()) + ")", () -> TEXT), 9);
+            note("This shape has no fixed blocks - build it from whatever you like.");
+            return;
         }
+        int[][] all = Stats.materials(s);
+        header("Materials (" + all.length + ")");
+        int shown = 0;
+        for (int[] m : all) {
+            if (shown++ >= 12) { note("... and " + (all.length - 12) + " more"); break; }
+            final int idx = m[0];
+            Object blk = s.rt.paletteBlocks != null && idx < s.rt.paletteBlocks.length ? s.rt.paletteBlocks[idx] : null;
+            add(new MatRow(s.rt.paletteNames != null && idx < s.rt.paletteNames.length ? s.rt.paletteNames[idx] : "?", () -> {
+                int[][] cur = Stats.materials(s);
+                for (int[] r : cur) if (r[0] == idx) return r[2] == 0 ? "done" : Ui.num(r[2]) + " left  (" + Hud.stacks(r[2]) + ")";
+                return "-";
+            }, blk).tip("Click: show only this block type (focus). Click again: show all"), 12);
+        }
+        buttons(btn("Material list...", Icon.LIST, "What is still needed, what you carry, what is in your chests, shopping list  ["
+                + PoxShapes.keyName(PoxShapes.MATERIALS) + "]", () -> client.setScreen(new MaterialScreen(this, s))));
     }
 
     private Btn move(String label, int dx, int dy, int dz) {
@@ -1855,33 +2172,13 @@ public class PoxScreen extends Screen {
         searchBox = add(new TextInput(() -> settingsQuery, v -> { settingsQuery = v; rebuildKeepFocus(); }, 32)
                 .search(Icon.SEARCH, "Search settings"), 16);
         searchBox.tip("Type to find a setting  [Ctrl+F]");
+        boolean all = settingsAll || !query().isEmpty();
+        buttons(((Btn) new Btn("Basics", () -> { settingsAll = false; settingsQuery = ""; SCROLL[T_SETTINGS] = 0; rebuild(); }).icon(Icon.STAR)
+                        .tip("The few settings most players change")).active(() -> !settingsAll && query().isEmpty()),
+                ((Btn) new Btn("All settings", () -> { settingsAll = true; SCROLL[T_SETTINGS] = 0; rebuild(); }).icon(Icon.SLIDERS)
+                        .tip("Every setting, in groups. The search field above finds them by name")).active(() -> settingsAll || !query().isEmpty()));
+        if (!all) { settingsBasics(); return; }
         int before = widgets.size();
-
-        section("Profiles");
-        if (shows("Settings profiles", "Save all settings under a name and switch between them")) {
-            note(Profiles.current == null ? "Save your settings as a profile, or pick a ready-made one." : "Loaded: " + Profiles.current);
-            List<Btn> bl = new ArrayList<>();
-            for (Profiles.Builtin b : Profiles.BUILTIN) {
-                Btn bt = new Btn(b.name(), () -> { Profiles.apply(b); rebuild(); });
-                bt.active(() -> b.name().equals(Profiles.current)).tip(b.desc() + "  (replaces all settings)");
-                bl.add(bt);
-            }
-            buttons(bl.subList(0, 3).toArray(new Btn[0]));
-            buttons(bl.subList(3, bl.size()).toArray(new Btn[0]));
-            add(new TextInput(() -> profileName, v -> profileName = v, 32).labeled("Name", "e.g. Building").tip("Name for a new profile"), ROW);
-            buttons(btn("Save as profile", Icon.SAVE, "Saves all current settings under this name", () -> {
-                if (Profiles.save(profileName.isBlank() ? "My profile" : profileName)) { profileName = ""; rebuild(); }
-            }));
-            for (String n : Profiles.saved()) {
-                Btn lab = new Btn(n, () -> { Profiles.load(n); rebuild(); });
-                lab.active(() -> n.equals(Profiles.current)).tip("Load this profile (replaces all settings)");
-                lab.icon(Icon.USER);
-                Btn del = new Btn("", () -> { Profiles.delete(n); rebuild(); });
-                del.icon(Icon.TRASH).tip("Delete this profile");
-                del.confirm("Delete profile?", "The profile \"" + n + "\" is deleted. Your current settings stay.", "Delete");
-                rowOf(lab, del);
-            }
-        }
 
         section("Overlays", "gridChunks", "gridMap", "gridRegion", "gridRange", "lightOverlay", "lightRange", "lightAll", "lightNumbers", "lightHere");
         sw("Chunk borders", "Blue lines on the ground at chunk borders (16 blocks)", () -> Settings.gridChunks, v -> Settings.gridChunks = v);
@@ -2023,8 +2320,9 @@ public class PoxScreen extends Screen {
         sl("Origin opacity", "How strong the origin marker is drawn", () -> Settings.originAlpha, v -> Settings.originAlpha = (float) v, 0.05, 1, 0.05, PoxScreen::pct);
         sl("Origin size", "Size of the origin marker", () -> Settings.originSize, v -> Settings.originSize = (float) v, 0.1, 1, 0.05, PoxScreen::two);
 
-        section("HUD", "hud", "hudMaterials", "hudMaterialsLayer", "hudMaterialsRows", "hudSession", "hudOffset", "hudCorner");
+        section("HUD", "hud", "hudStyle", "hudMaterials", "hudMaterialsLayer", "hudMaterialsRows", "hudSession", "hudOffset", "hudCorner");
         sw("Show block counter", "The small panel with blocks left, layer and progress", () -> Settings.hud, v -> Settings.hud = v);
+        dd("Block counter shows", HUD_STYLE_TIP, Settings.HUD_STYLES, () -> Settings.hudStyle, i -> Settings.hudStyle = i);
         sw("Blocks needed per type", "Lists how many blocks of each type are still missing (blueprints, trees)", () -> Settings.hudMaterials, v -> Settings.hudMaterials = v);
         sw("... only shown layers", "In layer mode: count only the layers you see", () -> Settings.hudMaterialsLayer, v -> Settings.hudMaterialsLayer = v);
         num("Block types shown", "How many rows the list shows at most", () -> Settings.hudMaterialsRows,
@@ -2064,7 +2362,9 @@ public class PoxScreen extends Screen {
         sl("Speed", "Higher = faster", () -> Settings.animSpeed, v -> Settings.animSpeed = (float) v, 0.25, 3, 0.25, d -> String.format(Locale.ROOT, "%.2fx", d));
         sw("Menu animations", "Pulsing origin, smooth bars and tabs", () -> Settings.animations, v -> Settings.animations = v);
 
-        section("Interface", "tooltips", "confirmDanger");
+        section("Interface", "tooltips", "confirmDanger", "addMode", "buildPage");
+        dd("New shape opens", ADD_MODE_TIP, Settings.ADD_MODES, () -> Settings.addMode, i -> Settings.addMode = i);
+        dd("Build page", BUILD_PAGE_TIP, Settings.BUILD_PAGES, () -> Settings.buildPage, i -> { Settings.buildPage = i; });
         sw("Tooltips", "Explanations like this one when the mouse rests on a control", () -> Settings.tooltips, v -> Settings.tooltips = v);
         sw("Ask before deleting", "Shows a \"Sure?\" popup before shapes, presets or blueprints are deleted", () -> Settings.confirmDanger, v -> Settings.confirmDanger = v);
 
@@ -2089,6 +2389,7 @@ public class PoxScreen extends Screen {
             gap(4);
             add(new Label(() -> "No setting matches \"" + settingsQuery.trim() + "\"", () -> TEXT_MUTED), 9);
         } else if (query().isEmpty()) {
+            profilesPart();
             header("Reset");
             buttons(btn("Reset all settings", Icon.RESET, "Puts every option on this page back to its default", () -> {
                 Settings.reset();
@@ -2099,6 +2400,74 @@ public class PoxScreen extends Screen {
                 Stats.toast("All settings reset");
             }).confirm("Reset all settings?", "Every option goes back to its default. Your shapes stay.", "Reset"));
         }
+    }
+
+    private static boolean settingsAll;
+    private static final String HUD_STYLE_TIP = "Task card: the shape, a bar and the block that comes next. Full list: every number at once "
+            + "(blocks left, layer, materials, session)";
+    private static final String ADD_MODE_TIP = "Gallery: all shapes as pictures, one click places the shape where you look. "
+            + "Search field: type a name and sizes, e.g. \"circle 21\", Enter places it";
+    private static final String BUILD_PAGE_TIP = "Choose how to build: three big tiles (everything, layer by layer, step by step). "
+            + "Build hub: progress, the next missing block and all controls on one page";
+
+    /** Settings > Basics: the few settings most players change. Everything else is under "All settings". */
+    private void settingsBasics() {
+        header("Seeing the guide");
+        sw("Show shapes", "Shows or hides all shapes in the world  [" + PoxShapes.keyName(PoxShapes.TOGGLE) + "]", () -> Settings.showAll, v -> Settings.showAll = v);
+        dd("Cube look", "Solid + edges: cubes like real blocks. See-through: transparent cubes. Edges only: just the frames",
+                Settings.CUBE_STYLES, () -> Settings.cubeStyle, i -> { Settings.cubeStyle = i; ShapeManager.markAllMeshesDirty(); });
+        sw("Performance mode", "For slow computers: render distance at most 64, no mini blocks, no cube animations, slower block checks",
+                () -> Settings.perfMode, v -> { Settings.perfMode = v; ShapeManager.markAllMeshesDirty(); });
+
+        header("While building");
+        sw("Block counter", "The small panel on the HUD with the progress of the shape you build", () -> Settings.hud, v -> Settings.hud = v);
+        dd("Block counter shows", HUD_STYLE_TIP, Settings.HUD_STYLES, () -> Settings.hudStyle, i -> Settings.hudStyle = i);
+        sw("Mark wrong blocks red", "Blocks of the wrong type and blocks right next to a blueprint where nothing belongs get a red box",
+                () -> Settings.markMismatch, v -> { Settings.markMismatch = v; ShapeManager.rebuildAll(); });
+        sw("Placing hints", "HUD: which way to look or which side to click for stairs, logs, furnaces ...", () -> Settings.placeHints, v -> Settings.placeHints = v);
+        sw("Done banner", "\"LAYER DONE\" / \"STEP DONE\" banner in the middle of the screen, sparkles for a finished shape",
+                () -> Settings.doneBanner, v -> Settings.doneBanner = v);
+
+        header("Menu");
+        dd("New shape opens", ADD_MODE_TIP, Settings.ADD_MODES, () -> Settings.addMode, i -> Settings.addMode = i);
+        dd("Build page", BUILD_PAGE_TIP, Settings.BUILD_PAGES, () -> Settings.buildPage, i -> Settings.buildPage = i);
+        sw("Tooltips", "Explanations like this one when the mouse rests on a control", () -> Settings.tooltips, v -> Settings.tooltips = v);
+        sw("Sounds", "Click sounds in the menus and editor", () -> Settings.sounds, v -> Settings.sounds = v);
+        sw("Ask before deleting", "Shows a \"Sure?\" popup before shapes, presets or blueprints are deleted", () -> Settings.confirmDanger, v -> Settings.confirmDanger = v);
+        gap(2);
+        buttons(btn("All settings", Icon.SLIDERS, "Every setting, in groups, with a search field", () -> { settingsAll = true; SCROLL[T_SETTINGS] = 0; rebuild(); }),
+                btn("Keys", Icon.KEYBOARD, "The keys of PoxShapes", () -> { settingsAll = true; openSettings("Keys"); }));
+        profilesPart();
+    }
+
+    /** Settings profiles (at the very bottom of the Settings page). */
+    private void profilesPart() {
+        section("Profiles");
+        if (shows("Settings profiles", "Save all settings under a name and switch between them")) {
+            note(Profiles.current == null ? "Save your settings as a profile, or pick a ready-made one." : "Loaded: " + Profiles.current);
+            List<Btn> bl = new ArrayList<>();
+            for (Profiles.Builtin b : Profiles.BUILTIN) {
+                Btn bt = new Btn(b.name(), () -> { Profiles.apply(b); rebuild(); });
+                bt.active(() -> b.name().equals(Profiles.current)).tip(b.desc() + "  (replaces all settings)");
+                bl.add(bt);
+            }
+            buttons(bl.subList(0, 3).toArray(new Btn[0]));
+            buttons(bl.subList(3, bl.size()).toArray(new Btn[0]));
+            add(new TextInput(() -> profileName, v -> profileName = v, 32).labeled("Name", "e.g. Building").tip("Name for a new profile"), ROW);
+            buttons(btn("Save as profile", Icon.SAVE, "Saves all current settings under this name", () -> {
+                if (Profiles.save(profileName.isBlank() ? "My profile" : profileName)) { profileName = ""; rebuild(); }
+            }));
+            for (String n : Profiles.saved()) {
+                Btn lab = new Btn(n, () -> { Profiles.load(n); rebuild(); });
+                lab.active(() -> n.equals(Profiles.current)).tip("Load this profile (replaces all settings)");
+                lab.icon(Icon.USER);
+                Btn del = new Btn("", () -> { Profiles.delete(n); rebuild(); });
+                del.icon(Icon.TRASH).tip("Delete this profile");
+                del.confirm("Delete profile?", "The profile \"" + n + "\" is deleted. Your current settings stay.", "Delete");
+                rowOf(lab, del);
+            }
+        }
+        endSection();
     }
 
     private void keyInfo(String label, String key) {
@@ -2114,6 +2483,63 @@ public class PoxScreen extends Screen {
         if (old != null) old.editing = false;   // don't commit through blurAll
         rebuild();
         if (typing && searchBox != null) { searchBox.editing = true; searchBox.buf = buf; }
+    }
+
+    /** A way of building: small picture, name, one sentence, "Use" / "In use". */
+    private static final class ModeTile extends W {
+        final int kind; final String title, text; final BooleanSupplier on; final Runnable use;
+        ModeTile(int kind, String title, String text, BooleanSupplier on, Runnable use) { this.kind = kind; this.title = title; this.text = text; this.on = on; this.use = use; }
+        @Override public void render(DrawContext c, int mx, int my, boolean hover) {
+            boolean act = on.getAsBoolean();
+            Ui.box(c, x, y, w, h - 2, a(act ? PANEL_LIGHT : hover ? ROW_HOVER : PANEL), a(act ? ACCENT : PANEL_BORDER));
+            // picture: 7 x 4 cubes, the shown ones in colour
+            int gx = x + 6, gy = y + 6;
+            Ui.box(c, gx - 2, gy - 2, 7 * 5 + 3, 4 * 5 + 3 + 2, a(INPUT_BG), a(PANEL_BORDER));
+            for (int r = 0; r < 4; r++) for (int q = 0; q < 7; q++) {
+                int col = kind == 0 ? ACCENT : kind == 1 ? (r == 2 ? ACCENT : 0x2A3550) : (r == 3 && q < 3 ? GOOD : r == 3 && q < 6 ? ACCENT : 0x2A3550);
+                c.fill(gx + q * 5, gy + 1 + r * 5, gx + q * 5 + 4, gy + 1 + r * 5 + 4, a(col));
+            }
+            int tx = x + 50, bw = act ? 50 : 30, textW = w - 50 - bw - 10;
+            Ui.text(c, title, tx, y + 5, WHITE);
+            List<String> lines = Ui.wrap(text, textW);
+            for (int i = 0; i < Math.min(2, lines.size()); i++) Ui.text(c, lines.get(i), tx, y + 16 + i * 9, TEXT_DIM);
+            int bx = x + w - bw - 5, by = y + (h - 2 - 14) / 2;
+            if (act) {
+                Ui.box(c, bx, by, bw, 14, a(0x0F3D2E), a(GOOD));
+                Ui.icon(c, Icon.CHECK, bx + 3, by + 2, 9, WHITE, WHITE);
+                Ui.text(c, "In use", bx + 14, by + 3, WHITE);
+            } else {
+                Ui.box(c, bx, by, bw, 14, a(hover ? ROW_HOVER : PANEL_LIGHT), a(hover ? ACCENT : PANEL_BORDER));
+                Ui.textCentered(c, "Use", bx + bw / 2, by + 3, hover ? WHITE : TEXT);
+            }
+        }
+        @Override public boolean click(double mx, double my, int b) { Sounds.click(); use.run(); return true; }
+    }
+
+    /** Progress of a shape: big number, "of N blocks", layers done, bar. */
+    private static final class ProgressBox extends W {
+        final Shape s;
+        ProgressBox(Shape s) { this.s = s; }
+        @Override public void render(DrawContext c, int mx, int my, boolean hover) {
+            Ui.box(c, x, y, w, h - 2, a(INPUT_BG), a(PANEL_BORDER));
+            int placed = s.rt.placed(), total = Math.max(1, s.rt.total);
+            String big = Ui.num(placed);
+            c.getMatrices().push();
+            c.getMatrices().translate(x + 6, y + 5, 0);
+            c.getMatrices().scale(2f, 2f, 1f);
+            Ui.text(c, big, 0, 0, WHITE);
+            c.getMatrices().pop();
+            Ui.text(c, "of " + Ui.num(s.rt.total) + " blocks", x + 10 + Ui.width(big) * 2, y + 12, TEXT_DIM);
+            int[][] d = Stats.layers(s);
+            int done = 0;
+            for (int[] r : d) if (r[2] == 0) done++;
+            Ui.textRight(c, done + " of " + d.length + " layers", x + w - 6, y + 5, TEXT_DIM);
+            Ui.textRight(c, Math.round(100f * placed / total) + "%", x + w - 6, y + 15, placed >= total ? GOOD : ACCENT_LIGHT);
+            int bw = w - 12;
+            c.fill(x + 6, y + h - 9, x + 6 + bw, y + h - 5, a(PANEL_LIGHT));
+            int fw = Math.round(bw * Math.min(1f, placed / (float) total));
+            if (fw > 0) c.fill(x + 6, y + h - 9, x + 6 + fw, y + h - 5, a(GOOD));
+        }
     }
 
     /** Material row: click focuses on that block type. */
@@ -2243,7 +2669,7 @@ public class PoxScreen extends Screen {
     }
 
     private boolean inContent(double mx, double my) {
-        return mx >= px && mx < px + pw && my >= cy && my < cy + ch;
+        return mx >= px + side && mx < px + pw && my >= cy && my < cy + ch;
     }
 
     private void closeDropdown() {
@@ -2284,40 +2710,40 @@ public class PoxScreen extends Screen {
             if (hv) { hovered = w; hover = w; }
             w.render(c, fmx, fmy, hv);
         }
+        if (!pinned.isEmpty()) c.fill(px + side + 1, py + ph - STATUS_H - ROW - 8, px + pw - 1, py + ph - STATUS_H - ROW - 7, a(PANEL_BORDER));
+        for (W w : pinned) {
+            boolean hv = !overlayHover && !pop && w.over(fmx, fmy);
+            if (hv) { hovered = w; hover = w; }
+            w.render(c, fmx, fmy, hv);
+        }
 
-        // tabs
-        int ty = py + TITLE_H;
-        int[] tl = tabLayout();
-        for (int i = 0; i < TABS.length; i++) {
-            int tx = tl[3 * i], w = tl[3 * i + 1];
-            boolean lbl = tl[3 * i + 2] == 1;
-            boolean hv = !overlayHover && fmx >= tx && fmx < tx + w && fmy >= ty && fmy < ty + TABS_H;
-            if (hv) hover = "tab" + i;
-            boolean act = i == tab;
-            if (act || hv) c.fill(tx, ty + 1, tx + w, ty + TABS_H, a(act ? PANEL_LIGHT : ROW_HOVER));
-            int col = act ? WHITE : hv ? TEXT : TEXT_DIM;
-            if (lbl) {
-                String t = Ui.fit(TABS[i], w - 11 - 10);
-                int cw0 = 11 + 4 + Ui.width(t), sx = tx + (w - cw0) / 2;
-                Ui.icon(c, TAB_ICONS[i], sx, ty + (TABS_H - 11) / 2, 11, col, act ? ACCENT : col);
-                Ui.text(c, t, sx + 15, ty + 7, col);
-            } else {
-                Ui.iconIn(c, TAB_ICONS[i], tx, ty, w, TABS_H, 11, col, act ? ACCENT : col);
+        // sidebar: groups with named entries (icons only on small windows)
+        int navHover = -1;
+        c.fill(px + side, py + TITLE_H, px + side + 1, py + ph - STATUS_H, a(PANEL_BORDER));
+        String grp = null;
+        for (int i = 0; i < NAVS.length; i++) {
+            Nav n = NAVS[i];
+            int[] nr = navRect(i);
+            if (!n.group.isEmpty() && !n.group.equals(grp)) {
+                grp = n.group;
+                if (side > 24) Ui.text(c, grp, nr[0] + 7, nr[1] - 10, TEXT_MUTED);
+                else if (i > 0) c.fill(nr[0] + 4, nr[1] - 4, nr[0] + nr[2] - 4, nr[1] - 3, a(PANEL_BORDER));
             }
+            boolean hv = !overlayHover && fmx >= nr[0] && fmx < nr[0] + nr[2] && fmy >= nr[1] && fmy < nr[1] + nr[3];
+            if (hv) { hover = "nav" + i; navHover = i; }
+            boolean act = i == nav;
+            if (act || hv) c.fill(nr[0], nr[1], nr[0] + nr[2], nr[1] + nr[3], a(act ? SELECTED : ROW_HOVER));
+            if (act) c.fill(nr[0], nr[1], nr[0] + 2, nr[1] + nr[3], a(ACCENT));
+            int col = act ? WHITE : hv ? TEXT : TEXT_DIM;
+            if (side > 24) {
+                Ui.icon(c, n.icon, nr[0] + 7, nr[1] + 2, 10, col, act ? ACCENT_LIGHT : col);
+                Ui.text(c, Ui.fit(n.label, nr[2] - 24), nr[0] + 21, nr[1] + 3, col);
+            } else Ui.iconIn(c, n.icon, nr[0], nr[1], nr[2], nr[3], 10, col, act ? ACCENT_LIGHT : col);
         }
-        c.fill(px + 1, ty + TABS_H, px + pw - 1, ty + TABS_H + 1, a(PANEL_BORDER));
-        float target = tl[3 * tab], targetW = tl[3 * tab + 1];
-        if (tabAnim < 0 || !Settings.animations) { tabAnim = target; tabAnimW = targetW; }
-        else {
-            float k = Math.min(1f, 0.35f * Math.max(1f, delta));
-            tabAnim += (target - tabAnim) * k;
-            tabAnimW += (targetW - tabAnimW) * k;
-        }
-        c.fill((int) tabAnim, ty + TABS_H - 1, (int) (tabAnim + tabAnimW), ty + TABS_H + 1, a(ACCENT));
 
         // content
         boolean inC = inContent(fmx, fmy) && !overlayHover;
-        c.enableScissor(px + 1, cy, px + pw - 1, cy + ch);
+        c.enableScissor(px + side + 1, cy, px + pw - 1, cy + ch);
         for (W w : widgets) {
             if (w.y + w.h < cy - 4 || w.y > cy + ch + 4) continue;
             boolean hv = inC && w.over(fmx, fmy);
@@ -2341,7 +2767,10 @@ public class PoxScreen extends Screen {
         String right = hovered instanceof Num || hovered instanceof Slider ? "Click, then scroll to fine-tune" : ShapeManager.shapes.size() + (ShapeManager.shapes.size() == 1 ? " shape" : " shapes");
         int rw = Ui.width(right);
         Ui.textRight(c, right, px + pw - 8, sy + 5, TEXT_MUTED);
-        if (toast) {
+        if (navHover >= 0 && !toast) {
+            // what the entry under the mouse is for
+            Ui.text(c, Ui.fit(NAVS[navHover].label + ": " + NAVS[navHover].tip, pw - 24 - rw), px + 8, sy + 5, ACCENT_LIGHT);
+        } else if (toast) {
             Ui.icon(c, Icon.CHECK, px + 7, sy + 3, 10, GOOD, GOOD);
             Ui.text(c, Ui.fit(Stats.toast, pw - 32 - rw), px + 20, sy + 5, GOOD);
         } else if (s != null) {
@@ -2365,13 +2794,14 @@ public class PoxScreen extends Screen {
         if (hovered != tipWidget) { tipWidget = hovered; tipSince = System.currentTimeMillis(); }
         String tipText = hovered == null ? null : hovered.tip;
         if (hovered == null) {
-            for (int i = 0; i < TABS.length; i++) if (("tab" + i).equals(hover)) tipText = TABS[i] + "  [" + (i + 1) + "]\n" + TAB_TIPS[i];
+            if (side <= 24 && navHover >= 0) tipText = NAVS[navHover].label + "\n" + NAVS[navHover].tip;
             if (tipText != null && tipWidget == null && !String.valueOf(hover).equals(String.valueOf(lastHover))) tipSince = System.currentTimeMillis();
         }
         if (Settings.tooltips && tipText != null && !pop && (openDD == null || !openDD.open) && System.currentTimeMillis() - tipSince >= 450) {
             drawTooltip(c, tipText, mx, my);
         }
 
+        if (tour >= 0 && !pop) renderTour(c, mx, my);
         if (pop) renderPopup(c, mx, my);
         else if (hover != null && !hover.equals(lastHover)) Sounds.hover();
         lastHover = hover;
@@ -2411,14 +2841,12 @@ public class PoxScreen extends Screen {
             if (!dd.open) openDD = null;
             return true;
         }
+        if (tour >= 0 && clickTour(mx, my)) return true;
         for (W w : fixed) if (w.over(mx, my) && w.click(mx, my, button)) return true;
-        int ty = py + TITLE_H;
-        int[] tl = tabLayout();
-        if (my >= ty && my < ty + TABS_H) {
-            for (int i = 0; i < TABS.length; i++) {
-                int tx = tl[3 * i], w = tl[3 * i + 1];
-                if (mx >= tx && mx < tx + w) { showTab(i); return true; }
-            }
+        for (W w : pinned) if (w.over(mx, my) && w.click(mx, my, button)) return true;
+        for (int i = 0; i < NAVS.length; i++) {
+            int[] nr = navRect(i);
+            if (mx >= nr[0] && mx < nr[0] + nr[2] && my >= nr[1] && my < nr[1] + nr[3]) { showNav(i); return true; }
         }
         boolean inC = inContent(mx, my);
         W handled = null;

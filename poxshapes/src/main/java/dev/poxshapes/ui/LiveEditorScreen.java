@@ -184,8 +184,6 @@ public class LiveEditorScreen extends Screen {
             LiveRender.active = true;
         }
         lastFrame = System.nanoTime();
-        int pw = Math.max(160, Math.min(190, width / 4));
-        panel.bounds(4, 4, pw, height - 26);
         buildPanel();
     }
 
@@ -496,41 +494,149 @@ public class LiveEditorScreen extends Screen {
     }
 
     // ================================================================== panel
+    // The editor shows a slim rail of icons (tools, undo, view, help) and ONE box: what the active tool needs.
+    private static final int BOX_TOOL = 0, BOX_VIEW = 1, BOX_HELP = 2;
+    private static final int R_UNDO = 6, R_REDO = 7, R_VIEW = 8, R_HELP = 9, R_COUNT = 10;
+    private static final Icon[] RAIL_ICONS = {Icon.PLUS, Icon.ERASER, Icon.PICKER, Icon.CUBE, Icon.FOLDER, Icon.MOVE,
+            Icon.UNDO, Icon.REDO, Icon.SLIDERS, Icon.HELP};
+    private static final String[] SHORT = {
+            "Right click places the block of the hotbar slot.",
+            "Takes guide blocks out. The spot must stay empty - a block there shows red.",
+            "Click a block or guide cube: it goes into the hotbar slot.",
+            "Places a whole shape where you click.",
+            "Places a saved blueprint where you click.",
+            "Click a shape, then change or move it."};
+    /** Which box is open next to the rail, and whether it is open at all (click the active icon to fold it away). */
+    private static int box = BOX_TOOL;
+    private static boolean boxOpen = true;
+
+    private int railSize() { return height < 290 ? 16 : 20; }
+
+    /** {x, y, w, h} of a rail button (0-5 tools, then undo, redo, view, help). */
+    private int[] railRect(int i) {
+        int b = railSize(), yy = 6 + i * (b + 2) + (i >= R_UNDO ? 5 : 0) + (i >= R_VIEW ? 5 : 0);
+        return new int[]{6, yy, b, b};
+    }
+
+    private int railAt(double mx, double my) {
+        for (int i = 0; i < R_COUNT; i++) {
+            int[] q = railRect(i);
+            if (mx >= q[0] && mx < q[0] + q[2] && my >= q[1] && my < q[1] + q[3]) return i;
+        }
+        return -1;
+    }
+
+    private boolean overRail(double mx, double my) {
+        int[] last = railRect(R_COUNT - 1);
+        return mx >= 4 && mx < 8 + railSize() && my >= 4 && my < last[1] + last[3] + 2;
+    }
+
+    private String railName(int i) {
+        return i < 6 ? TOOLS[i] + "  [" + TOOL_KEY_NAMES[i] + "]" : i == R_UNDO ? "Undo  [Ctrl+Z]" : i == R_REDO ? "Redo  [Ctrl+Y]"
+                : i == R_VIEW ? "View and flight" : "Keys and help";
+    }
+
+    private String railTip(int i) {
+        return i < 6 ? TIPS[i] : i == R_UNDO ? "Undo the last step  [Ctrl+Z, Backspace or mouse back button]"
+                : i == R_REDO ? "Do it again  [Ctrl+Y or mouse forward button]"
+                : i == R_VIEW ? "Flight speed, how the cubes look, controls, clear all edits" : "All keys of the live editor";
+    }
+
+    private void railClick(int i) {
+        Sounds.click();
+        if (i < 6) {
+            if (tool == i && box == BOX_TOOL) boxOpen = !boxOpen; else boxOpen = true;
+            tool = i; corner = null; box = BOX_TOOL;
+        } else if (i == R_UNDO) { undoLast(); return; }
+        else if (i == R_REDO) { redoLast(); return; }
+        else {
+            int want = i == R_VIEW ? BOX_VIEW : BOX_HELP;
+            if (box == want) { box = BOX_TOOL; boxOpen = true; } else { box = want; boxOpen = true; }
+        }
+        panel.scroll = 0;
+        buildPanel();
+    }
+
+    /** Status chip at the top: what this is, how many edits, Done. {x, y, w, h, doneX, doneW} */
+    private int[] chipRect() {
+        int[] cnt = LiveEdit.counts();
+        String t = "Live editor  \u00b7  " + cnt[0] + " added" + (cnt[1] > 0 ? "  \u00b7  " + cnt[1] + " kept empty" : "");
+        int dw = 36, w = Ui.width(t) + 16 + dw + 4, x = (width - w) / 2;
+        return new int[]{x, 4, w, 18, x + w - dw - 2, dw};
+    }
+
+    private void drawRail(DrawContext c, int mx, int my) {
+        int b = railSize();
+        int[] last = railRect(R_COUNT - 1);
+        Ui.box(c, 4, 4, b + 4, last[1] + last[3] - 2, a(PANEL, 0xF2), a(PANEL_BORDER));
+        int hov = lookMode ? -1 : railAt(mx, my);
+        for (int i = 0; i < R_COUNT; i++) {
+            int[] q = railRect(i);
+            boolean act = i < 6 ? tool == i : i == R_VIEW ? box == BOX_VIEW && boxOpen : i == R_HELP && box == BOX_HELP && boxOpen;
+            boolean off = (i == R_UNDO && undo.isEmpty()) || (i == R_REDO && redo.isEmpty());
+            Ui.box(c, q[0], q[1], q[2], q[3], a(act ? SELECTED : hov == i && !off ? ROW_HOVER : PANEL_LIGHT), a(act ? ACCENT : PANEL_BORDER));
+            int col = off ? TEXT_MUTED : act ? WHITE : TEXT;
+            Ui.icon(c, RAIL_ICONS[i], q[0] + (q[2] - (b - 6)) / 2, q[1] + (q[3] - (b - 6)) / 2, b - 6, col, act ? ACCENT_LIGHT : off ? TEXT_MUTED : ACCENT);
+        }
+        // name of the hovered icon, right next to it
+        if (hov >= 0) {
+            int[] q = railRect(hov);
+            String n = railName(hov);
+            int w = Ui.width(n) + 10, x = q[0] + q[2] + 6, y = q[1] + (q[3] - 14) / 2;
+            c.getMatrices().push();
+            c.getMatrices().translate(0f, 0f, 350f);
+            Ui.box(c, x, y, w, 14, a(BG), a(ACCENT));
+            Ui.text(c, n, x + 5, y + 3, WHITE);
+            c.getMatrices().pop();
+        }
+        // chip
+        int[] ch = chipRect();
+        int[] cnt = LiveEdit.counts();
+        Ui.box(c, ch[0], ch[1], ch[2], ch[3], a(PANEL, 0xF2), a(PANEL_BORDER));
+        c.fill(ch[0] + 6, ch[1] + 7, ch[0] + 10, ch[1] + 11, a(GOOD));
+        Ui.text(c, "Live editor  \u00b7  " + cnt[0] + " added" + (cnt[1] > 0 ? "  \u00b7  " + cnt[1] + " kept empty" : ""), ch[0] + 14, ch[1] + 5, TEXT);
+        boolean hd = !lookMode && mx >= ch[4] && mx < ch[4] + ch[5] && my >= ch[1] + 2 && my < ch[1] + 16;
+        Ui.box(c, ch[4], ch[1] + 2, ch[5], 14, a(hd ? ACCENT_LIGHT : ACCENT), a(ACCENT));
+        Ui.textCentered(c, "Done", ch[4] + ch[5] / 2, ch[1] + 5, WHITE);
+    }
+
+    private boolean overChip(double mx, double my) {
+        int[] ch = chipRect();
+        return mx >= ch[0] && mx < ch[0] + ch[2] && my >= ch[1] && my < ch[1] + ch[3];
+    }
+
+    private void wrapLabel(String text, int color) {
+        for (String l : Ui.wrap(text, panel.iw())) panel.label(() -> l, () -> color);
+    }
+
     private void buildPanel() {
         double keep = panel.scroll;
         panel.clear();
-        panel.header("Live editor");
-        panel.label(() -> Settings.liveCreative ? "Alt: cursor (tap = keep it)" : "Right drag: look around", () -> TEXT_MUTED);
-        W[] row = new W[2];
-        for (int i = 0; i < 6; i++) {
-            final int t = i;
-            Btn b = new Btn(TOOL_KEY_NAMES[t] + "  " + TOOLS[t], () -> { tool = t; corner = null; Sounds.click(); buildPanel(); });
-            b.active(() -> tool == t).tip(TIPS[t]);
-            row[i % 2] = b;
-            if (i % 2 == 1) { panel.row(16, row[0], row[1]); row = new W[2]; }
-        }
-        switch (tool) {
-            case ADD, PICK -> brushSection();
-            case REMOVE -> {
-                panel.header("Remove");
-                panel.label(() -> "Taken out spots must stay empty:", () -> TEXT_MUTED);
-                panel.label(() -> "a block there shows red", () -> TEXT_MUTED);
+        int pw = Math.max(150, Math.min(180, width / 4));
+        int bx = 4 + railSize() + 4 + 4;
+        panel.bounds(bx, 4, pw, height - 30);
+        if (!boxOpen) { panel.h = 0; panel.contentH = 0; return; }
+        if (box == BOX_VIEW) viewSection();
+        else if (box == BOX_HELP) helpSection();
+        else {
+            panel.header(TOOLS[tool] + "   " + TOOL_KEY_NAMES[tool]);
+            wrapLabel(SHORT[tool], TEXT_MUTED);
+            switch (tool) {
+                case ADD -> brushSection(true);
+                case REMOVE -> brushSizeRows();
+                case PICK -> slotRow();
+                case SHAPE -> shapeSection();
+                case BLUEPRINT -> blueprintSection();
+                default -> selectSection();
             }
-            case SHAPE -> shapeSection();
-            case BLUEPRINT -> blueprintSection();
-            default -> selectSection();
         }
-        panel.header("Edits");
-        panel.label(() -> { int[] c = LiveEdit.counts(); return c[0] + " added · " + c[1] + " kept empty"; }, () -> TEXT_DIM);
-        Btn u = new Btn(() -> "Undo" + (undo.isEmpty() ? "" : " (" + undo.size() + ")"), this::undoLast);
-        u.enabled(() -> !undo.isEmpty()).tip("Undo the last step  [Ctrl+Z, Backspace or mouse back button]");
-        Btn rd = new Btn("Redo", this::redoLast);
-        rd.enabled(() -> !redo.isEmpty()).tip("Do it again  [Ctrl+Y or mouse forward button]");
-        panel.row(16, u, rd);
-        DangerBtn clr = new DangerBtn("Clear all", () -> { LiveEdit.clearAll(); undo.clear(); redo.clear(); say("All live edits removed"); });
-        clr.tip("Removes every added block and puts back every removed one (this world)");
-        panel.add(clr, 16);
-        panel.header("Flight");
+        panel.h = Math.min(height - 30, panel.contentH);
+        panel.scroll = keep;
+    }
+
+    /** Box "View and flight": everything that is not a tool. */
+    private void viewSection() {
+        panel.header("View and flight");
         panel.add(new Slider("Speed", () -> Settings.liveSpeed, v -> { Settings.liveSpeed = (float) v; ShapeManager.markDirty(); }, 2, 60, 1, d -> Math.round(d) + " b/s").tip("Ctrl + mouse wheel changes it too"), 16);
         panel.add(new Dropdown("", () -> Settings.CUBE_STYLES, () -> Settings.cubeStyle, i -> { Settings.cubeStyle = i; ShapeManager.markAllMeshesDirty(); ShapeManager.markDirty(); })
                 .tip("How guide cubes look: Solid + edges covers what is behind like real blocks; See-through shows everything at once"), 16);
@@ -538,13 +644,28 @@ public class LiveEditorScreen extends Screen {
                 d -> Math.round(d * 100) + "%").tip("1.0 = full blocks"), 16);
         panel.add(new Toggle("Creative controls", () -> Settings.liveCreative, v -> { Settings.liveCreative = v; stickyCursor = false; ShapeManager.markDirty(); })
                 .tip("Mouse turns the view, aim with the crosshair, right click places, left click removes; Alt shows the cursor"), 16);
-        panel.gap(4);
-        panel.add(new Btn("Done", this::close).accent().tip("Back to the game (Esc)"), 18);
-        panel.scroll = keep;
+        panel.header("Edits");
+        panel.label(() -> { int[] c = LiveEdit.counts(); return c[0] + " added \u00b7 " + c[1] + " kept empty"; }, () -> TEXT_DIM);
+        DangerBtn clr = new DangerBtn("Clear all", () -> { LiveEdit.clearAll(); undo.clear(); redo.clear(); say("All live edits removed"); });
+        clr.tip("Removes every added block and puts back every removed one (this world)");
+        panel.add(clr, 16);
     }
 
-    private void brushSection() {
-        panel.header("Hotbar");
+    /** Box "Keys and help". */
+    private void helpSection() {
+        panel.header("Keys");
+        String[][] keys = Settings.liveCreative ? new String[][]{
+                {"Mouse", "look around"}, {"Right click", "use the tool"}, {"Left click", "remove"}, {"Middle click", "pick a block"},
+                {"Alt", "cursor (tap = keep)"}}
+                : new String[][]{{"Right drag", "look around"}, {"Left click", "use the tool"}, {"Middle click", "pick a block"}};
+        String[][] more = {{"W A S D", "fly"}, {"Space / Shift", "up / down"}, {"Ctrl", "fast"}, {"Ctrl + wheel", "speed"},
+                {"1-9 / wheel", "hotbar slot"}, {"E", "edit the hotbar"}, {"+ / -", "brush size"}, {"Shift + click", "two corners: box"},
+                {"F X Q G B V", "tools"}, {"Tab", "next tool"}, {"R", "turn"}, {"Ctrl+Z / Y", "undo / redo"}, {"Esc", "done"}};
+        for (String[][] part : new String[][][]{keys, more}) for (String[] k : part) panel.add(new Info(k[0], () -> k[1], () -> ACCENT_LIGHT), 9);
+    }
+
+    /** The selected hotbar slot as a row. */
+    private void slotRow() {
         panel.add(new W() {
             @Override public void render(DrawContext c, int mx, int my, boolean hover) {
                 String b = brush();
@@ -555,24 +676,30 @@ public class LiveEditorScreen extends Screen {
                 Ui.text(c, Ui.fit((Settings.liveSlot + 1) + "  " + n, w - 26), x + 23, y + 7, b == null ? TEXT_MUTED : WHITE);
             }
         }, 20);
-        panel.row(16, new Btn("Edit hotbar...", this::openHotbarEditor)
-                        .tip("All blocks (mods too): click, drag onto a slot or point + 1-9 to fill the hotbar  [E]"),
-                new Btn("Clear slot", () -> setBrush(null)).tip("Empties the selected slot (right click on a slot does the same)"));
-        panel.row(16, new Btn("Copy my hotbar", this::copyHotbar).tip("Fills the 9 slots with the blocks of your own hotbar"),
-                new Btn("From hand", this::fromHand).tip("The block in your main hand goes into the selected slot"));
+    }
+
+    /** Brush: area mode, size, hold to paint. */
+    private void brushSizeRows() {
         panel.add(new Dropdown("", () -> Surface.MODES, () -> Settings.liveBrushMode, i -> { Settings.liveBrushMode = i; previewKey = ""; ShapeManager.markDirty(); })
                 .tip("Square: the whole area. Surface: only where the clicked surface goes on (like Building Gadgets)"), 16);
         panel.add(new Slider("Size", () -> Settings.liveBrush, v -> { Settings.liveBrush = (int) Math.round(v); previewKey = ""; ShapeManager.markDirty(); }, 1, Surface.MAX_SIZE, 1,
-                d -> d.intValue() + "×" + d.intValue()).tip("Size of the area one click places or removes (on the clicked face)  [+ / -]"), 16);
+                d -> d.intValue() + "\u00d7" + d.intValue()).tip("Size of the area one click places or removes (on the clicked face)  [+ / -]"), 16);
         panel.add(new Toggle("Hold to paint", () -> Settings.liveHoldPaint, v -> { Settings.liveHoldPaint = v; ShapeManager.markDirty(); })
                 .tip("Off: every click places / removes once. On: hold the button and turn to paint lines and areas"), 16);
-        panel.label(() -> "E: edit hotbar · 1-9 / wheel: slot", () -> TEXT_MUTED);
-        panel.label(() -> "Shift+click two corners: fill a box", () -> TEXT_MUTED);
+    }
+
+    /** Block to place: the slot, hotbar buttons and (for the Place tool) the brush. */
+    private void brushSection(boolean brush) {
+        slotRow();
+        panel.row(16, new Btn("Edit hotbar...", this::openHotbarEditor)
+                        .tip("All blocks (mods too): click, drag onto a slot or point + 1-9 to fill the hotbar  [E]"),
+                new Btn("Clear slot", () -> setBrush(null)).tip("Empties the selected slot (right click on a slot does the same)"));
+        panel.row(16, new Btn("My hotbar", this::copyHotbar).tip("Fills the 9 slots with the blocks of your own hotbar"),
+                new Btn("From hand", this::fromHand).tip("The block in your main hand goes into the selected slot"));
+        if (brush) brushSizeRows();
     }
 
     private void shapeSection() {
-        brushSection();
-        panel.header("Shape");
         ShapeType t = shapeType();
         panel.add(new Dropdown("", () -> ShapeCatalog.names, () -> shapeIndex, i -> {
             if (ShapeCatalog.map[i] != null) { shapeIndex = i; shapeVoxKey = null; buildPanel(); }
@@ -584,10 +711,11 @@ public class LiveEditorScreen extends Screen {
         panel.row(16, new Btn("Turn", () -> { shapeTurn = (shapeTurn + 1) & 3; shapeVoxKey = null; }).tip("Turn before placing (R)"),
                 new Btn("Reset", () -> { ShapeCatalog.reset(t); shapeVoxKey = null; buildPanel(); }).tip("Default values"));
         ShapeCatalog.paramWidgets(panel, t, () -> shapeVoxKey = null);
+        panel.header("Block");
+        brushSection(false);
     }
 
     private void blueprintSection() {
-        panel.header("Blueprint");
         String[] names = PoxScreen.bpNames();
         if (names.length == 0) { panel.label(() -> "No blueprints saved yet", () -> TEXT_MUTED); return; }
         panel.add(new Dropdown("", PoxScreen::bpNames, () -> Math.min(bpIndex, PoxScreen.bpNames().length - 1), i -> { bpIndex = i; previewKey = ""; })
@@ -638,7 +766,6 @@ public class LiveEditorScreen extends Screen {
     }
 
     private void selectSection() {
-        panel.header("Edit shape");
         Shape s = ShapeManager.selected();
         if (s == null || !ShapeManager.inThisDim(s)) { panel.label(() -> "Click a shape to edit it", () -> TEXT_MUTED); return; }
         if (s.locked) {
@@ -1246,7 +1373,7 @@ public class LiveEditorScreen extends Screen {
         lastFrame = now;
         fly(dt);
         int ax = (int) aimX(mx0), ay = (int) aimY(my0);
-        boolean overPanel = !lookMode && (panel.inside(mx, my) || panel.overlayOpen() || hotbarSlotAt(mx, my) >= 0);
+        boolean overPanel = !lookMode && (panel.inside(mx, my) || panel.overlayOpen() || hotbarSlotAt(mx, my) >= 0 || overRail(mx, my) || overChip(mx, my));
         if (paintButton >= 0) paintTick(ax, ay);
         updateOverlays(ax, ay, overPanel);
         if (corner != null && hit != null) {
@@ -1255,8 +1382,11 @@ public class LiveEditorScreen extends Screen {
                     Math.max(corner[0], p[0]), Math.max(corner[1], p[1]), Math.max(corner[2], p[2])};
         }
 
-        W hov = panel.render(c, mx, my, !lookMode);
-        panel.renderOverlay(c, mx, my, height);
+        if (boxOpen && panel.h != Math.min(height - 30, panel.contentH)) panel.h = Math.min(height - 30, panel.contentH);
+        W hov = panel.h > 0 ? panel.render(c, mx, my, !lookMode) : null;
+        if (panel.h > 0) panel.renderOverlay(c, mx, my, height);
+        drawRail(c, mx, my);
+        int railHov = lookMode ? -1 : railAt(mx, my);
         drawHotbar(c, mx, my);
         if (lookMode) {   // crosshair
             int cx = width / 2, cy = height / 2;
@@ -1279,19 +1409,16 @@ public class LiveEditorScreen extends Screen {
         String hint;
         int col;
         if (message != null && System.currentTimeMillis() < messageUntil) { hint = message; col = messageColor; }
+        else if (railHov >= 0) { hint = railTip(railHov); col = ACCENT_LIGHT; }
         else if (hov != null && hov.tip != null) { hint = hov.tip; col = ACCENT_LIGHT; }
         else if (lookMode) {
-            hint = "Left click: remove · Right click: " + TOOLS[tool].toLowerCase(Locale.ROOT) + " · + / - size · Middle: pick · 1-9 / wheel: block · E: hotbar"
-                    + " · Alt: cursor (tap = keep) · WASD Space Shift fly · Ctrl+Z / Backspace undo · Esc done";
+            hint = "Right click: " + TOOLS[tool].toLowerCase(Locale.ROOT) + "  \u00b7  Left click: remove  \u00b7  Alt: cursor (icons on the left)  \u00b7  Esc: done";
             col = TEXT_MUTED;
         } else if (Settings.liveCreative) {
-            hint = "Cursor: click the panel · Left click: remove · Right click: " + TOOLS[tool].toLowerCase(Locale.ROOT)
-                    + " · Middle: pick · release / tap Alt: back to mouse look · Esc done";
+            hint = "Cursor: click the icons on the left  \u00b7  ? shows all keys  \u00b7  tap Alt: back to mouse look  \u00b7  Esc: done";
             col = TEXT_MUTED;
         } else {
-            hint = "WASD fly · Space / Shift up / down · Ctrl fast · Right drag: look · Left click: " + TOOLS[tool].toLowerCase(Locale.ROOT)
-                    + " · Middle: pick · 1-9 / wheel: block · Ctrl+Z / Backspace undo · Esc done"
-                    + (Settings.liveCreative ? " · tap Alt: back to mouse look" : "");
+            hint = "Left click: " + TOOLS[tool].toLowerCase(Locale.ROOT) + "  \u00b7  Right drag: look  \u00b7  W A S D: fly  \u00b7  ? shows all keys  \u00b7  Esc: done";
             col = TEXT_MUTED;
         }
         Ui.text(c, Ui.fit(hint, width - 16), 8, fy, col);
@@ -1304,6 +1431,14 @@ public class LiveEditorScreen extends Screen {
         if (button == 4) { redoLast(); return true; }      // mouse "forward" button
         if (!lookMode) {
             if (panel.overlayOpen() || panel.inside(mx, my)) { panel.click(mx, my, button); return true; }
+            int ri = railAt(mx, my);
+            if (ri >= 0) { railClick(ri); return true; }
+            if (overRail(mx, my)) return true;
+            if (overChip(mx, my)) {
+                int[] ch = chipRect();
+                if (mx >= ch[4] && mx < ch[4] + ch[5]) { Sounds.click(); close(); }
+                return true;
+            }
             int slot = hotbarSlotAt(mx, my);
             if (slot >= 0) {
                 if (button == 1) { Settings.liveSlot = slot; setBrush(null); }
@@ -1431,9 +1566,9 @@ public class LiveEditorScreen extends Screen {
             buildPanel();
             return true;
         }                                   // E: hotbar editor
-        for (int t = 0; t < TOOL_KEYS.length; t++) if (isLetter(key, scan, TOOL_KEY_NAMES[t].charAt(0))) { tool = t; corner = null; Sounds.click(); buildPanel(); return true; }
+        for (int t = 0; t < TOOL_KEYS.length; t++) if (isLetter(key, scan, TOOL_KEY_NAMES[t].charAt(0))) { tool = t; corner = null; box = BOX_TOOL; boxOpen = true; Sounds.click(); buildPanel(); return true; }
         switch (key) {
-            case 258 -> { tool = Math.floorMod(tool + (Screen.hasShiftDown() ? -1 : 1), TOOLS.length); corner = null; Sounds.click(); buildPanel(); return true; }   // Tab
+            case 258 -> { tool = Math.floorMod(tool + (Screen.hasShiftDown() ? -1 : 1), TOOLS.length); corner = null; box = BOX_TOOL; boxOpen = true; Sounds.click(); buildPanel(); return true; }   // Tab
             case 82 -> {                                                     // R
                 if (tool == SHAPE) { shapeTurn = (shapeTurn + 1) & 3; shapeVoxKey = null; }
                 else if (tool == BLUEPRINT) { bpTurn = (bpTurn + 1) & 3; previewKey = ""; }

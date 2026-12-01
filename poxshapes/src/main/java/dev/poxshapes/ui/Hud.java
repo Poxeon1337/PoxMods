@@ -30,6 +30,8 @@ public final class Hud {
         int ori, zoneColor;
         /** Blocks still needed per type: {palette index, total, left}; names / blocks for the icons. */
         int[][] mats; String[] matNames; Object[] matBlocks; int matMore;
+        /** Task card: the block that comes next (most missing one), how many of it, and whether you carry none. */
+        String nextName; Object nextBlock; int nextLeft; boolean nextMissing;
     }
 
     static Data live() {
@@ -87,8 +89,27 @@ public final class Hud {
             d.matNames = s.rt.paletteNames;
             d.matBlocks = s.rt.paletteBlocks;
             d.matMore = more;
+            for (int[] r : Stats.hudMats) {
+                if (r[2] <= 0 || r[0] < 0 || r[0] >= s.rt.paletteNames.length) continue;
+                d.nextName = s.rt.paletteNames[r[0]];
+                d.nextBlock = s.rt.paletteBlocks != null && r[0] < s.rt.paletteBlocks.length ? s.rt.paletteBlocks[r[0]] : null;
+                d.nextLeft = r[2];
+                d.nextMissing = !carries(d.nextBlock);
+                break;
+            }
         }
         return d;
+    }
+
+    /** True when the player has this block in the inventory (always in creative mode, or when it cannot be told). */
+    private static boolean carries(Object block) {
+        var p = MinecraftClient.getInstance().player;
+        if (p == null || p.getAbilities().creativeMode || !(block instanceof net.minecraft.block.Block b)) return true;
+        net.minecraft.item.Item item = b.asItem();
+        if (item == net.minecraft.item.Items.AIR) return true;
+        var inv = p.getInventory();
+        for (int i = 0; i < inv.size(); i++) if (inv.getStack(i).isOf(item)) return true;
+        return false;
     }
 
     public static final String GUIDE = "poxshapes:guide";
@@ -133,6 +154,7 @@ public final class Hud {
         d.typeLine = "Sphere  25×25×25";
         d.shapes = 1;
         d.total = 1550; d.placed = 620;
+        d.nextName = "Stone Bricks"; d.nextLeft = 24;
         return d;
     }
 
@@ -241,7 +263,9 @@ public final class Hud {
     static dev.poxshapes.core.PoxPanel.Builder build(Data d) {
         dev.poxshapes.core.PoxPanel.Builder p = dev.poxshapes.core.PoxPanel.begin(PART, dev.poxshapes.core.PoxPanel.DEFAULT_WIDTH);
         p.accent(0xFF000000 | ACCENT);
-        if (d.hasShape) {
+        if (d.hasShape && Settings.hudStyle == 0) {
+            card(p, d);
+        } else if (d.hasShape) {
             p.header("POXSHAPES", d.shapes > 0 ? d.shapes + (d.shapes == 1 ? " shape" : " shapes") : "");
             p.custom(null, 11, (c, x, y, iw) -> {
                 c.fill(x, y + 2, x + 4, y + 6, a(d.color));
@@ -341,6 +365,83 @@ public final class Hud {
             text(p, null, d.toast, GOOD);
         }
         return p;
+    }
+
+    /** Task card: the shape, a bar, what comes next - and warnings only when something is wrong. */
+    private static void card(dev.poxshapes.core.PoxPanel.Builder p, Data d) {
+        int total = d.total, placed = d.placed, left = Math.max(0, total - placed);
+        boolean busy = d.error != null || d.generating;
+        int pct = total == 0 ? 0 : (int) Math.floor(placed * 100.0 / total);
+        p.header("POXSHAPES", busy ? "" : left == 0 && total > 0 ? "done" : pct + "%");
+        p.custom(null, 11, (c, x, y, iw) -> {
+            c.fill(x, y + 2, x + 4, y + 6, a(d.color));
+            Ui.text(c, Ui.fit(d.name, iw - 8), x + 8, y, WHITE);
+        });
+        if (d.error != null) {
+            p.custom(null, 11, (c, x, y, iw) -> {
+                Ui.icon(c, "warn", x, y + 1, CONFLICT);
+                Ui.text(c, Ui.fit(d.error, iw - 10), x + 10, y, CONFLICT);
+            });
+            return;
+        }
+        if (d.generating) {
+            p.custom(null, 11, (c, x, y, iw) -> Ui.text(c, "Generating" + ".".repeat((int) (System.currentTimeMillis() / 300 % 4)), x, y, ACCENT_LIGHT));
+            return;
+        }
+        if (p.shown("bar")) {
+            float target = total == 0 ? 0 : placed / (float) total;
+            if (shownProgress < 0 || !Settings.animations) shownProgress = target;
+            else shownProgress += (target - shownProgress) * 0.15f;
+            float prog = shownProgress;
+            p.custom("bar", 6, (c, x, y, iw) -> {
+                Ui.pill(c, x, y, iw, 4, a(PANEL_LIGHT));
+                int fw = Math.round(iw * Math.max(0, Math.min(1, prog)));
+                if (fw >= 2) Ui.pill(c, x, y, fw, 4, a(GOOD));
+            });
+        }
+        // what comes next
+        boolean layer = d.layerActive && d.layerTotal > 0;
+        if (left == 0) {
+            text(p, null, total > 0 ? "Finished - every block is placed" : "No blocks", GOOD);
+        } else if (d.hint != null || d.nextName != null) {
+            String name = d.hint != null ? d.hint : d.nextName;
+            boolean counted = d.nextName != null && d.nextName.equals(name);
+            p.custom("materials", 11, (c, x, y, iw) -> {
+                int nx = x + Ui.text(c, "Next", x, y, TEXT_MUTED) + 5;
+                if (counted) { icon(c, d.nextBlock, nx, y - 1); nx += 11; }
+                String cnt = counted ? Ui.num(d.nextLeft) : "";
+                Ui.text(c, Ui.fit(name, x + iw - nx - Ui.width(cnt) - 4), nx, y, WHITE);
+                Ui.textRight(c, cnt, x + iw, y, TEXT);
+            });
+        } else {
+            line(p, "left", "Next", Ui.num(layer ? d.layerLeft : left) + (layer ? " in this layer" : " blocks"), WHITE);
+        }
+        if (d.layerActive && left > 0) {
+            String lay = d.layerLo == d.layerHi ? "Layer Y " + d.layerLo : "Layers " + d.layerLo + ".." + d.layerHi;
+            line(p, "layer", lay, d.layerTotal == 0 ? "empty" : d.layerLeft == 0 ? "done" : Ui.num(d.layerLeft) + " left",
+                    d.layerTotal > 0 && d.layerLeft == 0 ? GOOD : TEXT);
+        } else if (left > 0 && (d.hint != null || d.nextName != null)) {
+            line(p, "left", "Left", Ui.num(left), TEXT);
+        }
+        // only when you look at a block that needs something
+        if (d.fix != null) text(p, null, "Should be: " + d.fix, DANGER);
+        if (d.place != null) text(p, null, (d.placeOk ? "\u2713 " : "\u203a ") + d.place, d.placeOk ? GOOD : CONFLICT);
+        if (d.turn != null) text(p, null, "Turn: " + d.turn, CONFLICT);
+        if (d.rec != null) p.custom(null, 10, (c, x, y, iw) -> {
+            if ((System.currentTimeMillis() / 500) % 2 == 0) c.fill(x, y + 2, x + 5, y + 7, a(DANGER));
+            Ui.text(c, d.rec, x + 9, y, DANGER);
+        });
+        // warnings: only when something is missing or wrong
+        if (left > 0 && d.nextMissing && d.nextName != null) warn(p, "materials", "No " + d.nextName + " with you", CONFLICT);
+        if (d.check && d.wrong > 0) warn(p, "wrong", Ui.num(d.wrong) + (d.wrong == 1 ? " wrong block" : " wrong blocks"), DANGER);
+        if (d.ori > 0) warn(p, "wrong", Ui.num(d.ori) + " turned the wrong way", CONFLICT);
+    }
+
+    private static void warn(dev.poxshapes.core.PoxPanel.Builder p, String row, String s, int rgb) {
+        p.custom(row, 10, (c, x, y, iw) -> {
+            Ui.icon(c, "warn", x, y + 1, rgb);
+            Ui.text(c, Ui.fit(s, iw - 10), x + 10, y, rgb);
+        });
     }
 
     private static final java.util.Map<Object, net.minecraft.item.ItemStack> ICONS = new java.util.HashMap<>();

@@ -73,6 +73,14 @@ public final class Settings {
     public static boolean hoverSounds = true;
     public static boolean completionSounds = true;
     public static boolean doneBanner = true;
+    public static String favTypes = "";           // shape gallery: favourite types (ids)
+    public static boolean welcomed;               // the welcome window was shown once
+    public static int addMode;                    // "New shape" opens: 0 gallery with pictures, 1 search field
+    public static final String[] ADD_MODES = {"Gallery with pictures", "Search field"};
+    public static int buildPage;                  // Build page: 0 choose how to build (tiles), 1 build hub
+    public static final String[] BUILD_PAGES = {"Choose how to build", "Build hub"};
+    public static int hudStyle;                   // block counter: 0 task card (what comes next), 1 full list
+    public static final String[] HUD_STYLES = {"Task card", "Full list"};
     public static String recentTypes = "";        // shape picker: last chosen types (ids)      // "LAYER DONE" banner + sparkles
     public static int guideSize = 48;             // blocks per step of the build guide
     public static int mirrorRadial = 4;           // radial symmetry: copies around the centre
@@ -224,6 +232,11 @@ public final class Settings {
         o.addProperty("completionSounds", completionSounds);
         o.addProperty("doneBanner", doneBanner);
         o.addProperty("recentTypes", recentTypes);
+        o.addProperty("favTypes", favTypes);
+        o.addProperty("welcomed", welcomed);
+        o.addProperty("addMode", addMode);
+        o.addProperty("buildPage", buildPage);
+        o.addProperty("hudStyle", hudStyle);
         o.addProperty("guideSize", guideSize);
         o.addProperty("mirrorRadial", mirrorRadial);
         o.addProperty("volume", volume);
@@ -346,6 +359,11 @@ public final class Settings {
         completionSounds = b(o, "completionSounds", completionSounds);
         doneBanner = b(o, "doneBanner", doneBanner);
         recentTypes = o.has("recentTypes") ? o.get("recentTypes").getAsString() : recentTypes;
+        favTypes = o.has("favTypes") ? o.get("favTypes").getAsString() : favTypes;
+        welcomed = b(o, "welcomed", welcomed);
+        addMode = Math.max(0, Math.min(1, i(o, "addMode", addMode)));
+        buildPage = Math.max(0, Math.min(1, i(o, "buildPage", buildPage)));
+        hudStyle = Math.max(0, Math.min(1, i(o, "hudStyle", hudStyle)));
         guideSize = Math.max(8, Math.min(512, i(o, "guideSize", guideSize)));
         mirrorRadial = Math.max(2, Math.min(12, i(o, "mirrorRadial", mirrorRadial)));
         volume = clamp(f(o, "volume", volume), 0f, 1f);
@@ -417,7 +435,14 @@ public final class Settings {
 
     /** Puts the given settings back to their defaults (all settings if no key is given). */
     public static void reset(String... keys) {
-        if (keys.length == 0) { fromJson(DEFAULTS); return; }
+        if (keys.length == 0) {
+            // not settings: what you chose before and that you saw the welcome window
+            boolean w = welcomed;
+            String fav = favTypes, rec = recentTypes;
+            fromJson(DEFAULTS);
+            welcomed = w; favTypes = fav; recentTypes = rec;
+            return;
+        }
         JsonObject cur = toJson();
         for (String k : keys) if (DEFAULTS.has(k)) cur.add(k, DEFAULTS.get(k));
         fromJson(cur);

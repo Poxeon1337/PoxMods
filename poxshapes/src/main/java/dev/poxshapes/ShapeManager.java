@@ -902,6 +902,17 @@ public final class ShapeManager {
         return s;
     }
 
+    /** Adds a shape on the block the player looks at (at the player's place when looking at the sky). */
+    public static Shape addWhereLooking(ShapeType type) {
+        Shape s = add(type);
+        int[] b = crosshairBlock();
+        if (b != null) {
+            s.x = b[0]; s.y = b[1] + 1; s.z = b[2];
+            changed(s, true);
+        }
+        return s;
+    }
+
     // ------------------------------------------------------------------ floor plans (roof for a floor plan)
     /**
      * Takes the floor plan from the real blocks: the block in the crosshair and every block connected to it in the
