@@ -185,8 +185,8 @@ public final class GlassPc extends KScreen {
 		if (!list) listW = 0;
 
 		// box row
-		add(new Button(Icon.ARROW_LEFT, () -> setBox(box - 1)).tip("Previous box  [A / Left]")).bounds(rightX, topY, 18, 18);
-		add(new Button(Icon.ARROW_RIGHT, () -> setBox(box + 1)).tip("Next box  [D / Right]")).bounds(rightX + 120, topY, 18, 18);
+		add(new Button(Icon.ARROW_LEFT, () -> setBox(box - 1)).tip("Previous box  [Left]")).bounds(rightX, topY, 18, 18);
+		add(new Button(Icon.ARROW_RIGHT, () -> setBox(box + 1)).tip("Next box  [Right]")).bounds(rightX + 120, topY, 18, 18);
 		add(new Button(Icon.CLOSE, this::close).tip("Close  [Esc]")).bounds(rightEnd - 18, topY, 18, 18);
 		Button classic = new Button("Cobblemon PC", this::openClassic).withIcon(Icon.EXTERNAL);
 		classic.tip("Cobblemon's own PC screen  [C]");
@@ -445,8 +445,8 @@ public final class GlassPc extends KScreen {
 			return true;
 		}
 		switch (key) {
-			case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_A -> setBox(box - 1);
-			case GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_D -> setBox(box + 1);
+			case GLFW.GLFW_KEY_LEFT -> setBox(box - 1);
+			case GLFW.GLFW_KEY_RIGHT -> setBox(box + 1);
 			case GLFW.GLFW_KEY_C -> openClassic();
 			case GLFW.GLFW_KEY_DELETE -> askRelease();
 			default -> {
