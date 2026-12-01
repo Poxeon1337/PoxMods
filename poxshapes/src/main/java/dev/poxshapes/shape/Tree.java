@@ -7,6 +7,8 @@ import java.util.function.BooleanSupplier;
  * Natural looking tree for the "Tree" shape, in the style of hand-built decorative trees: a trunk that flares
  * into roots at the bottom and bends a little, several branches, and leaf clusters made of overlapping, bumpy
  * blobs with flatter undersides. Blocks are tagged (log / wood / leaves) so the shape shows real blocks.
+ * Trunks from 6 blocks wide are built as stout trees (uneven bark, buttress roots that follow the trunk width and not
+ * the height, thinner limbs the more there are, crown starts higher), so a wide tree also looks right when it is low.
  */
 final class Tree {
     private Tree() {}
@@ -110,7 +112,7 @@ final class Tree {
         if (split == 0) {
             double tx = Math.cos(la) * lean, tz = Math.sin(la) * lean;
             double mx = -tx * 0.35 + (rnd.nextDouble() - 0.5) * lean, mz = -tz * 0.35 + (rnd.nextDouble() - 0.5) * lean;
-            stems.add(new double[]{0, 0, 0, mx, h * 0.5, mz, tx, h, tz, baseR, baseR * 0.75});
+            stems.add(new double[]{0, 0, 0, mx, h * 0.5, mz, tx, h, tz, baseR, baseR * (baseR > 2.5 ? 0.82 : 0.75)});
         } else {
             int forks = split + 1;
             double at = Math.max(0.2, Math.min(0.8, p.get("splitat") / 100.0));
@@ -130,6 +132,9 @@ final class Tree {
                 stems.add(new double[]{sx, sh - 0.5, sz, cxp, sh + len * 0.3, czp, ex, topY, ez, Math.max(0.5, fr), Math.max(0.45, fr * 0.7)});
             }
         }
+        // trunks wider than 5 blocks are built as stout old trees: bark that is not a plain cylinder, thick roots that
+        // grip the ground, limbs that leave the trunk in an arc (smaller trees stay block for block as they were)
+        boolean thick = baseR > 2.5;
         for (int si = 0; si < stems.size(); si++) {
             double[] st = stems.get(si);
             double len = Math.hypot(st[6] - st[0], Math.hypot(st[7] - st[1], st[8] - st[2]));
@@ -139,7 +144,9 @@ final class Tree {
                 double[] pt = at(st, t);
                 double r = st[9] + (st[10] - st[9]) * t;
                 if (si == 0) r += flare * Math.pow(Math.max(0, 1 - pt[1] / h * 2.2), 2);
-                if (si == 0) disc(g, pt[0], pt[1], pt[2], r, LOG);
+                if (thick && stems.size() == 1 && t > 0.7) r *= 1 - (t - 0.7) / 0.3 * 0.15;   // narrows where the limbs leave
+                if (si == 0 && thick) bark(g, pt[0], pt[1], pt[2], r, baseR, seed);
+                else if (si == 0) disc(g, pt[0], pt[1], pt[2], r, LOG);
                 else ball(g, pt[0], pt[1], pt[2], r, LOG);
             }
         }
@@ -148,8 +155,33 @@ final class Tree {
         for (int si = stems.size() == 1 ? 0 : 1; si < stems.size(); si++) tops.add(stems.get(si));
         double[] top = at(stems.get(stems.size() - 1), 1);
 
-        // trunks wider than 5 blocks: roots and bumps grow with the tree (smaller trees stay exactly as they were)
         double big = Math.max(0, baseR - 2.5);
+        if (thick) {
+            // ---- roots of a thick trunk: they leave the trunk above the ground as buttresses, get thinner, bend a
+            // little to the side and sink into the ground; the big ones fork. Their length follows the trunk width.
+            for (int i = 0; i < nRoots; i++) {
+                double a = Math.PI * 2 * i / Math.max(1, nRoots) + (rnd.nextDouble() - 0.5) * (nRoots > 1 ? 3.2 / nRoots : 6);
+                double r0 = Math.max(1.0, Math.min(6, baseR * 0.42)) * (0.75 + rnd.nextDouble() * 0.5);
+                double reach = baseR + flare * 0.5 + r0 * 2.5 * (0.7 + rnd.nextDouble() * 0.7);
+                double y0 = Math.min(h * 0.45, r0 * 1.6 + baseR * 0.25) * (0.7 + rnd.nextDouble() * 0.6);
+                double bend = (rnd.nextDouble() - 0.5) * 1.0;
+                root(g, a, baseR * 0.5, reach, y0, r0, bend);
+                if (r0 >= 2.0) {
+                    // fork: a thinner arm leaves the root halfway out
+                    double ft = 0.4 + rnd.nextDouble() * 0.2, side = rnd.nextBoolean() ? 1 : -1;
+                    double fd = baseR * 0.5 + (reach - baseR * 0.5) * ft, fa = a + bend * Math.pow(ft, 1.5);
+                    double fy = y0 * Math.pow(1 - ft, 1.7), fr = r0 * (1 - 0.72 * ft) * 0.75;
+                    double flen = (reach - fd) * (0.8 + rnd.nextDouble() * 0.5);
+                    double ox = Math.cos(fa) * fd, oz = Math.sin(fa) * fd, fdir = fa + side * (0.55 + rnd.nextDouble() * 0.4);
+                    int n = (int) Math.ceil(flen * 3) + 2;
+                    for (int q = 0; q <= n; q++) {
+                        double t = (double) q / n;
+                        ballWood(g, ox + Math.cos(fdir) * flen * t, fy * Math.pow(1 - t, 1.5) - 0.2 - t * fr * 0.4,
+                                oz + Math.sin(fdir) * flen * t, Math.max(0.5, fr * (1 - 0.7 * t)));
+                    }
+                }
+            }
+        } else
         // ---- roots: short arms on the ground that sink in
         for (int i = 0; i < nRoots; i++) {
             double a = Math.PI * 2 * i / Math.max(1, nRoots) + rnd.nextDouble() * 0.8;
@@ -186,15 +218,17 @@ final class Tree {
                 double ox = st[6] - st[0], oz = st[8] - st[2];
                 a = Math.atan2(oz, ox) + (rnd.nextDouble() - 0.5) * 2.2;
             }
-            double reach = cr * crX * (0.7 + rnd.nextDouble() * 0.45);
+            double reach = cr * crX * (0.7 + rnd.nextDouble() * 0.45) + (thick ? baseR * 0.7 : 0);
             double rise = cr * crY * (0.55 + rnd.nextDouble() * 0.6) * (style == 3 ? 0.45 : 1);
             double ex = sx + Math.cos(a) * reach, ez = sz + Math.sin(a) * reach, ey = sy + rise;
             // branch: curves up at the end
             int n = (int) Math.ceil(reach * 3) + 2;
+            // thick trunks: the more limbs, the thinner each one
+            double limb = thick ? baseR * Math.max(0.3, Math.min(0.55, 1.15 / Math.sqrt(Math.max(1, nBranches)))) : baseR * 0.55;
             for (int s = 0; s <= n; s++) {
                 double t = (double) s / n;
                 double bx = sx + (ex - sx) * t, bz = sz + (ez - sz) * t, by = sy + (ey - sy) * (t * t * 0.6 + t * 0.4);
-                ballWood(g, bx, by, bz, Math.max(0.45, baseR * 0.55 * (1 - t * 0.6)));
+                ballWood(g, bx, by, bz, Math.max(0.45, limb * (1 - t * (thick ? 0.7 : 0.6))));
             }
             clusters.add(new double[]{ex, ey + cr * 0.15, ez, cr * (0.75 + rnd.nextDouble() * 0.35)});
             // side branches: leave the branch to one side and carry a smaller cluster
@@ -208,7 +242,7 @@ final class Tree {
                 for (int s = 0; s <= tn; s++) {
                     double t = (double) s / tn;
                     ballWood(g, tx0 + (tx1 - tx0) * t, ty0 + (ty1 - ty0) * (t * t * 0.6 + t * 0.4), tz0 + (tz1 - tz0) * t,
-                            Math.max(0.45, baseR * 0.32 * (1 - t * 0.6)));
+                            Math.max(0.45, (thick ? limb * 0.55 : baseR * 0.32) * (1 - t * 0.6)));
                 }
                 clusters.add(new double[]{tx1, ty1 + cr * 0.1, tz1, cr * (0.5 + rnd.nextDouble() * 0.25)});
             }
@@ -229,7 +263,7 @@ final class Tree {
         }
 
         // the crown never hangs down over the lower trunk (keeps the trunk visible, like real trees)
-        int minLeafY = style == 3 ? Math.max(2, (int) (h * 0.4)) : Math.max(2, (int) Math.round(h * 0.55));
+        int minLeafY = style == 3 ? Math.max(2, (int) (h * 0.4)) : Math.max(2, (int) Math.round(h * (thick ? 0.7 : 0.55)));
         for (double[] c : clusters) {
             if (cancelled.getAsBoolean()) return;
             // every cluster = a few overlapping blobs
@@ -294,6 +328,38 @@ final class Tree {
             if (dx * dx + dy * dy + dz * dz <= r * r + 0.2 && y >= 0) g.wood(x, y, z, tag);
         }
         if (by >= 0) g.wood(bx, by, bz, tag);
+    }
+
+    /** One root of a thick trunk: a tube from inside the trunk that comes down, thins out and sinks into the ground. */
+    private static void root(Grid g, double a, double from, double reach, double y0, double r0, double bend) {
+        int n = (int) Math.ceil((reach - from) * 3) + 2;
+        for (int q = 0; q <= n; q++) {
+            double t = (double) q / n;
+            double d = from + (reach - from) * t, ang = a + bend * Math.pow(t, 1.5);
+            double r = Math.max(0.5, r0 * (1 - 0.72 * t));
+            double y = y0 * Math.pow(1 - t, 1.7) - 0.2 - t * r0 * 0.35;
+            ballWood(g, Math.cos(ang) * d, y, Math.sin(ang) * d, r);
+        }
+    }
+
+    /** Disc of a thick trunk: the outline is uneven (grooves that run up the trunk), so it is not a plain cylinder. */
+    private static void bark(Grid g, double cx, double cy, double cz, double r, double baseR, long seed) {
+        int y = (int) Math.floor(cy);
+        double amp = Math.min(1.6, baseR * 0.16);
+        int R = (int) Math.ceil(r + amp) + 1;
+        for (int x = (int) Math.floor(cx) - R; x <= (int) Math.floor(cx) + R; x++)
+            for (int z = (int) Math.floor(cz) - R; z <= (int) Math.floor(cz) + R; z++) {
+                double dx = x + 0.5 - cx, dz = z + 0.5 - cz, d2 = dx * dx + dz * dz;
+                if (d2 > (r + amp) * (r + amp)) continue;
+                double rr = r;
+                if (d2 > (r - amp) * (r - amp)) {
+                    // grooves follow the angle around the trunk and change slowly with the height
+                    double ang = Math.atan2(dz, dx);
+                    rr += amp * noise(Math.cos(ang) * 2.2 + 40, y * 0.09, Math.sin(ang) * 2.2 + 40, seed + 3);
+                }
+                if (d2 <= rr * rr + 0.15) g.wood(x, y, z, LOG);
+            }
+        g.wood((int) Math.floor(cx), y, (int) Math.floor(cz), LOG);
     }
 
     /** Horizontal disc of trunk at one height. */
