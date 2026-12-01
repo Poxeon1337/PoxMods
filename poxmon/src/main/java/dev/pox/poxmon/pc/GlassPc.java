@@ -39,8 +39,9 @@ import java.util.UUID;
  * {@link PcStore} (Cobblemon's own packets, one at a time).
  */
 public final class GlassPc extends KScreen {
-	static final int SHELL = 0x400E0F12, GLASS = 0x800E0F12, CELL_EMPTY = 0x08FFFFFF, CELL_FULL = 0x0EFFFFFF,
-		CELL_HOVER = 0x1CFFFFFF, CELL_TARGET = 0x403B82F6, FADE = 0xB80E0F12;
+	// owner 2026-12-01: darker places with frames (empty boxes were hard to read), every text on a dark backing
+	static final int SHELL = 0x400E0F12, GLASS = 0xB00E0F12, BACKING = 0xC80E0F12, CELL_EMPTY = 0x8C0E0F12, CELL_FULL = 0xB80E0F12,
+		CELL_HOVER = 0xC8272B32, CELL_TARGET = 0xC81B3A6F, FADE = 0xB80E0F12, FRAME = 0x30FFFFFF, BIN_BG = 0x709F2B2B;
 	static final int COLS = 6, ROWS = 5;
 
 	/** The open one (for the bench and the key handling); null when closed. */
@@ -53,8 +54,11 @@ public final class GlassPc extends KScreen {
 	public int box;
 
 	// layout (GUI px)
-	int cell, gap, pcell, stageX, stageY, stageW, stageH, rightX, gridY, gridW, gridH, partyY, ivX, ivW, topY;
-	boolean ivBlock;
+	int cell, gap, pcell, stageX, stageY, stageW, stageH, rightX, gridY, gridW, gridH, partyY, ivX, ivW, topY, rightEnd, binX, binW;
+	/** ivBlock: the stats column left of the stage (owner's pick 2026-12-01, draft 13); list: the box list right of the grid. */
+	boolean ivBlock, list;
+	int listX, listY, listW, listH, listScroll;
+	static final int ROW = 15, HINT = 12;
 
 	// moving
 	public Pos held, pressAt, selected;
@@ -132,18 +136,20 @@ public final class GlassPc extends KScreen {
 		}
 		int m = 10;
 		int availH = height - 2 * m, availW = width - 2 * m;
-		int fixedV = 18 + 6 + 16 + 8 + 8 + 12;
-		ivW = 120;
+		int fixedV = 18 + 6 + 16 + 8 + 10 + 16 + 6 + HINT;
+		ivW = 118;
+		listW = 124;
 		cell = 0;
-		for (int pass = 0; pass < 2 && cell == 0; pass++) {
-			ivBlock = pass == 0;
+		for (int pass = 0; pass < 3 && cell == 0; pass++) {
+			list = pass == 0;
+			ivBlock = pass < 2;
 			for (int c = 72; c >= 20; c--) {
 				int g = Math.max(3, c / 12), p = Math.round(c * 0.8f);
 				int gh = ROWS * c + (ROWS - 1) * g;
 				if (fixedV + gh + p > availH) continue;
-				int sw = Math.max(170, Math.min(300, Math.round(c * 4.6f)));
+				int sw = Math.max(170, Math.min(280, Math.round(c * 4.0f)));
 				int gw = COLS * c + (COLS - 1) * g;
-				int total = sw + 14 + gw + (ivBlock ? 12 + ivW : 0);
+				int total = (ivBlock ? ivW : 0) + sw + 14 + gw + (list ? 10 + listW : 0);
 				if (total > availW) continue;
 				cell = c;
 				gap = g;
@@ -154,6 +160,7 @@ public final class GlassPc extends KScreen {
 		}
 		if (cell == 0) { // very small window: smallest layout, may be cut
 			ivBlock = false;
+			list = false;
 			cell = 20;
 			gap = 3;
 			pcell = 16;
@@ -161,17 +168,21 @@ public final class GlassPc extends KScreen {
 		}
 		gridW = COLS * cell + (COLS - 1) * gap;
 		gridH = ROWS * cell + (ROWS - 1) * gap;
-		int totalW = stageW + 14 + gridW + (ivBlock ? 12 + ivW : 0);
+		int totalW = (ivBlock ? ivW : 0) + stageW + 14 + gridW + (list ? 10 + listW : 0);
 		int totalH = fixedV + gridH + pcell;
-		stageX = Math.max(m, (width - totalW) / 2);
+		ivX = Math.max(m, (width - totalW) / 2);
+		stageX = ivX + (ivBlock ? ivW : 0);
 		topY = Math.max(m / 2, (height - totalH) / 2);
 		stageY = topY;
 		stageH = totalH;
 		rightX = stageX + stageW + 14;
 		gridY = topY + 18 + 6 + 16 + 8;
-		ivX = rightX + gridW + 12;
-		partyY = gridY + gridH + 8 + 12;
-		int rightEnd = ivBlock ? ivX + ivW : rightX + gridW;
+		partyY = gridY + gridH + 10 + 16;
+		listX = rightX + gridW + 10;
+		listY = gridY;
+		listH = partyY + pcell + HINT + 6 - gridY;
+		rightEnd = list ? listX + listW : rightX + gridW;
+		if (!list) listW = 0;
 
 		// box row
 		add(new Button(Icon.ARROW_LEFT, () -> setBox(box - 1)).tip("Previous box  [A / Left]")).bounds(rightX, topY, 18, 18);
@@ -202,17 +213,35 @@ public final class GlassPc extends KScreen {
 		}
 
 		// grid + party (one component: clicks, drags, scrolling)
-		add(new Board()).bounds(rightX, gridY, Math.max(gridW, 6 * pcell + 5 * gap), partyY + pcell - gridY);
-
-		// release
-		Button rel = new Button("Release", this::askRelease).style(Button.Style.DANGER).withIcon(Icon.TRASH);
-		rel.tip("Release the selected Pokemon (asks first)  [Del]");
-		int rw = rel.preferredWidth();
-		add(rel).bounds(stageX + stageW - 8 - rw, stageY + stageH - 8 - 16, rw, 16);
-		releaseButton = rel;
+		binX = rightX + 6 * (pcell + gap);
+		binW = Math.max(20, Math.min(Math.round(pcell * 1.25f), rightX + gridW - binX));
+		add(new Board()).bounds(rightX, gridY, rightEnd - rightX, partyY + pcell + HINT + 6 - gridY);
 	}
 
-	private Button releaseButton;
+	/** The bin right of the party: drop a Pokemon here to release it (asks once). */
+	boolean overBin(double mx, double my) {
+		return mx >= binX && mx < binX + binW && my >= partyY && my < partyY + pcell;
+	}
+
+	/** Middle of the bin (for the bench). */
+	public double[] binCenter() {
+		return new double[] {binX + binW / 2.0, partyY + pcell / 2.0};
+	}
+
+	void releaseHeld() {
+		Pos p = held;
+		if (p == null) return;
+		if (!store.canRelease(p)) {
+			say("The last party Pokemon cannot be released", true);
+			cancel();
+			return;
+		}
+		held = null;
+		heldId = null;
+		pressAt = null;
+		selected = p;
+		askRelease();
+	}
 
 	private <T extends Comp> T add(T c) {
 		return root.add(c);
@@ -222,7 +251,14 @@ public final class GlassPc extends KScreen {
 		int n = store.boxes();
 		if (n <= 0) return;
 		box = ((b % n) + n) % n;
+		rememberBox();
 		sound("PC_CLICK");
+	}
+
+	/** Cobblemon opens its PC on the last box viewed; keep that up to date like its own screen does. */
+	void rememberBox() {
+		Object c = R.staticField("com.cobblemon.mod.common.client.CobblemonClient", "INSTANCE");
+		if (c != null) R.call(c, "setLastPcBoxViewed", box);
 	}
 
 	// ------------------------------------------------------------------ places
@@ -435,9 +471,11 @@ public final class GlassPc extends KScreen {
 	protected void renderContent(DrawContext g, int mx, int my, float delta) {
 		hover = placeAt(mx, my);
 		Gfx.fill(g, stageX, stageY, stageW, stageH, GLASS);
-		if (ivBlock) Gfx.fill(g, ivX, gridY, ivW, gridH, GLASS);
+		if (ivBlock) Gfx.fill(g, ivX, stageY, ivW, stageH, GLASS);
+		if (list) boxList(g, mx, my);
 
-		// box label
+		// box label (on a dark backing, like every text here)
+		Gfx.fill(g, rightX + 20, topY, 98, 18, BACKING);
 		String label = store.boxName(box);
 		Gfx.textCentered(g, Gfx.trim(label, 92), rightX + 69, topY + 2, Theme.WHITE);
 		int filled = 0, n = store.boxSize(box);
@@ -446,26 +484,23 @@ public final class GlassPc extends KScreen {
 
 		// cells
 		for (int i = 0; i < n && i < COLS * ROWS; i++) cell(g, new Pos(box, i), delta);
+		// the party on its own dark panel
+		Gfx.fill(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, BACKING);
+		Gfx.outline(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, FRAME);
 		Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), rightX, partyY - 12, 6 * pcell + 5 * gap, Theme.TEXT_DIM);
+		bin(g, held != null && overBin(mx, my));
 		for (int i = 0; i < store.partySize(); i++) cell(g, new Pos(PcStore.PARTY, i), delta);
 
-		// note right of the party
-		int nx = rightX + 6 * pcell + 5 * gap + 12;
-		int nw = (ivBlock ? ivX + ivW : rightX + gridW) - nx;
+		// one line under the party: what is going on, or what the mouse does
+		int nx = rightX, nw = gridW, ny = partyY + pcell + 3;
 		long age = System.currentTimeMillis() - noteAt;
-		if (store.busy()) Gfx.text(g, "Moving ...", nx, partyY + 2, Theme.TEXT_DIM);
-		else if (!note.isEmpty() && age < 3500 && nw > 40) {
+		if (store.busy()) Gfx.text(g, "Moving ...", nx, ny, Theme.TEXT_DIM);
+		else if (!note.isEmpty() && age < 3500) {
 			int a = age > 3000 ? (int) (255 * (3500 - age) / 500f) : 255;
 			int col = (noteWarn ? Theme.CONFLICT : Theme.TEXT_DIM) & 0xFFFFFF | (Math.max(8, a) << 24);
-			int yy = partyY + 2;
-			for (String line : Dialogs.wrap(note, nw)) {
-				Gfx.text(g, line, nx, yy, col);
-				yy += 10;
-			}
-		} else if (nw > 60) {
-			Gfx.text(g, Gfx.trim(held != null ? "Click a place (or drop it there)" : "Click to pick up, Shift-click to send", nw), nx, partyY + 2, Theme.TEXT_MUTED);
-			Gfx.text(g, Gfx.trim(held != null ? "Right click / Esc: put it back" : "Scroll: change box", nw), nx, partyY + 12, Theme.TEXT_MUTED);
-		}
+			Gfx.text(g, Gfx.trim(note, nw), nx, ny, col);
+		} else Gfx.text(g, Gfx.trim(held != null ? "Click a place, a box in the list or the bin  ·  Esc: put back"
+			: "Click: pick up  ·  Shift-click: send  ·  Scroll: change box", nw), nx, ny, Theme.TEXT_MUTED);
 
 		Mon shown = hover != null ? monAt(hover) : null;
 		if (shown == null && held != null) shown = monAt(held);
@@ -473,7 +508,6 @@ public final class GlassPc extends KScreen {
 		Object shownRaw = shown == null ? null : shown.raw;
 		stage(g, shown, shownRaw, delta);
 		if (ivBlock) values(g, shown);
-		if (releaseButton != null) releaseButton.visible = selected != null && store.canRelease(selected) && held == null;
 	}
 
 	@Override
@@ -498,6 +532,7 @@ public final class GlassPc extends KScreen {
 		int bg = o == null ? CELL_EMPTY : CELL_FULL;
 		if (over) bg = held != null && !isHeld ? CELL_TARGET : CELL_HOVER;
 		Gfx.fill(g, x, y, s, s, bg);
+		Gfx.outline(g, x, y, s, s, FRAME);
 		if (o == null) return;
 		Mon m = monAt(p);
 		if (!isHeld) Models.draw(g, o, x, y, s, delta, false, 0, 1.3f);
@@ -510,6 +545,116 @@ public final class GlassPc extends KScreen {
 		if (selected != null && selected.equals(p) && !isHeld) Gfx.outline(g, x, y, s, s, Theme.ACCENT_LIGHT);
 		else if (m != null && PcSearch.active() && PcSearch.matches(m)) Gfx.outline(g, x, y, s, s, Theme.CONFLICT);
 		ms.pop();
+	}
+
+	// ------------------------------------------------------------------ box list
+
+	private int[] fills = new int[0];
+	private String[] names = new String[0];
+	private long fillsAt;
+
+	private void refreshFills() {
+		long now = System.currentTimeMillis();
+		int n = store.boxes();
+		if (now - fillsAt < 500 && fills.length == n) return;
+		fillsAt = now;
+		fills = new int[n];
+		names = new String[n];
+		for (int b = 0; b < n; b++) {
+			int size = store.boxSize(b), f = 0;
+			for (int i = 0; i < size; i++) if (store.at(new Pos(b, i)) != null) f++;
+			fills[b] = f;
+			names[b] = store.boxName(b);
+		}
+	}
+
+	private int rowsTop() {
+		return listY + 16;
+	}
+
+	private int rowsH() {
+		return listH - 16 - 4;
+	}
+
+	/** The box under the mouse in the list, or -1. */
+	int listRowAt(double mx, double my) {
+		if (!list || mx < listX || mx >= listX + listW || my < rowsTop() || my >= rowsTop() + rowsH()) return -1;
+		int b = (int) ((my - rowsTop() + listScroll) / ROW);
+		return b >= 0 && b < store.boxes() ? b : -1;
+	}
+
+	/** Middle of a box's row in the list, or null when it is not shown (for the bench). */
+	public double[] listRowCenter(int b) {
+		double y = rowsTop() + b * ROW - listScroll + ROW / 2.0;
+		if (!list || y < rowsTop() || y > rowsTop() + rowsH()) return null;
+		return new double[] {listX + listW / 2.0, y};
+	}
+
+	void scrollList(double amount) {
+		int max = Math.max(0, store.boxes() * ROW - rowsH());
+		listScroll = Math.max(0, Math.min(max, listScroll - (int) Math.signum(amount) * ROW * 2));
+	}
+
+	private int shownBox = -1;
+
+	private void boxList(DrawContext g, int mx, int my) {
+		refreshFills();
+		Gfx.fill(g, listX, listY, listW, listH, BACKING);
+		Gfx.outline(g, listX, listY, listW, listH, FRAME);
+		Draw.header(g, "BOXES", String.valueOf(store.boxes()), listX + 6, listY + 4, listW - 12, Theme.TEXT_DIM);
+		int top = rowsTop(), h = rowsH(), n = store.boxes();
+		if (shownBox != box) { // keep the open box in view (only when it changes, so the wheel stays free)
+			shownBox = box;
+			if (box * ROW < listScroll) listScroll = box * ROW;
+			else if ((box + 1) * ROW > listScroll + h) listScroll = (box + 1) * ROW - h;
+		}
+		listScroll = Math.max(0, Math.min(Math.max(0, n * ROW - h), listScroll));
+		Map<Integer, Integer> hits = PcSearch.active() ? PcSearch.hits() : Map.of();
+		int over = listRowAt(mx, my);
+		g.enableScissor(listX + 1, top, listX + listW - 1, top + h);
+		for (int b = listScroll / ROW; b < n; b++) {
+			int y = top + b * ROW - listScroll;
+			if (y > top + h) break;
+			int x = listX + 4, w = listW - 8;
+			if (b == box) Gfx.fill(g, x, y, w, ROW - 1, Theme.SELECTED);
+			else if (b == over) Gfx.fill(g, x, y, w, ROW - 1, held != null ? CELL_TARGET : 0x30FFFFFF);
+			String num = String.valueOf(b + 1);
+			Gfx.text(g, num, x + 2, y + 2, Theme.TEXT_MUTED);
+			String cnt = fills[b] + "/" + store.boxSize(b);
+			Integer hc = hits.get(b);
+			int right = x + w - 2 - Gfx.width(cnt);
+			Gfx.text(g, cnt, right, y + 2, fills[b] == 0 ? Theme.TEXT_MUTED : Theme.TEXT_DIM);
+			if (hc != null) {
+				String hs = String.valueOf(hc);
+				right -= Gfx.width(hs) + 4;
+				Gfx.text(g, hs, right, y + 2, Theme.CONFLICT);
+			}
+			int nx = x + 2 + Gfx.width(String.valueOf(n)) + 5;
+			Gfx.text(g, Gfx.trim(names[b], right - 4 - nx), nx, y + 2, b == box ? Theme.WHITE : Theme.TEXT);
+			int size = Math.max(1, store.boxSize(b));
+			Gfx.fill(g, x + 2, y + ROW - 3, w - 4, 1, 0x18FFFFFF);
+			Gfx.fill(g, x + 2, y + ROW - 3, (w - 4) * fills[b] / size, 1, fills[b] >= size ? Theme.GOOD : Theme.ACCENT);
+		}
+		g.disableScissor();
+	}
+
+	/** Puts the held Pokemon into the first free place of box {@code b}. */
+	void dropInBox(int b) {
+		Pos to = store.freeIn(b);
+		if (to == null) {
+			say("Box " + (b + 1) + " is full", true);
+			return;
+		}
+		drop(to);
+	}
+
+	private void bin(DrawContext g, boolean hot) {
+		int y = partyY, h = pcell;
+		Gfx.fill(g, binX, y, binW, h, hot ? 0xC09F2B2B : BIN_BG);
+		Gfx.outline(g, binX, y, binW, h, hot ? Theme.DANGER : 0xA0EF4444);
+		int is = Math.min(16, h - 16);
+		Gfx.icon(g, Icon.TRASH, binX + (binW - is) / 2, y + Math.max(2, h / 2 - is + 1), is, hot ? Theme.WHITE : 0xFFF3B0B0, Theme.DANGER);
+		if (h >= 30) Gfx.textCentered(g, "Release", binX + binW / 2, y + h / 2 + 4, hot ? Theme.WHITE : 0xFFF3B0B0);
 	}
 
 	private void badges(DrawContext g, Mon m, int x, int y, int s) {
@@ -623,7 +768,7 @@ public final class GlassPc extends KScreen {
 
 	/** The glass block right of the grid: IVs, EVs, base stats. */
 	private void values(DrawContext g, Mon m) {
-		int x = ivX + 8, w = ivW - 16, y = gridY + 8;
+		int x = ivX + 8, w = ivW - 16, y = stageY + 8;
 		if (m == null) {
 			Draw.header(g, "IVS", null, x, y, w, 0);
 			return;
@@ -636,7 +781,7 @@ public final class GlassPc extends KScreen {
 		Draw.header(g, "EVS", m.evTotal() + "/510", x, y, w, Theme.TEXT_DIM);
 		y = Draw.stats(g, m.evs, 252, nat, x, y + 11, w, Theme.ACCENT_LIGHT) + 6;
 		SpeciesData.Info info = m.info();
-		if (info != null && y + 11 + 54 <= gridY + gridH - 4) {
+		if (info != null && y + 11 + 54 <= stageY + stageH - 4) {
 			int sum = 0;
 			for (int v : info.base()) sum += v;
 			Draw.header(g, "BASE", String.valueOf(sum), x, y, w, Theme.TEXT_DIM);
@@ -655,6 +800,16 @@ public final class GlassPc extends KScreen {
 		@Override
 		public boolean click(double mx, double my, int button) {
 			Pos p = placeAt(mx, my);
+			if (button == 0 && GlassPc.this.held != null && overBin(mx, my)) {
+				releaseHeld();
+				return true;
+			}
+			int row = listRowAt(mx, my);
+			if (row >= 0 && button == 0) {
+				if (GlassPc.this.held != null) dropInBox(row);
+				else setBox(row);
+				return true;
+			}
 			if (button == 1) {
 				cancel();
 				return true;
@@ -690,6 +845,15 @@ public final class GlassPc extends KScreen {
 			Pos from = pressAt;
 			pressAt = null;
 			if (!dragged || GlassPc.this.held == null || !GlassPc.this.held.equals(from)) return; // plain click: keeps holding
+			if (overBin(mx, my)) {
+				releaseHeld();
+				return;
+			}
+			int row = listRowAt(mx, my);
+			if (row >= 0) {
+				dropInBox(row);
+				return;
+			}
 			Pos p = placeAt(mx, my);
 			if (p == null) cancel();
 			else if (!p.equals(from)) drop(p);
@@ -697,6 +861,10 @@ public final class GlassPc extends KScreen {
 
 		@Override
 		public boolean scroll(double mx, double my, double amount) {
+			if (list && mx >= listX) {
+				scrollList(amount);
+				return true;
+			}
 			setBox(box + (amount < 0 ? 1 : -1));
 			return true;
 		}
@@ -713,7 +881,8 @@ public final class GlassPc extends KScreen {
 			Map<Integer, Integer> hits = PcSearch.hits();
 			int cx = x;
 			if (hits.isEmpty()) {
-				Gfx.text(g, "No match", cx, y + 5, Theme.TEXT_MUTED);
+				Gfx.fill(g, cx, y + 1, Gfx.width("No match") + 8, 16, BACKING);
+				Gfx.text(g, "No match", cx + 4, y + 5, Theme.TEXT_DIM);
 				return;
 			}
 			for (Map.Entry<Integer, Integer> e : hits.entrySet()) {
@@ -722,7 +891,7 @@ public final class GlassPc extends KScreen {
 				if (cx + cw > x + w) break;
 				boolean on = e.getKey() == box;
 				boolean ov = mx >= cx && mx < cx + cw && my >= y + 1 && my < y + 17;
-				Gfx.fill(g, cx, y + 1, cw, 16, on ? Theme.SELECTED : ov ? 0x30FFFFFF : 0x14FFFFFF);
+				Gfx.fill(g, cx, y + 1, cw, 16, on ? Theme.SELECTED : ov ? 0xD0272B32 : BACKING);
 				Gfx.text(g, s, cx + 4, y + 5, Theme.CONFLICT);
 				chips.add(new int[] {cx, cw, e.getKey()});
 				cx += cw + 4;
