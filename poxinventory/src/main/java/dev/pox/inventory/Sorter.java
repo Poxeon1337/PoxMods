@@ -38,11 +38,12 @@ public final class Sorter {
 	private static long retryAt;
 
 	public static float progress() {
+		if (careful != null) return careful.progress;
 		return steps == null || steps.isEmpty() ? 0f : stepIndex / (float) steps.size();
 	}
 
 	public static boolean running() {
-		return steps != null;
+		return steps != null || careful != null;
 	}
 
 	/**
@@ -103,6 +104,12 @@ public final class Sorter {
 		}
 		retried = false;
 		retryRegion = null;
+		if (!Slots.isStorage(h) && !(ref.inventory instanceof PlayerInventory)) {
+			// screens of other mods (backpacks with own slot sizes ...): the client cannot predict the clicks,
+			// so sort slowly with swaps only and wait for the server after every click
+			startCareful(h, region);
+			return true;
+		}
 		start(h, region);
 		return true;
 	}
@@ -178,6 +185,10 @@ public final class Sorter {
 			for (int t = 0; t < nt; t++) if (max[t] > 1) max[t] *= factor;
 		}
 		big = factor > 1;
+		if (big) { // the client predicts these clicks wrong: the careful way, waiting for the server each time
+			startCareful(h, region);
+			return;
+		}
 		// a stack still larger than its max cannot be planned safely
 		for (int c = 0; c < n; c++) if (type[c] >= 0 && count[c] > max[type[c]]) return;
 
@@ -249,8 +260,153 @@ public final class Sorter {
 		return rank;
 	}
 
+	// ------------------------------------------------------------------ careful sorting (swaps, server confirmed)
+
+	private static final class Careful {
+		List<Slot> cells;
+		int syncId, phase, from, to, steps, lastBad = -1, sameBad;
+		long clickAt, changedAt;
+		int seenRev;
+		boolean clicked;
+		float progress;
+	}
+
+	private static Careful careful;
+
+	private static void startCareful(ScreenHandler h, List<Slot> region) {
+		Careful c = new Careful();
+		c.cells = region;
+		c.syncId = h.syncId;
+		c.phase = 0;
+		c.seenRev = h.getRevision();
+		c.changedAt = System.currentTimeMillis();
+		careful = c;
+	}
+
+	/** Where every stack should be: same order as the normal sorting, bigger stacks first, empty slots last. */
+	private static ItemStack[] wanted(List<Slot> cells) {
+		int n = cells.size();
+		List<ItemStack> types = new ArrayList<>();
+		int[] type = new int[n], count = new int[n];
+		List<ItemStack> stacks = new ArrayList<>();
+		for (int c = 0; c < n; c++) {
+			ItemStack st = cells.get(c).getStack();
+			type[c] = -1;
+			if (st.isEmpty()) continue;
+			int t = -1;
+			for (int k = 0; k < types.size(); k++) if (ItemStack.areItemsAndComponentsEqual(types.get(k), st)) t = k;
+			if (t < 0) {
+				t = types.size();
+				types.add(st.copyWithCount(1));
+			}
+			type[c] = t;
+			count[c] = st.getCount();
+			stacks.add(st);
+		}
+		int[] rank = rank(types, type, count);
+		List<Integer> idx = new ArrayList<>();
+		for (int c = 0; c < n; c++) if (type[c] >= 0) idx.add(c);
+		idx.sort(Comparator.<Integer>comparingInt(c -> rank[type[c]]).thenComparingInt(c -> -count[c]).thenComparingInt(c -> c));
+		ItemStack[] out = new ItemStack[n];
+		for (int i = 0; i < n; i++) out[i] = i < idx.size() ? cells.get(idx.get(i)).getStack().copy() : ItemStack.EMPTY;
+		return out;
+	}
+
+	private static boolean same(ItemStack a, ItemStack b) {
+		if (a.isEmpty() || b.isEmpty()) return a.isEmpty() && b.isEmpty();
+		return a.getCount() == b.getCount() && ItemStack.areItemsAndComponentsEqual(a, b);
+	}
+
+	private static void stopCareful(MinecraftClient mc, String msg) {
+		Careful c = careful;
+		careful = null;
+		if (c == null || mc.player == null || mc.interactionManager == null) return;
+		ScreenHandler h = mc.player.currentScreenHandler;
+		if (h != null && h.syncId == c.syncId && !h.getCursorStack().isEmpty()) {
+			// never leave anything on the cursor: back into the slot it came from, else any empty slot
+			Slot back = c.from >= 0 && c.from < c.cells.size() && !c.cells.get(c.from).hasStack() ? c.cells.get(c.from) : null;
+			if (back == null) for (Slot sl : c.cells) if (!sl.hasStack()) { back = sl; break; }
+			if (back != null) mc.interactionManager.clickSlot(h.syncId, back.id, 0, SlotActionType.PICKUP, mc.player);
+		}
+		if (msg != null) mc.player.sendMessage(Text.literal("PoxInventory: " + msg), true);
+	}
+
+	private static void pumpCareful(MinecraftClient mc) {
+		Careful c = careful;
+		ScreenHandler h = mc.player == null ? null : mc.player.currentScreenHandler;
+		if (h == null || mc.interactionManager == null || h.syncId != c.syncId || !(mc.currentScreen instanceof HandledScreen<?>)) {
+			careful = null;
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (h.getRevision() != c.seenRev) {
+			c.seenRev = h.getRevision();
+			c.changedAt = now;
+		}
+		// after a click: wait for the server (no slot updates for a moment), at least the click delay
+		if (c.clicked) {
+			if (now - c.clickAt < Math.max(60, Config.sortDelay) || now - c.changedAt < 120) {
+				if (now - c.clickAt < 3000) return;
+			}
+			c.clicked = false;
+		}
+		int n = c.cells.size();
+		if (c.phase == 0) {
+			if (!h.getCursorStack().isEmpty()) { // something is left on the cursor: put it down first
+				stopCareful(mc, "sorting stopped (item on the cursor)");
+				return;
+			}
+			ItemStack[] want = wanted(c.cells);
+			int bad = -1;
+			for (int i = 0; i < n; i++) if (!same(c.cells.get(i).getStack(), want[i])) { bad = i; break; }
+			if (bad < 0) {
+				careful = null; // done
+				return;
+			}
+			c.progress = bad / (float) n;
+			if (bad == c.lastBad && ++c.sameBad > 3) { // the server does not take this swap
+				stopCareful(mc, "sorting stopped (the container refused a move)");
+				return;
+			}
+			if (bad != c.lastBad) {
+				c.lastBad = bad;
+				c.sameBad = 0;
+			}
+			int src = -1;
+			for (int j = bad + 1; j < n; j++) if (same(c.cells.get(j).getStack(), want[bad])) { src = j; break; }
+			if (src < 0 || ++c.steps > n * 4) {
+				stopCareful(mc, src < 0 ? "sorting stopped" : null);
+				return;
+			}
+			c.from = src;
+			c.to = bad;
+			click(mc, h, c, c.from);
+			c.phase = 1;
+		} else if (c.phase == 1) {
+			if (h.getCursorStack().isEmpty()) { // the server did not give us the stack: start over
+				c.phase = 0;
+				return;
+			}
+			click(mc, h, c, c.to);
+			c.phase = 2;
+		} else {
+			if (!h.getCursorStack().isEmpty()) click(mc, h, c, c.from); // what was in the target goes where the stack was
+			c.phase = 0;
+		}
+	}
+
+	private static void click(MinecraftClient mc, ScreenHandler h, Careful c, int cell) {
+		mc.interactionManager.clickSlot(h.syncId, c.cells.get(cell).id, 0, SlotActionType.PICKUP, mc.player);
+		c.clicked = true;
+		c.clickAt = System.currentTimeMillis();
+	}
+
 	/** Sends due clicks. Called every client tick and every frame of the open screen. */
 	public static void pump() {
+		if (careful != null) {
+			pumpCareful(MinecraftClient.getInstance());
+			return;
+		}
 		if (retryRegion != null && System.currentTimeMillis() >= retryAt) {
 			List<Slot> r = retryRegion;
 			retryRegion = null;
