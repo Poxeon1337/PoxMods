@@ -37,7 +37,7 @@ public class PoxScreen extends Screen {
             "Build layer by layer: pick a layer, see what is still missing",
             "Live 3D editor: fly through the world and place shapes, blueprints and single blocks",
             "Planning: top-down planner, projects with check lists, notes in the world, measurements, zones",
-            "Generators: pixel art / map art from pictures, block mixes and gradients, paths, follow the terrain",
+            "Generators: pixel art / map art from pictures, 3D models to blocks, block mixes and gradients, paths, follow the terrain",
             "All options: layer mode, look, wrong blocks, HUD, sounds"};
     private static int tab = T_SHAPES;
 
@@ -50,7 +50,7 @@ public class PoxScreen extends Screen {
             new Nav("BUILD", "Materials", Icon.CUBE, T_LAYERS, "Materials", "Which blocks the shape needs and what you still have to get"),
             new Nav("MAKE", "Blueprints", Icon.FOLDER, T_BLUEPRINTS, null, "Saved builds: capture something you built and place it again"),
             new Nav("MAKE", "Live editor", Icon.BRUSH, T_LIVE, null, "Fly around and draw guide blocks freely, like in creative mode"),
-            new Nav("MAKE", "Generators", Icon.BOLT, T_CREATE, null, "Pixel art, block mixes and palettes, paths, follow the terrain"),
+            new Nav("MAKE", "Generators", Icon.BOLT, T_CREATE, null, "Pixel art, 3D models to blocks, block mixes and palettes, paths, follow the terrain"),
             new Nav("PLAN", "Planner", Icon.MAP, T_PLAN, null, "Map from above, notes in the world, measurements, zones"),
             new Nav("PLAN", "Projects", Icon.PIN, T_PLAN, "Projects", "Groups of shapes with notes and a to-do list"),
             new Nav("", "Settings", Icon.GEAR, T_SETTINGS, null, "The basics first, every option behind \"All settings\""),
@@ -762,6 +762,57 @@ public class PoxScreen extends Screen {
     private static String[] imgCache = new String[0];
     private static long imgCacheAt;
 
+    // ---- 3D models (Generators page)
+    public static java.nio.file.Path modelsDir() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("poxshapes").resolve("models");
+    }
+
+    private static String[] modelCache = new String[0];
+    private static long modelCacheAt;
+    private static int modelIndex = 0, modelSet = 3;
+    private static double modelScale = 1;
+    private static boolean modelHollow = true;
+    /** The model read last (file and its change time), so the size line and the preview do not read it again. */
+    private static String modelKey;
+    private static dev.poxshapes.shape.ModelImport.Model modelLoaded;
+    private static String modelError;
+
+    static String[] modelFiles() {
+        long now = System.currentTimeMillis();
+        if (now - modelCacheAt > 3000) {
+            modelCache = dev.poxshapes.shape.ModelImport.list(modelsDir()).toArray(new String[0]);
+            modelCacheAt = now;
+        }
+        return modelCache;
+    }
+
+    private static String modelFile() {
+        String[] f = modelFiles();
+        return f.length == 0 ? null : f[Math.min(modelIndex, f.length - 1)];
+    }
+
+    /** The chosen model, read once per file version. Null when it cannot be read ({@link #modelError} says why). */
+    private static synchronized dev.poxshapes.shape.ModelImport.Model model(String file) {
+        if (file == null) return null;
+        java.nio.file.Path p = modelsDir().resolve(file);
+        String key;
+        try { key = file + "@" + java.nio.file.Files.getLastModifiedTime(p).toMillis(); } catch (Exception e) { key = file; }
+        if (!key.equals(modelKey)) {
+            modelKey = key;
+            modelLoaded = null;
+            modelError = null;
+            try { modelLoaded = dev.poxshapes.shape.ModelImport.load(p); }
+            catch (Exception e) { modelError = e.getMessage() == null ? "cannot read this file" : e.getMessage(); }
+        }
+        return modelLoaded;
+    }
+
+    private static dev.poxshapes.shape.Blueprint modelBlueprint(String file, String name) throws Exception {
+        var m = model(file);
+        if (m == null) throw new Exception(modelError == null ? "no model" : modelError);
+        return dev.poxshapes.shape.ModelImport.blueprint(m, name, modelScale, Generators.modelBlocks(modelSet), Generators.modelColors(modelSet), modelHollow);
+    }
+
     static String[] imageFiles() {
         long now = System.currentTimeMillis();
         if (now - imgCacheAt > 3000) {
@@ -876,6 +927,61 @@ public class PoxScreen extends Screen {
                     } catch (Exception e) { Stats.toast("Could not open the folder"); }
                 }),
                 btn("Refresh", Icon.RESET, "Look for new pictures", () -> { imgCacheAt = 0; rebuild(); }));
+
+        // ---- 3D model -> blocks
+        header("3D model to blocks");
+        note("Put models into config/poxshapes/models:");
+        note("Blockbench (.bbmodel), or .geo.json / .json with its .png");
+        if (modelFiles().length == 0) note("No models there yet.");
+        else {
+            add(new Dropdown("Model", PoxScreen::modelFiles, () -> Math.min(modelIndex, Math.max(0, modelFiles().length - 1)), i -> { modelIndex = i; rebuild(); })
+                    .tip("Models in config/poxshapes/models. Boxes are read with their textures, turns and bones; free meshes are left out"), ROW);
+            add(new Num("Blocks per pixel", () -> modelScale, v -> modelScale = Math.max(0.25, Math.min(8, Math.round(v * 4) / 4.0)), 0.25, false)
+                    .tip("1 = every pixel of the model is one block. 2 = twice as big, the texture shows better. Below 1 = smaller and rougher"), ROW);
+            add(new Dropdown("Blocks", () -> Generators.ART_SETS, () -> modelSet, i -> modelSet = i)
+                    .tip("Which blocks may be used. Each spot gets the block whose colour is nearest to the model's texture"), ROW);
+            add(new Toggle("Hollow", () -> modelHollow, v -> modelHollow = v).tip("Leaves out the blocks inside that nobody can see (far fewer blocks)"), ROW);
+            add(new Info("Size", () -> {
+                var m = model(modelFile());
+                if (m == null) return modelError == null ? "-" : modelError;
+                int[] d = dev.poxshapes.shape.ModelImport.blocks(m, modelScale);
+                return "up to " + d[0] + " \u00d7 " + d[1] + " \u00d7 " + d[2] + "  \u00b7  " + m.boxes() + (m.boxes() == 1 ? " box" : " boxes");
+            }, () -> model(modelFile()) == null ? CONFLICT : TEXT), 11);
+            var loaded = model(modelFile());
+            if (loaded != null && loaded.note != null) for (String l : Ui.wrap("Note: " + loaded.note, cw)) add(new Label(() -> l, () -> CONFLICT), 10);
+            add(new BlueprintView.Preview("model", () -> {
+                String file = modelFile();
+                return file == null ? null : file + "|" + modelKey + "|" + modelScale + "|" + modelSet + "|" + modelHollow;
+            }, k -> {
+                try { return modelBlueprint(k.substring(0, k.indexOf('|')), "preview"); }
+                catch (Exception e) { throw new RuntimeException(e.getMessage()); }
+            }, null, "No model", "Drag to turn")
+                    .tip("Preview of the result"), 130);
+        }
+        buttons(btn("Make & place", Icon.PLAY, "Makes a blueprint from the model, saves it and places it in front of you", () -> {
+                    String file = modelFile();
+                    if (file == null || client.player == null) return;
+                    String name = Generators.freeName(dev.poxshapes.shape.ModelImport.nameOf(file));
+                    int[] at = ShapeManager.crosshairBlock();
+                    int px = at != null ? at[0] : (int) Math.floor(client.player.getX()), py = at != null ? at[1] + 1 : (int) Math.floor(client.player.getY()),
+                            pz = at != null ? at[2] : (int) Math.floor(client.player.getZ());
+                    runGen("Making " + name, () -> {
+                        try {
+                            var bp = modelBlueprint(file, name);
+                            return () -> {
+                                Shape sh = Generators.place(bp, px, py, pz);
+                                if (sh != null) Stats.toast(name + ": " + Ui.num(bp.size()) + " blocks, " + bp.palette.length + " kinds - saved as a blueprint");
+                            };
+                        } catch (Exception e) { throw new RuntimeException(e.getMessage()); }
+                    });
+                }).accent().enabled(() -> !genBusy && model(modelFile()) != null),
+                btn("Folder", Icon.FOLDER, "Opens config/poxshapes/models", () -> {
+                    try {
+                        java.nio.file.Files.createDirectories(modelsDir());
+                        net.minecraft.util.Util.getOperatingSystem().open(modelsDir().toFile());
+                    } catch (Exception e) { Stats.toast("Could not open the folder"); }
+                }),
+                btn("Refresh", Icon.RESET, "Look for new models", () -> { modelCacheAt = 0; modelKey = null; rebuild(); }));
 
         // ---- block mix / gradient
         header("Block mix & gradient");

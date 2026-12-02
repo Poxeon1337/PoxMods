@@ -64,6 +64,20 @@ public final class Generators {
         return l;
     }
 
+    /** Blocks of a set that suit a build in 3D: full blocks that stay as they are (nothing that falls, melts or changes). */
+    private static List<CB> solid(int set) {
+        List<CB> l = palette(set, false);
+        l.removeIf(c -> c.id().equals("minecraft:sand") || c.id().equals("minecraft:cobweb") || c.id().equals("minecraft:glow_lichen")
+                || c.id().equals("minecraft:ice") || c.id().equals("minecraft:grass_block"));
+        return l;
+    }
+
+    /** Block ids for a 3D model (sets as in {@link #ART_SETS}). */
+    public static String[] modelBlocks(int set) { return solid(set).stream().map(CB::id).toArray(String[]::new); }
+
+    /** Their colours, same order. */
+    public static int[] modelColors(int set) { return solid(set).stream().mapToInt(CB::tex).toArray(); }
+
     static int shade(int rgb, int f) {
         return (((rgb >> 16) & 255) * f / 255 << 16) | (((rgb >> 8) & 255) * f / 255 << 8) | ((rgb & 255) * f / 255);
     }
