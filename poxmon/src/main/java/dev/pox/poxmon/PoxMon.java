@@ -25,7 +25,7 @@ public final class PoxMon implements ClientModInitializer {
 	public static final String MOD_ID = "poxmon";
 	public static final Logger LOG = LoggerFactory.getLogger("PoxMon");
 
-	public static KeyBinding plannerKey, calcKey, panelKey;
+	public static KeyBinding plannerKey, calcKey, panelKey, raidKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -43,12 +43,16 @@ public final class PoxMon implements ClientModInitializer {
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		panelKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.pcpanel", InputUtil.Type.KEYSYM,
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		raidKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.raid", InputUtil.Type.KEYSYM,
+			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			while (raidKey.wasPressed()) dev.pox.poxmon.battle.RaidHud.nextRound();
 			while (plannerKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new PlannerScreen(null));
 			while (calcKey.wasPressed()) BattleHelp.toggleDamage();
 			try {
 				dev.pox.poxmon.battle.BattleLog.tick();
 				dev.pox.poxmon.track.Tracker.tick(mc);
+				dev.pox.poxmon.battle.RaidHud.tick();
 			} catch (Throwable t) {
 				LOG.warn("PoxMon: tick failed: {}", t.toString());
 			}
@@ -67,11 +71,13 @@ public final class PoxMon implements ClientModInitializer {
 		HudRenderCallback.EVENT.register((g, t) -> {
 			try {
 				dev.pox.poxmon.track.Tracker.hud(g);
+				dev.pox.poxmon.battle.RaidHud.hud(g, t);
 			} catch (Throwable e) {
 				LOG.warn("PoxMon: hud failed: {}", e.toString());
 			}
 		});
 		BattleHelp.declarePanels();
+		dev.pox.poxmon.battle.RaidHud.declarePanel();
 		dev.pox.poxmon.track.Tracker.declarePanels();
 	}
 

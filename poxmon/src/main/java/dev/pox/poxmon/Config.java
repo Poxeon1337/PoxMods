@@ -37,6 +37,10 @@ public final class Config {
 	public boolean catchPanel = true;
 	/** Damage panel in battle (owner 2026-11-29: on by default, switch in the settings). */
 	public boolean damagePanel = true;
+	/** Tera raid helper (owner 2026-12-02): round + turn plan in wild battles where your Pokemon is in the strat. */
+	public boolean raidPanel = true;
+	/** Also in wild battles where your Pokemon is not in the strat. */
+	public boolean raidAlways = false;
 	public boolean switchPreview = true;
 
 	// over time (owner's picks 2026-11-29)

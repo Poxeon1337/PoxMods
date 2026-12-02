@@ -58,6 +58,12 @@ public final class SettingsScreen extends Base {
 		s.sw("Damage panel", () -> c.damagePanel, v -> c.damagePanel = v, "Damage of your moves on the opponent (% and KO) and\nwhat its types do to you; also a key in Controls");
 		s.sw("Switch preview", () -> c.switchPreview, v -> c.switchPreview = v, "On Cobblemon's switch screen: how each party Pokemon\nfares against the opponent");
 		s.sw("Catch rate panel", () -> c.catchPanel, v -> c.catchPanel = v, "Chance per ball in wild battles");
+		s.sw("Tera raid helper", () -> c.raidPanel, v -> c.raidPanel = v, "Which round to play against the boss (normal / acid / stat reset)\nand this turn's moves; your line is highlighted");
+		s.sw("Raid helper in every wild battle", () -> c.raidAlways, v -> c.raidAlways = v, "Off: only when your active Pokemon is part of the strat");
+		root.add(new Button("Edit raid strats", () -> client.setScreen(new RaidStratScreen(this))).withIcon(Icon.EDIT)
+			.tip("Rounds, turns and boss lists; paste a strat from the clipboard"))
+			.bounds(s.x + 8, s.cy + 2, 120, 16);
+		s.cy += 22;
 		s.end();
 
 		s = new Section("Over time", left, colW, cols, ys, col);

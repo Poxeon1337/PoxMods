@@ -2,5 +2,6 @@
   "key.categories.poxmon": "PoxMon",
   "key.poxmon.planner": "Open breeding planner",
   "key.poxmon.calc": "Damage panel on / off",
-  "key.poxmon.pcpanel": "PC: show / hide side panel"
+  "key.poxmon.pcpanel": "PC: show / hide side panel",
+  "key.poxmon.raid": "Raid helper: next round"
 }
