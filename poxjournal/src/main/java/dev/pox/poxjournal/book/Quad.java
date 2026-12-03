@@ -27,10 +27,14 @@ public final class Quad {
 
 	/** Light is added (candle light): colours brighten what is under them. */
 	public static boolean additive;
+	/** Coloured light: what is under it is multiplied by the colour (use with the premultiplied "glow_pm"). */
+	public static boolean multiply;
 
 	private static void blend(boolean snapshotTexture) {
 		RenderSystem.enableBlend();
-		if (additive) RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA, com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE);
+		if (multiply) RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.DST_COLOR,
+			com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
+		else if (additive) RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA, com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE);
 		else if (intoSnapshot) RenderSystem.blendFuncSeparate(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA,
 			com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA, com.mojang.blaze3d.platform.GlStateManager.SrcFactor.ONE,
 			com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);

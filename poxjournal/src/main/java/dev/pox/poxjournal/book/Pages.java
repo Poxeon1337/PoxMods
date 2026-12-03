@@ -128,6 +128,8 @@ public final class Pages {
 		void lightbox(Entry e);
 		/** Settings: the world one is in now counts the Minecraft days. */
 		void countDaysHere();
+		/** Choose the light carried in the dark. */
+		void pickLight();
 		/** Write the whole book out as HTML and PDF. */
 		void export();
 		/** The shelf with the other books. */
@@ -1391,7 +1393,8 @@ public final class Pages {
 		stepper(a, "Size of the writing", () -> c.writing == 0 ? "normal" : c.writing == 1 ? "bigger" : "biggest",
 			d -> c.writing = Math.max(0, Math.min(2, c.writing + d)));
 		toggle(a, "Stronger ink", () -> c.strongInk, v -> c.strongInk = v);
-		toggle(a, "A candle in the dark", () -> c.candle, v -> c.candle = v);
+		toggle(a, "A light in the dark", () -> c.candle, v -> c.candle = v);
+		if (c.candle) link(a, "the light: " + Lights.get(c.light).name() + (c.neutralLight ? " (neutral light)" : ""), a::pickLight);
 		toggle(a, "\"On this day\" when the book opens", () -> c.onThisDay, v -> c.onThisDay = v);
 		toggle(a, "A shelf with the books of all worlds", () -> c.shelf, v -> c.shelf = v);
 		head("The note on the screen");

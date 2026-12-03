@@ -176,10 +176,12 @@ public final class Recorder {
 			if (!d.seenMons.add(m.uuid().toString())) continue;
 			Store.changed();
 			if (!c.pokemon) continue;
+			// more of the same kind today: counted on that line
+			if (!m.shiny() && Mons.join(m.name(), m.level(), java.time.LocalDate.now())) continue;
 			Entry e = new Entry();
 			e.kind = Kind.POKEMON.name();
 			e.title = "New Pokémon: " + m.name() + " (Lv " + m.level() + ")" + (m.shiny() ? " - shiny" : "");
-			e.detail = "In your party (caught, traded or given)";
+			e.detail = Mons.PARTY + " (caught, traded or given)";
 			at(e, MinecraftClient.getInstance());
 			announce(Store.add(e));
 		}

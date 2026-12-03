@@ -277,7 +277,8 @@ public class BookScreen extends Screen implements Pages.Actions {
 			savePicture = false;
 			savePagesPicture();
 		}
-		if (state != State.CLOSED || true) drawCandle(g, now);
+		// the candle stays under a picture that is looked at big
+		if (lightbox == null) drawCandle(g, now);
 		drawMemory(g, mx, my);
 		drawUndo(g, mx, my);
 		drawToolbar(g, mx, my);
@@ -324,39 +325,54 @@ public class BookScreen extends Screen implements Pages.Actions {
 			return;
 		}
 		float e = Anim.inOut(candleIn);
-		// where the hand holds it: low left of the book, the flame above
-		float hx = leftPageX(openSpine) + pw * 0.05f, hy = pageTop() + ph * 0.98f;
-		float handX = Anim.lerp(-ph * 0.2f, hx, e), handY = Anim.lerp(height + ph * 0.2f, hy, e);
-		float size = ph * 0.16f;
-		float flameX = handX + size * 0.02f, flameY = handY - size * 0.95f;
-		// the flame flickers (not in the calm book)
+		// the arm reaches in from the left and holds the light by its grip (a lantern hangs from its handle and swings
+		// a little, a candlestick is held by its ring), low at the left page
+		Lights.Light held = Lights.get(c.light);
+		boolean hangs = held != null && held.hangs();
+		float size = ph * 0.32f;
+		float hx = leftPageX(openSpine) + pw * 0.06f, hy = pageTop() + ph * (hangs ? 0.5f : 0.72f);
+		float handX = Anim.lerp(-ph * 0.4f, hx, e), handY = Anim.lerp(hy + ph * 0.3f, hy, e);
 		double tm = now / 1000.0;
+		// the flame flickers, the light turns and swings a little (not in the calm book)
 		float flick = c.calm ? 1 : (float) (1 + 0.035 * Math.sin(tm * 11.3) + 0.025 * Math.sin(tm * 23.7 + 1.3) + 0.02 * Math.sin(tm * 5.1));
-		// the dark round the light, then warm light added onto the pages
-		g.fill(0, 0, width, height, Quad.alpha(0xFF05030A, 0.58f * e));
-		float r = ph * 1.25f * flick;
-		Quad.additive = true;
-		Quad.rect(g, theme.tex("glow"), flameX - r, flameY - r * 0.9f, r * 2, r * 1.8f, Quad.alpha(0xFFFFB45A, 0.42f * e));
-		Quad.rect(g, theme.tex("glow"), flameX - r * 0.35f, flameY - r * 0.35f, r * 0.7f, r * 0.7f, Quad.alpha(0xFFFFD9A0, 0.35f * e));
-		Quad.additive = false;
+		// a light held by a ring on its side turns that side to the hand
+		float yaw0 = hangs ? -35 : 145;
+		float yaw = c.calm ? yaw0 : (float) (yaw0 + 7 * Math.sin(tm * 0.6));
+		float swing = c.calm || !hangs ? 0 : (float) (3.5 * Math.sin(tm * 1.7) + 1.5 * Math.sin(tm * 0.9 + 1));
+		float[] lp = Lights.lightPos(c.light, handX, handY, size, yaw, swing);
+		float flameX = lp[0], flameY = lp[1];
+		int col = Lights.color(c.light, c.neutralLight);
+		// the light falls on the journal: dark all round, clear where the light is. The pool lies between the light
+		// and the middle of the book and reaches over the whole spread, brightest near the light, in its colour.
+		float bookCx = openSpine, bookCy = pageTop() + ph / 2f;
+		float lx = Anim.lerp(flameX, bookCx, 0.42f), ly = Anim.lerp(flameY, bookCy, 0.42f);
+		float far = 0;
+		for (float[] cnr : new float[][] {{leftPageX(openSpine), pageTop()}, {rightPageX(openSpine) + pw, pageTop()}, {rightPageX(openSpine) + pw, pageTop() + ph},
+			{leftPageX(openSpine), pageTop() + ph}})
+			far = Math.max(far, (float) Math.hypot(cnr[0] - lx, cnr[1] - ly));
+		float r = far * 1.12f * flick;
+		int dark = Quad.alpha(0xFF050505, 0.62f * e);
+		int x0 = (int) Math.floor(lx - r), y0 = (int) Math.floor(ly - r), x1 = (int) Math.ceil(lx + r), y1 = (int) Math.ceil(ly + r);
+		g.fill(0, 0, width, Math.max(0, y0), dark);
+		g.fill(0, Math.min(height, y1), width, height, dark);
+		g.fill(0, Math.max(0, y0), Math.max(0, x0), Math.min(height, y1), dark);
+		g.fill(Math.min(width, x1), Math.max(0, y0), width, Math.min(height, y1), dark);
+		Quad.rect(g, theme.tex("dark_hole"), x0, y0, x1 - x0, y1 - y0, dark);
+		// the light's colour on the pages: multiplied on like real coloured light, strongest near it
+		Quad.multiply = true;
+		float rw = far * 1.05f * flick;
+		Quad.rect(g, theme.tex("glow_pm"), flameX - rw, flameY - rw, rw * 2, rw * 2, Quad.alpha(col, 0.85f * e));
+		Quad.multiply = false;
 		RenderSystem.defaultBlendFunc();
-		// the arm with the candle
-		if (!c.calm || true) drawArm(g, handX, handY, false);
+		// the light, then the arm whose fist closes round the grip
+		Lights.draw(g, c.light, handX, handY, 300, size, yaw, swing, flick);
+		drawArmHolding(g, handX, handY);
 		var m = g.getMatrices();
-		g.draw();
 		m.push();
-		m.translate(handX - size / 2, handY - size * 0.95f, 300);
-		m.scale(size / 16f, size / 16f, 1);
-		g.drawItem(new net.minecraft.item.ItemStack(net.minecraft.item.Items.CANDLE), 0, 0);
-		g.draw();
-		m.pop();
-		// the little flame
-		m.push();
-		m.translate(0, 0, 310);
-		float fs = size * 0.22f * flick;
+		m.translate(0, 0, 660);
+		float fs = size * 0.55f * flick;
 		Quad.additive = true;
-		Quad.rect(g, theme.tex("glow"), flameX - fs * 1.6f, flameY - fs * 2.2f, fs * 3.2f, fs * 3.2f, Quad.alpha(0xFFFFC060, 0.9f * e));
-		Quad.rect(g, theme.tex("glow"), flameX - fs * 0.6f, flameY - fs * 1.4f, fs * 1.2f, fs * 1.8f, Quad.alpha(0xFFFFF4D0, e));
+		Quad.rect(g, theme.tex("glow"), flameX - fs, flameY - fs, fs * 2, fs * 2, Quad.alpha(Lights.color(c.light, false), 0.45f * e));
 		Quad.additive = false;
 		RenderSystem.defaultBlendFunc();
 		m.pop();
@@ -1761,11 +1777,19 @@ public class BookScreen extends Screen implements Pages.Actions {
 	}
 
 	private void drawArm(DrawContext g, float hx, float hy, boolean right, float shX, float shY) {
+		drawArm(g, hx, hy, right, shX, shY, ph * 0.85f);
+	}
+
+	/** The left arm held out from the side, its fist round the grip of the light (thinner: the arm is further away). */
+	private void drawArmHolding(DrawContext g, float hx, float hy) {
+		drawArm(g, hx, hy, false, -ph * 0.45f, hy + ph * 0.16f, ph * 0.55f);
+	}
+
+	private void drawArm(DrawContext g, float hx, float hy, boolean right, float shX, float shY, float size) {
 		AbstractClientPlayerEntity player = client.player;
 		if (player == null) return;
 		// the shoulder stays off the screen: the arm points from there to the hand
 		float ang = (float) Math.atan2(shY - hy, shX - hx); // direction hand -> shoulder
-		float size = ph * 0.85f;
 		// an arm that would end in the air is stretched a bit, so it always comes from outside the screen
 		float reach = (float) Math.hypot(shX - hx, shY - hy), armLen = size * 12 / 16f;
 		float stretch = Math.max(1, Math.min(1.5f, reach / armLen));
@@ -2656,6 +2680,22 @@ public class BookScreen extends Screen implements Pages.Actions {
 	}
 
 	@Override
+	public void pickLight() {
+		Config c = Config.get();
+		Slip m = new Slip("The light in the dark", "arrows or a click on the sides: the next one", null, null);
+		m.lightIdx = Math.max(0, Lights.order().indexOf(c.light));
+		m.lightNeutral = c.neutralLight;
+		m.yes = "take it";
+		m.onYes = () -> {
+			c.light = Lights.order().get(m.lightIdx);
+			c.neutralLight = m.lightNeutral;
+			c.save();
+		};
+		m.init();
+		slip = m;
+	}
+
+	@Override
 	public void sticker(Entry e) {
 		Slip m = new Slip("Stickers", "click to stick one on or take it off (up to 3)", null, null);
 		m.stickerEntry = e;
@@ -2788,7 +2828,9 @@ public class BookScreen extends Screen implements Pages.Actions {
 		if (lightbox == null) return;
 		g.fill(0, 0, width, height, 0xAA000000);
 		Rect r = lightboxRect();
-		Identifier img = Photos.get(lightbox.file);
+		// the picture in its own size; the small page copy until that is read
+		Identifier img = Photos.full(lightbox.file);
+		if (img == null) img = Photos.get(lightbox.file);
 		var m = g.getMatrices();
 		m.push();
 		m.translate(0, 0, 400);
@@ -2878,6 +2920,9 @@ public class BookScreen extends Screen implements Pages.Actions {
 		String ink;
 		/** Notes may have more than one line (Shift + Enter). */
 		boolean multiline;
+		/** Choosing the light: index into Lights.order() (-1: not this slip). */
+		int lightIdx = -1;
+		boolean lightNeutral;
 
 		Slip(String title, String hint, String value, Consumer<String> done) {
 			this.title = title;
@@ -2904,6 +2949,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			if (options != null) h = 34 + options.size() * 13 + 6;
 			else if (stickerEntry != null) h = 34 + 2 * 26 + 24;
 			else if (month != null) h = 46 + 7 * 14 + 18;
+			else if (lightIdx >= 0) h = 40 + 104 + 18 + 24;
 			else h = done == null ? 70 : 84 + (ink != null ? 12 : 0);
 			if (done != null && options == null && stickerEntry == null && month == null) {
 				field = new TextFieldWidget(textRenderer, 16, 40, (int) w - 32, 14, Text.literal(title));
@@ -2940,7 +2986,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			float hh = height();
 			var m = g.getMatrices();
 			m.push();
-			m.translate(width / 2f, height / 2f, 500);
+			m.translate(width / 2f, height / 2f, 800); // above the light in the hand
 			m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(-0.8f));
 			m.scale(k, k, 1);
 			m.translate(-w / 2, -hh / 2, 0);
@@ -2978,6 +3024,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 				m.pop();
 				return;
 			}
+			if (lightIdx >= 0) drawLightChoice(g, th, lmx, lmy);
 			if (field != null) {
 				Ink.underline(g, x + 14, y + 52 + (lines() - 1) * 11, w - 28, Quad.alpha(th.faded(), 0.7f));
 				drawField(g, th);
@@ -2995,7 +3042,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			}
 			float by = y + hh - 16;
 			boolean hy = overYes(lmx, lmy), hn = overNo(lmx, lmy);
-			Ink.draw(g, yes, th.italic(), yesX(), by, done == null ? th.redInk() : th.ink());
+			Ink.draw(g, yes, th.italic(), yesX(), by, done == null && lightIdx < 0 ? th.redInk() : th.ink());
 			Ink.underline(g, yesX(), by + 9, Ink.width(yes, th.italic()), Quad.alpha(th.ink(), hy ? 0.9f : 0.3f));
 			Ink.draw(g, no, th.italic(), noX(), by, th.faded());
 			Ink.underline(g, noX(), by + 9, Ink.width(no, th.italic()), Quad.alpha(th.faded(), hn ? 0.9f : 0.3f));
@@ -3004,6 +3051,26 @@ public class BookScreen extends Screen implements Pages.Actions {
 				Ink.draw(g, tip, th.small(), x + 14, by + 1, th.faded());
 			}
 			m.pop();
+		}
+
+		/** The light chooser: the light itself, turning, its name, arrows, "neutral light". */
+		void drawLightChoice(DrawContext g, Theme th, int lmx, int lmy) {
+			List<String> ids = Lights.order();
+			String id = ids.get(lightIdx);
+			Lights.Light l = Lights.get(id);
+			float cy = y + 40 + 92;
+			// its light behind it
+			int col = Lights.color(id, false);
+			float[] lp = Lights.lightPos(id, x + w / 2, cy - 64 * l.grip()[1] / 16f, 64, (float) (Anim.now() / 40.0 % 360), 0);
+			Quad.rect(g, th.tex("glow"), lp[0] - 60, lp[1] - 60, 120, 120, Quad.alpha(col, 0.55f));
+			Lights.draw(g, id, x + w / 2, cy - 64 * Lights.get(id).grip()[1] / 16f, 20, 64, (float) (Anim.now() / 40.0 % 360), 0, 1);
+			String nm = (lightIdx + 1) + " / " + ids.size() + "   " + l.name();
+			Ink.draw(g, nm, th.body(), x + w / 2 - Ink.width(nm, th.body()) / 2f, y + 40 + 100, th.ink());
+			boolean hl = lmx < x + 46 && lmy > y + 40 && lmy < y + 140, hr = lmx > x + w - 46 && lmy > y + 40 && lmy < y + 140;
+			Pages.symbol(g, th, "arrow_l", x + 22, y + 82, 12, hl ? th.redInk() : th.ink());
+			Pages.symbol(g, th, "arrow_r", x + w - 34, y + 82, 12, hr ? th.redInk() : th.ink());
+			String nt = (lightNeutral ? "[x]" : "[ ]") + " neutral light on the pages";
+			Ink.draw(g, nt, th.small(), x + 14, y + 40 + 114, th.faded());
 		}
 
 		void drawCalendar(DrawContext g, Theme th, int lmx, int lmy) {
@@ -3152,6 +3219,14 @@ public class BookScreen extends Screen implements Pages.Actions {
 				if (outside) slip = null;
 				return true;
 			}
+			if (lightIdx >= 0 && !overYes(mx, my) && !overNo(mx, my) && !outside) {
+				int n = Lights.order().size();
+				if (my > y + 40 && my < y + 140 && mx < x + 46) lightIdx = (lightIdx + n - 1) % n;
+				else if (my > y + 40 && my < y + 140 && mx > x + w - 46) lightIdx = (lightIdx + 1) % n;
+				else if (my >= y + 40 + 112 && my < y + 40 + 124) lightNeutral = !lightNeutral;
+				sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.8f);
+				return true;
+			}
 			if (overYes(mx, my)) {
 				accept();
 				return true;
@@ -3195,6 +3270,11 @@ public class BookScreen extends Screen implements Pages.Actions {
 					slip = null;
 					if (onNo != null) onNo.run();
 				}
+				return true;
+			}
+			if (lightIdx >= 0 && (key == GLFW.GLFW_KEY_LEFT || key == GLFW.GLFW_KEY_RIGHT)) {
+				int n = Lights.order().size();
+				lightIdx = (lightIdx + (key == GLFW.GLFW_KEY_LEFT ? n - 1 : 1)) % n;
 				return true;
 			}
 			if (options != null || stickerEntry != null || month != null) {

@@ -298,6 +298,7 @@ public final class Store {
 			if (e.source == null) e.source = "";
 			d.nextId = Math.max(d.nextId, e.id + 1);
 		}
+		Mons.joinOld(d);
 		return d;
 	}
 

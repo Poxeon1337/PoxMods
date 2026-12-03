@@ -84,6 +84,10 @@ public final class Config {
 	public boolean lookPerWorld = false;
 	/** In the dark the left hand holds a candle over the book. */
 	public boolean candle = true;
+	/** Which light is carried (see book.Lights: K1 the brass candlestick, ...). */
+	public String light = "K1";
+	/** The light falls on the pages without colour (plain warm white) whatever light is carried. */
+	public boolean neutralLight = false;
 	/** "30 days ago" / "a year ago" when the book opens. */
 	public boolean onThisDay = true;
 	/** A shelf with the books of all worlds / servers (only when there is more than one). */

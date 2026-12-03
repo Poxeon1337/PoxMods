@@ -53,6 +53,59 @@ public final class Photos {
 		return null;
 	}
 
+	// ------------------------------------------------------------------ one picture in full size (the lightbox)
+
+	private static String fullFile;
+	private static Identifier fullId;
+	private static boolean fullLoading;
+
+	/** The picture in its own size (smooth when scaled), for looking at it big; one at a time. Null while it loads. */
+	public static Identifier full(String file) {
+		if (file == null || file.contains("/") || file.contains("\\") || file.contains("..")) return null;
+		if (file.equals(fullFile)) return fullId;
+		freeFull();
+		fullFile = file;
+		fullLoading = true;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		File f = new File(new File(mc.runDirectory, "screenshots"), file);
+		Util.getIoWorkerExecutor().execute(() -> {
+			NativeImage img = null;
+			try (InputStream in = Files.newInputStream(f.toPath())) {
+				img = NativeImage.read(in);
+				if (img.getWidth() > 4096) {
+					NativeImage s2 = new NativeImage(4096, Math.max(1, img.getHeight() * 4096 / img.getWidth()), false);
+					img.resizeSubRectTo(0, 0, img.getWidth(), img.getHeight(), s2);
+					img.close();
+					img = s2;
+				}
+			} catch (Exception e) {
+				if (img != null) img.close();
+				img = null;
+			}
+			NativeImage done = img;
+			mc.execute(() -> {
+				if (done == null || !file.equals(fullFile)) {
+					if (done != null) done.close();
+					return;
+				}
+				Identifier tid = Identifier.of("poxjournal", "photo/full" + (++seq));
+				NativeImageBackedTexture tex = new NativeImageBackedTexture(done);
+				mc.getTextureManager().registerTexture(tid, tex);
+				tex.setFilter(true, false);
+				fullId = tid;
+				fullLoading = false;
+			});
+		});
+		return null;
+	}
+
+	public static void freeFull() {
+		if (fullId != null) MinecraftClient.getInstance().getTextureManager().destroyTexture(fullId);
+		fullId = null;
+		fullFile = null;
+		fullLoading = false;
+	}
+
 	private static final Map<String, Float> ASPECT = new HashMap<>();
 
 	/**
@@ -80,6 +133,7 @@ public final class Photos {
 	}
 
 	public static void freeAll() {
+		freeFull();
 		MinecraftClient mc = MinecraftClient.getInstance();
 		for (Identifier id : READY.values()) mc.getTextureManager().destroyTexture(id);
 		READY.clear();
