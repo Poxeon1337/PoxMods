@@ -52,6 +52,7 @@ public final class PoxMon implements ClientModInitializer {
 			try {
 				dev.pox.poxmon.battle.BattleLog.tick();
 				dev.pox.poxmon.track.Tracker.tick(mc);
+				dev.pox.poxmon.track.SpawnAlert.tick(mc);
 				dev.pox.poxmon.battle.RaidHud.tick();
 			} catch (Throwable t) {
 				LOG.warn("PoxMon: tick failed: {}", t.toString());
@@ -71,6 +72,7 @@ public final class PoxMon implements ClientModInitializer {
 		HudRenderCallback.EVENT.register((g, t) -> {
 			try {
 				dev.pox.poxmon.track.Tracker.hud(g);
+				dev.pox.poxmon.track.SpawnAlert.hud(g);
 				dev.pox.poxmon.battle.RaidHud.hud(g, t);
 			} catch (Throwable e) {
 				LOG.warn("PoxMon: hud failed: {}", e.toString());
@@ -79,6 +81,7 @@ public final class PoxMon implements ClientModInitializer {
 		BattleHelp.declarePanels();
 		dev.pox.poxmon.battle.RaidHud.declarePanel();
 		dev.pox.poxmon.track.Tracker.declarePanels();
+		dev.pox.poxmon.track.SpawnAlert.declarePanel();
 	}
 
 	public static void applyUiSettings() {

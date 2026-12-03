@@ -26,6 +26,10 @@ public final class Fight {
 
 	public String foeName = "";
 	public String foeSpecies = "";
+	/** The species id without "cobblemon:" (as the boss lists store it). */
+	public String foeId = "";
+	/** The opponent's Tera type when the client knows it (empty otherwise). */
+	public String foeTera = "";
 	public int foeLevel = 1;
 	public final List<String> foeTypes = new ArrayList<>();
 	public int[] foeBase = new int[6];
@@ -102,8 +106,10 @@ public final class Fight {
 		Object species = R.call(bp, "getSpecies");
 		foeSpecies = R.str(R.call(species, "getResourceIdentifier"));
 		foeInfo = SpeciesData.get(foeSpecies);
+		foeId = foeSpecies.contains(":") ? foeSpecies.substring(foeSpecies.indexOf(':') + 1) : foeSpecies;
 		foeLevel = R.i(R.call(bp, "getLevel"), 1);
 		Object props = R.call(bp, "getProperties");
+		foeTera = R.str(R.call(props, "getTeraType"));
 		Object aspects = R.call(props, "getAspects");
 		Object form = aspects instanceof Set<?> s ? R.call(species, "getForm", s) : null;
 		if (form == null) form = R.call(species, "getStandardForm");
@@ -156,6 +162,8 @@ public final class Fight {
 		f.me = m;
 		f.foeName = foeName;
 		f.foeSpecies = foeSpecies;
+		f.foeId = foeId;
+		f.foeTera = foeTera;
 		f.foeLevel = foeLevel;
 		f.foeTypes.addAll(foeTypes);
 		f.foeBase = foeBase;

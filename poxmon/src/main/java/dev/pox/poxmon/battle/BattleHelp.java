@@ -49,7 +49,7 @@ public final class BattleHelp {
 			PoxPanel.row("field", "Weather, terrain, screens"));
 	}
 
-	static Fight fight() {
+	public static Fight fight() {
 		long now = System.currentTimeMillis();
 		if (now - lastRead > 200) {
 			lastRead = now;
@@ -69,6 +69,7 @@ public final class BattleHelp {
 			try {
 				Fight f = fight();
 				if (f == null) return;
+				if (Config.get().bestMove) bestMove(g, s, f);
 				if (Config.get().moveTooltips) moveTooltip(s, g, f, mx, my);
 				if (Config.get().switchPreview && R.isInstance(R.call(s, "getCurrentActionSelection"), SWITCH_SELECTION)) switchPreview(g, f, s.width, s.height);
 			} catch (Throwable t) {
@@ -414,6 +415,40 @@ public final class BattleHelp {
 		int lo = (int) Math.floor(Calc.damage(f.foeLevel, power, atk[0], def, mod) * 0.85);
 		int hi = (int) Math.floor(Calc.damage(f.foeLevel, power, atk[1], def, mod));
 		return new double[] {lo * 100 / hp, hi * 100 / hp};
+	}
+
+	/**
+	 * Marks the move that does the most damage on average (damage range x accuracy) on Cobblemon's move buttons
+	 * (owner 2026-12-03). Status moves are never marked; nothing is marked when no move does damage.
+	 */
+	private static void bestMove(DrawContext g, Screen s, Fight f) {
+		Object sel = R.call(s, "getCurrentActionSelection");
+		if (!R.isInstance(sel, MOVE_SELECTION)) return;
+		if (!(R.call(sel, "getMoveTiles") instanceof List<?> l)) return;
+		Object best = null;
+		double bestScore = 0;
+		for (Object t : l) {
+			Object template = R.call(t, "getMoveTemplate");
+			if (template == null) continue;
+			MoveCalc m = calcMove(f, template, R.call(t, "getMove"));
+			if (m.maxPct <= 0 || m.pp == 0) continue;
+			double score = (m.minPct + m.maxPct) / 2 * (m.accuracy > 0 ? m.accuracy / 100.0 : 1);
+			if (score > bestScore) {
+				bestScore = score;
+				best = t;
+			}
+		}
+		if (best == null) return;
+		int tx = (int) R.f(R.call(best, "getX"), -999), ty = (int) R.f(R.call(best, "getY"), -999);
+		if (tx < -500) return;
+		g.getMatrices().push();
+		g.getMatrices().translate(0, 0, 300);
+		Gfx.outline(g, tx - 1, ty - 1, 94, 26, Theme.GOOD);
+		String lab = "Best";
+		int lw = Gfx.width(lab) + 6;
+		Gfx.fill(g, tx + 92 - lw, ty - 10, lw, 10, 0xE00E0F12);
+		Gfx.text(g, lab, tx + 92 - lw + 3, ty - 9, Theme.GOOD);
+		g.getMatrices().pop();
 	}
 
 	private static void moveTooltip(Screen s, DrawContext g, Fight f, int mx, int my) {

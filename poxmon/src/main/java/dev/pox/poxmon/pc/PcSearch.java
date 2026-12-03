@@ -57,6 +57,7 @@ public final class PcSearch {
 		for (String s : m.skins()) hay.append(s).append(' ');
 		if (m.hiddenAbility) hay.append("hidden ");
 		if (m.shiny) hay.append("shiny ");
+		if (dev.pox.poxmon.Config.get().pcMarks) hay.append(Marks.searchText(m.uuid)).append(' ');
 		String h = hay.toString().toLowerCase(Locale.ROOT);
 		for (String w : q.split("\\s+")) if (!h.contains(w)) return false;
 		return true;

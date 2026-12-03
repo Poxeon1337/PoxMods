@@ -29,7 +29,7 @@ public final class BattleLog {
 	/** What the opponent's Pokemon showed, by shown name. */
 	public static final class Seen {
 		public final Set<String> moves = new LinkedHashSet<>();
-		public String ability = "", item = "";
+		public String ability = "", item = "", tera = "";
 	}
 
 	public static String weather = "";              // "rain", "sun", "sand", "hail", "snow"
@@ -109,6 +109,7 @@ public final class BattleLog {
 		for (String k : new String[] {"heal.item", "damage.item", "enditem.generic", "enditem.eat", "item.airballoon", "item.eat"})
 			add(b + k, "item", "");
 		add(b + "item.frisk", "item", "");
+		add(b + "terastallize", "tera", "");
 		String[][] weathers = {{"raindance", "rain"}, {"sunnyday", "sun"}, {"sandstorm", "sand"}, {"hail", "hail"}, {"snow", "snow"}};
 		for (String[] w : weathers) {
 			add(b + "weather." + w[0] + ".start", "weather", w[1]);
@@ -167,6 +168,9 @@ public final class BattleLog {
 				case "item" -> {
 					String who = a.get(1), item = a.get(2);
 					if (who != null && item != null && isFoe(who)) seen(who).item = item;
+				}
+				case "tera" -> {
+					if (isFoe(a.get(1)) && a.get(2) != null) seen(a.get(1)).tera = a.get(2);
 				}
 				case "weather" -> weather = arg;
 				case "terrain" -> terrain = arg;

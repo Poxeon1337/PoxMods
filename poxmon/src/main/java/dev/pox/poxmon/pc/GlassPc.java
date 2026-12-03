@@ -214,6 +214,16 @@ public final class GlassPc extends KScreen {
 
 		// grid + party (one component: clicks, drags, scrolling)
 		binX = rightX + 6 * (pcell + gap);
+		// Showdown text (owner 2026-12-03): the selected Pokemon and the whole party
+		Button copy = new Button("Copy", () -> copyMon(selected)).withIcon(Icon.COPY);
+		copy.tip("Copy the selected Pokemon as Showdown text  [Ctrl+C]\n(paste it into PoxBattle's team builder or Showdown)");
+		int cpw = copy.preferredWidth();
+		add(copy).bounds(stageX + stageW - 8 - cpw, stageY + stageH - 8 - 16, cpw, 16);
+		copyButton = copy;
+		Button cparty = new Button("Copy party", this::copyParty).withIcon(Icon.COPY);
+		cparty.tip("Copy the whole party as Showdown text");
+		int cpp = cparty.preferredWidth();
+		add(cparty).bounds(rightX + gridW - cpp, partyY - 15, cpp, 12);
 		binW = Math.max(20, Math.min(Math.round(pcell * 1.25f), rightX + gridW - binX));
 		add(new Board()).bounds(rightX, gridY, rightEnd - rightX, partyY + pcell + HINT + 6 - gridY);
 	}
@@ -440,6 +450,10 @@ public final class GlassPc extends KScreen {
 			cancel();
 			return true;
 		}
+		if (ctrl && key == GLFW.GLFW_KEY_C) {
+			copyMon(hover != null && store.at(hover) != null ? hover : selected);
+			return true;
+		}
 		if (ctrl && key == GLFW.GLFW_KEY_F) {
 			search.focus();
 			return true;
@@ -487,7 +501,8 @@ public final class GlassPc extends KScreen {
 		// the party on its own dark panel
 		Gfx.fill(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, BACKING);
 		Gfx.outline(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, FRAME);
-		Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), rightX, partyY - 12, 6 * pcell + 5 * gap, Theme.TEXT_DIM);
+		Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), rightX, partyY - 12, 6 * pcell + 5 * gap - 70, Theme.TEXT_DIM);
+		if (copyButton != null) copyButton.visible = selected != null && store.at(selected) != null;
 		bin(g, held != null && overBin(mx, my));
 		for (int i = 0; i < store.partySize(); i++) cell(g, new Pos(PcStore.PARTY, i), delta);
 
@@ -542,9 +557,105 @@ public final class GlassPc extends KScreen {
 		if (isHeld) Gfx.fill(g, x, y, s, s, 0x60000000);
 		else if (faded(m)) Gfx.fill(g, x, y, s, s, FADE);
 		else if (Config.get().pcBadges && m != null) badges(g, m, x, y, s);
+		Marks.Mark mk = Config.get().pcMarks && m != null ? Marks.get(m.uuid) : null;
+		if (mk != null && Marks.color(mk) != 0) Gfx.fill(g, x + 1, y + 1, Math.max(2, s / 20), s - 2, Marks.color(mk));
 		if (selected != null && selected.equals(p) && !isHeld) Gfx.outline(g, x, y, s, s, Theme.ACCENT_LIGHT);
 		else if (m != null && PcSearch.active() && PcSearch.matches(m)) Gfx.outline(g, x, y, s, s, Theme.CONFLICT);
 		ms.pop();
+	}
+
+	private Button copyButton;
+
+	void copyMon(Pos p) {
+		Mon m = p == null ? null : monAt(p);
+		if (m == null) {
+			say("Select a Pokemon first", true);
+			return;
+		}
+		MinecraftClient.getInstance().keyboard.setClipboard(dev.pox.poxmon.cobble.Showdown.of(m));
+		say("Copied " + m.name + " as Showdown text", false);
+	}
+
+	void copyParty() {
+		List<Mon> list = new java.util.ArrayList<>();
+		for (int i = 0; i < store.partySize(); i++) {
+			Mon m = monAt(new Pos(PcStore.PARTY, i));
+			if (m != null) list.add(m);
+		}
+		if (list.isEmpty()) {
+			say("The party is empty", true);
+			return;
+		}
+		MinecraftClient.getInstance().keyboard.setClipboard(dev.pox.poxmon.cobble.Showdown.team(list));
+		say("Copied the party (" + list.size() + ") as Showdown text", false);
+	}
+
+	static String markText(Mon m) {
+		Marks.Mark mk = Marks.get(m.uuid);
+		if (mk == null) return "None (right click)";
+		String c = mk.color >= 0 && mk.color < Marks.NAMES.length ? Marks.NAMES[mk.color] : "";
+		String n = mk.note == null ? "" : mk.note;
+		return c.isEmpty() ? n : n.isEmpty() ? c : c + " · " + n;
+	}
+
+	/** Right click on a Pokemon: a colour and a short note for it. */
+	final class MarkPopup extends dev.pox.poxmon.ui.Popup {
+		final Pos pos;
+		final java.util.UUID id;
+		int color;
+		TextBox note;
+
+		MarkPopup(Pos p) {
+			super("Mark " + monAt(p).name);
+			pos = p;
+			id = PcStore.uuid(store.at(p));
+			Marks.Mark mk = Marks.get(id);
+			color = mk == null ? -1 : mk.color;
+			closeOnOutside = true;
+			titleIcon = Icon.EDIT;
+			onEnter = this::done;
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			int w = 236, h = 110;
+			center(sw, sh, w, h);
+			int cy = contentY() + 4, bx = x + 8;
+			for (int i = -1; i < Marks.NAMES.length; i++) {
+				final int c = i;
+				String lab = i < 0 ? "None" : Marks.NAMES[i].substring(0, 1);
+				Button b = new Button(lab, () -> color = c).activeWhen(() -> color == c);
+				b.tip(i < 0 ? "No colour" : Marks.NAMES[i]);
+				int bw = i < 0 ? 36 : 22;
+				add(b).bounds(bx, cy, bw, 16);
+				bx += bw + 4;
+			}
+			Marks.Mark mk = Marks.get(id);
+			note = add(new TextBox(GlassPc.this, mk == null ? "" : mk.note, 40).placeholder("Note, e.g. sell / breeding / raid"));
+			note.onEnter = this::done;
+			note.bounds(x + 8, cy + 22, w - 16, 16);
+			add(new Button("Clear", () -> {
+				Marks.set(id, -1, "");
+				close();
+			})).bounds(x + 8, y + h - 24, 50, 18);
+			add(new Button("Done", this::done).withIcon(Icon.CHECK)).bounds(x + w - 8 - 60, y + h - 24, 60, 18);
+			GlassPc.this.focusText(note);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			super.render(g, mx, my, delta);
+			int cy = contentY() + 4, bx = x + 8 + 40;
+			for (int i = 0; i < Marks.COLORS.length; i++) {
+				Gfx.fill(g, bx + 2, cy + 13, 18, 2, Marks.COLORS[i]);
+				bx += 26;
+			}
+		}
+
+		void done() {
+			Marks.set(id, color, note.text());
+			close();
+		}
 	}
 
 	// ------------------------------------------------------------------ box list
@@ -684,7 +795,7 @@ public final class GlassPc extends KScreen {
 			return;
 		}
 		int cols = w >= 230 ? 2 : 1;
-		int infoRows = (9 + cols - 1) / cols;
+		int infoRows = (10 + cols - 1) / cols;
 		int mcols = w >= 200 ? 2 : 1;
 		int moveRows = (Math.max(1, m.moves.size()) + mcols - 1) / mcols;
 		int headH = 24, infoH = infoRows * 10 + 4, movesH = 12 + moveRows * 22, ivH = ivBlock ? 0 : 2 * (10 + 54 + 4);
@@ -718,7 +829,8 @@ public final class GlassPc extends KScreen {
 			{"Item", m.heldItem.isEmpty() ? "None" : m.heldItem},
 			{"Eggs", eggs},
 			{"Ball", m.ball.isEmpty() ? "-" : m.ball},
-			{"Where", m.where()}};
+			{"Where", m.where()},
+			{"Mark", markText(m)}};
 		int colW = (w - (cols - 1) * 10) / cols;
 		for (int i = 0; i < rows.length; i++) {
 			int c = i / infoRows, r = i % infoRows;
@@ -726,6 +838,10 @@ public final class GlassPc extends KScreen {
 			if (i == 1 && !skins.isEmpty() || i == 4 && m.hiddenAbility) vc = Theme.CONFLICT;
 			if (i == 0 && (m.scale >= 1.2f || m.scale <= 0.8f)) vc = Theme.CONFLICT;
 			if (i == 3 && m.mintedNature.isEmpty() || i == 8) vc = Theme.TEXT_MUTED;
+			if (i == 9) {
+				Marks.Mark mk = Marks.get(m.uuid);
+				vc = mk == null ? Theme.TEXT_MUTED : Marks.color(mk) != 0 ? Marks.color(mk) : Theme.TEXT;
+			}
 			Draw.kv(g, rows[i][0], rows[i][1], x + c * (colW + 10), y + r * 10, colW, vc);
 		}
 		y += infoH;
@@ -811,7 +927,8 @@ public final class GlassPc extends KScreen {
 				return true;
 			}
 			if (button == 1) {
-				cancel();
+				if (GlassPc.this.held != null) cancel();
+				else if (p != null && store.at(p) != null && Config.get().pcMarks) openPopup(new MarkPopup(p));
 				return true;
 			}
 			if (button != 0) return false;

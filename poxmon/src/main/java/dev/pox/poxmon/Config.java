@@ -37,6 +37,16 @@ public final class Config {
 	public boolean catchPanel = true;
 	/** Damage panel in battle (owner 2026-11-29: on by default, switch in the settings). */
 	public boolean damagePanel = true;
+	/** Marks the strongest move on Cobblemon's move buttons (owner 2026-12-03). */
+	public boolean bestMove = true;
+	/** Sound + note when a shiny or a Pokemon of the watch list is near (owner 2026-12-03). */
+	public boolean spawnAlert = true;
+	public boolean spawnAlertShiny = true;
+	public boolean spawnAlertSound = true;
+	/** Species ids for the spawn alert. */
+	public java.util.List<String> watchList = new java.util.ArrayList<>();
+	/** Marks in the PC (colour + note per Pokemon) shown and searchable. */
+	public boolean pcMarks = true;
 	/** Tera raid helper (owner 2026-12-02): round + turn plan in wild battles where your Pokemon is in the strat. */
 	public boolean raidPanel = true;
 	/** Also in wild battles where your Pokemon is not in the strat. */

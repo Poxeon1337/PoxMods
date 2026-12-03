@@ -37,7 +37,8 @@ public final class RaidHud {
 	public static int forced = -1;
 
 	public static void declarePanel() {
-		PoxPanel.declare(P, "PoxMon Tera raid", PoxPanel.row("why", "Why this round"), PoxPanel.row("next", "Next turn"));
+		PoxPanel.declare(P, "PoxMon Tera raid", PoxPanel.row("tera", "Tera type"), PoxPanel.row("why", "Why this round"),
+			PoxPanel.row("next", "Next turn"));
 	}
 
 	public static void tick() {
@@ -105,7 +106,7 @@ public final class RaidHud {
 	}
 
 	private static void panel(DrawContext g, Fight f, RaidStrat s, String mine, String nick, int x, int y) {
-		List<String> abilities = new ArrayList<>(dev.pox.poxmon.cobble.SpeciesList.abilities(dev.pox.poxmon.cobble.SpeciesList.get(f.foeSpecies)));
+		List<String> abilities = new ArrayList<>(dev.pox.poxmon.cobble.SpeciesList.abilities(dev.pox.poxmon.cobble.SpeciesList.get(f.foeId)));
 		SpeciesData.Info info = f.foeInfo;
 		if (abilities.isEmpty() && info != null) {
 			abilities.addAll(info.abilities());
@@ -116,7 +117,7 @@ public final class RaidHud {
 			abilities.clear();
 			abilities.add(seen); // the boss showed its ability: only that one counts
 		}
-		Map<RaidStrat.BossList, String> hit = s.matches(f.foeSpecies, abilities);
+		Map<RaidStrat.BossList, String> hit = s.matches(f.foeId, abilities);
 		List<String> acidWhy = new ArrayList<>(), flinchWhy = new ArrayList<>();
 		for (Map.Entry<RaidStrat.BossList, String> e : hit.entrySet()) {
 			String why = e.getKey().label() + (e.getValue().equals("ability") ? (seen.isEmpty() ? " (possible ability)" : " (seen)") : "");
@@ -148,6 +149,11 @@ public final class RaidHud {
 		String boss = f.foeName.isEmpty() ? f.foeSpecies : f.foeName;
 		p.header(round.name.toUpperCase(), "Turn " + Math.max(1, turn) + (repeat ? " (last again)" : ""));
 		p.row("boss", "Boss", boss, PoxPanel.TEXT_DIM, PoxPanel.TEXT);
+		String tera = !BattleLog.of(f.foeName).tera.isEmpty() ? BattleLog.of(f.foeName).tera : f.foeTera;
+		if (tera != null && !tera.isBlank()) {
+			String t = dev.pox.poxmon.cobble.Dex.typeLabel(tera);
+			p.row("tera", "Tera type", t, PoxPanel.TEXT_DIM, 0xFF000000 | dev.pox.poxmon.cobble.Dex.typeColor(t));
+		}
 		p.text("why", "Why: " + why, round.acid() ? Theme.CONFLICT : PoxPanel.TEXT_DIM);
 		if (!flinchWhy.isEmpty() && !round.reset())
 			p.text("why", "Cannot be flinched (" + String.join(", ", flinchWhy) + "): Protect on turn 1 instead of Fake Out", Theme.CONFLICT);

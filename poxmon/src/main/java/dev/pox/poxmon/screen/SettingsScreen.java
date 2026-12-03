@@ -40,6 +40,7 @@ public final class SettingsScreen extends Base {
 		s.sw("Panel on the right", () -> c.pcPanelRight, v -> c.pcPanelRight = v, "Off: the panel sits left of the PC");
 		s.sw("Slot badges", () -> c.pcBadges, v -> c.pcBadges = v, "IV % (top right), size (bottom left),\nH = hidden ability (bottom right) on every box slot");
 		s.sw("Clean-up hints", () -> c.cleanupHints, v -> c.cleanupHints = v, "Marks weaker copies of the same species (only a hint,\nnothing is released)");
+		s.sw("Marks", () -> c.pcMarks, v -> c.pcMarks = v, "Right click a Pokemon in PoxMon's PC: a colour and a note\n(e.g. sell, breeding, raid); searchable by colour and note");
 		s.sw("Highlight bar", () -> c.pcHighlightBar, v -> c.pcHighlightBar = v, "Buttons above the PC: 6 IVs, hidden ability, target species ...\nPokemon that do not match fade out");
 		s.end();
 
@@ -57,6 +58,7 @@ public final class SettingsScreen extends Base {
 		s.sw("Stat changes panel", () -> c.statPanel, v -> c.statPanel = v, "Stat stages of both active Pokemon");
 		s.sw("Damage panel", () -> c.damagePanel, v -> c.damagePanel = v, "Damage of your moves on the opponent (% and KO) and\nwhat its types do to you; also a key in Controls");
 		s.sw("Switch preview", () -> c.switchPreview, v -> c.switchPreview = v, "On Cobblemon's switch screen: how each party Pokemon\nfares against the opponent");
+		s.sw("Best move mark", () -> c.bestMove, v -> c.bestMove = v, "Marks the move that does the most damage\n(on average, with its accuracy) on the move buttons");
 		s.sw("Catch rate panel", () -> c.catchPanel, v -> c.catchPanel = v, "Chance per ball in wild battles");
 		s.sw("Tera raid helper", () -> c.raidPanel, v -> c.raidPanel = v, "Which round to play against the boss (normal / acid / stat reset)\nand this turn's moves; your line is highlighted");
 		s.sw("Raid helper in every wild battle", () -> c.raidAlways, v -> c.raidAlways = v, "Off: only when your active Pokemon is part of the strat");
@@ -70,6 +72,20 @@ public final class SettingsScreen extends Base {
 		s.sw("Rate new Pokemon", () -> c.catchRating, v -> c.catchRating = v, "Short note when a caught or hatched Pokemon arrives:\nperfect IVs, size, hidden ability, skin, shiny");
 		s.sw("Shiny counter", () -> c.counterPanel, v -> c.counterPanel = v, "Wild encounters, catches and eggs since the last shiny\n(per server)");
 		s.sw("EV panel", () -> c.evPanel, v -> c.evPanel = v, "EVs of your first party Pokemon, what the last fight gave\nand the ranked spread as goal");
+		s.sw("Spawn alert", () -> c.spawnAlert, v -> c.spawnAlert = v, "A bell and a chat line when a shiny or a Pokemon of your\nwatch list is near (distance, direction, position)");
+		s.sw("Alert for shinies", () -> c.spawnAlertShiny, v -> c.spawnAlertShiny = v, "Off: only the watch list");
+		s.sw("Alert sound", () -> c.spawnAlertSound, v -> c.spawnAlertSound = v, "The quiet bell");
+		root.add(new Button("Watch list (" + c.watchList.size() + ")", () -> {
+			SpeciesPicker sp = new SpeciesPicker(this, "Watch list", c.watchList::contains, e -> {
+				if (c.watchList.contains(e.id())) c.watchList.remove(e.id());
+				else c.watchList.add(e.id());
+				c.save();
+			});
+			sp.onClosed = this::rebuild;
+			openPopup(sp);
+		}).withIcon(Icon.SEARCH).tip("Pokemon that give a spawn alert; search and click to add or remove"))
+			.bounds(s.x + 8, s.cy + 2, 120, 16);
+		s.cy += 22;
 		s.end();
 
 		s = new Section("Interface", left, colW, cols, ys, col);
