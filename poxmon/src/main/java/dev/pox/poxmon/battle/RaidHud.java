@@ -105,9 +105,9 @@ public final class RaidHud {
 	}
 
 	private static void panel(DrawContext g, Fight f, RaidStrat s, String mine, String nick, int x, int y) {
-		List<String> abilities = new ArrayList<>();
+		List<String> abilities = new ArrayList<>(dev.pox.poxmon.cobble.SpeciesList.abilities(dev.pox.poxmon.cobble.SpeciesList.get(f.foeSpecies)));
 		SpeciesData.Info info = f.foeInfo;
-		if (info != null) {
+		if (abilities.isEmpty() && info != null) {
 			abilities.addAll(info.abilities());
 			if (!info.hidden().isEmpty()) abilities.add(info.hidden());
 		}

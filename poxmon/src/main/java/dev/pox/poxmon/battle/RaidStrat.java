@@ -57,11 +57,49 @@ public final class RaidStrat {
 		}
 	}
 
-	/** One boss list: its label and the Pokemon in it (normalised). */
-	public record BossList(String label, List<String> mons, boolean noFlinch) {}
+	/**
+	 * One boss list: its label and the Pokemon in it (species ids, letters and digits only, as the picker adds them;
+	 * hand-typed names still work by their start, "Regis" = every Regi). noFlinch: bosses that cannot be flinched.
+	 */
+	public static final class BossList {
+		public String label;
+		public final List<String> mons;
+		public boolean noFlinch;
+
+		public BossList(String label, List<String> mons, boolean noFlinch) {
+			this.label = label;
+			this.mons = new ArrayList<>(mons);
+			this.noFlinch = noFlinch;
+		}
+
+		public String label() {
+			return label;
+		}
+
+		public List<String> mons() {
+			return mons;
+		}
+
+		public boolean noFlinch() {
+			return noFlinch;
+		}
+
+		String line() {
+			String l = label.replace(":", "");
+			String ll = l.toLowerCase(Locale.ROOT);
+			boolean implied = ll.contains("inner focus") || ll.contains("flinch");
+			if (noFlinch && !implied) l += " [no flinch]";
+			if (!noFlinch && implied) l += " [acid]";
+			return l + ": " + String.join(", ", mons);
+		}
+	}
 
 	public final List<Round> rounds = new ArrayList<>();
 	public final List<BossList> lists = new ArrayList<>();
+	/** The text before the boss lists (rounds and turns), as written. */
+	public String plan = "";
+
+	public static final String LISTS_HEADER = "Acid round mons";
 
 	public static final String DEFAULT = """
 		REG
@@ -158,9 +196,32 @@ public final class RaidStrat {
 		return current;
 	}
 
+	/** The whole strat text: the plan, then the boss lists. */
+	public String fullText() {
+		StringBuilder b = new StringBuilder(plan.stripTrailing()).append("\n\n").append(LISTS_HEADER).append('\n');
+		for (BossList l : lists) b.append(l.line()).append('\n');
+		return b.toString();
+	}
+
+	/** Saves a new plan (rounds and turns) and keeps the boss lists. */
+	public static void savePlan(String newPlan) {
+		RaidStrat s = get();
+		s.plan = newPlan;
+		save(s.fullText());
+	}
+
+	/** Saves the boss lists as they are now in {@link #get()}. */
+	public static void saveLists() {
+		write(get().fullText()); // the same objects stay (screens hold them)
+	}
+
 	public static void save(String t) {
-		text = t;
 		current = parse(t);
+		write(t);
+	}
+
+	private static void write(String t) {
+		text = t;
 		try {
 			Files.createDirectories(file().getParent());
 			Files.writeString(file(), t, StandardCharsets.UTF_8);
@@ -178,8 +239,14 @@ public final class RaidStrat {
 		RaidStrat s = new RaidStrat();
 		Round round = null;
 		List<Line> turn = null;
-		boolean inLists = false;
+		boolean inLists = false, seenLists = false;
+		StringBuilder plan = new StringBuilder();
 		for (String raw : src.split("\\R")) {
+			if (!seenLists) {
+				String lw = raw.trim().toLowerCase(Locale.ROOT);
+				if (!raw.contains(" - ") && !lw.contains(":") && (lw.endsWith("mons") || lw.contains("boss list"))) seenLists = true;
+				else plan.append(raw).append('\n');
+			}
 			String l = raw.trim();
 			if (l.isEmpty()) continue;
 			String low = l.toLowerCase(Locale.ROOT);
@@ -193,9 +260,12 @@ public final class RaidStrat {
 			if (inLists && colon > 0) {
 				String label = l.substring(0, colon).trim();
 				List<String> mons = new ArrayList<>();
-				for (String m : l.substring(colon + 1).split("[,;/]")) if (!norm(m).isEmpty()) mons.add(norm(m));
+				for (String m : l.substring(colon + 1).split("[,;/]")) if (!norm(m).isEmpty() && !mons.contains(norm(m))) mons.add(norm(m));
 				String ll = label.toLowerCase(Locale.ROOT);
-				s.lists.add(new BossList(label, mons, ll.contains("inner focus") || ll.contains("flinch")));
+				boolean nf = ll.contains("inner focus") || ll.contains("flinch");
+				if (ll.contains("[acid]")) nf = false;
+				label = label.replace("[no flinch]", "").replace("[acid]", "").trim();
+				s.lists.add(new BossList(label, mons, nf));
 				continue;
 			}
 			int dash = l.indexOf(" - ");
@@ -218,7 +288,23 @@ public final class RaidStrat {
 			if (turn != null) turn.add(new Line("", l));
 			else if (inLists && colon < 0) s.lists.add(new BossList(l, List.of(), false));
 		}
+		s.plan = plan.toString().stripTrailing();
 		return s;
+	}
+
+	/** Edit distance (letters to change, add or remove). */
+	public static int distance(String a, String b) {
+		int[] prev = new int[b.length() + 1], cur = new int[b.length() + 1];
+		for (int j = 0; j <= b.length(); j++) prev[j] = j;
+		for (int i = 1; i <= a.length(); i++) {
+			cur[0] = i;
+			for (int j = 1; j <= b.length(); j++)
+				cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+			int[] t = prev;
+			prev = cur;
+			cur = t;
+		}
+		return prev[b.length()];
 	}
 
 	public Round normal() {
@@ -244,8 +330,14 @@ public final class RaidStrat {
 			boolean byName = false;
 			for (String m : b.mons) {
 				// "Regis" covers Regirock, Regice, ...; "Deox" covers Deoxys
-				String stem = m.endsWith("s") && m.length() > 4 ? m.substring(0, m.length() - 1) : m;
-				if (sp.equals(m) || sp.startsWith(m) || m.length() >= 4 && sp.startsWith(stem)) byName = true;
+				if (sp.equals(m)) byName = true;
+				else if (dev.pox.poxmon.cobble.SpeciesList.get(m) == null) {
+					// typed by hand and no species of that name: by its start ("Regis" = Regirock, Regice ...)
+					String stem = m.endsWith("s") && m.length() > 4 ? m.substring(0, m.length() - 1) : m;
+					if (sp.startsWith(m) || m.length() >= 4 && sp.startsWith(stem)) byName = true;
+					// a typo ("klingklang", "deelix"): close enough to the boss's name
+					else if (m.length() >= 5 && Math.abs(m.length() - sp.length()) <= 2 && distance(m, sp) <= 2) byName = true;
+				}
 			}
 			if (byName) {
 				out.put(b, "species");

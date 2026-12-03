@@ -14,12 +14,12 @@ import java.util.UUID;
  * Draws a Pokemon's 3D model in a square, the way Cobblemon's PC slots do (its own drawProfilePokemon), only at any
  * size. Each Pokemon keeps its own animation state; small cells stand still, the stage model idles calmly.
  */
-final class Models {
+public final class Models {
 	private Models() {}
 
 	private static Method draw;
 	private static boolean failed;
-	private static final Map<UUID, Object> STATES = new HashMap<>();
+	private static final Map<Object, Object> STATES = new HashMap<>();
 
 	private static Method method() {
 		if (draw != null || failed) return draw;
@@ -56,7 +56,10 @@ final class Models {
 
 	private static Object state(Object mon) {
 		UUID id = (UUID) R.call(mon, "getUuid");
-		if (id == null) return null;
+		return id == null ? null : stateFor(id);
+	}
+
+	private static Object stateFor(Object id) {
 		if (STATES.size() > 600) STATES.clear();
 		return STATES.computeIfAbsent(id, k -> {
 			try {
@@ -72,13 +75,34 @@ final class Models {
 	 * a 2.5 x scale and a profile scale of 4.5; everything here is that, scaled.
 	 */
 	static boolean draw(DrawContext g, Object mon, int x, int y, int size, float partialTicks, boolean animate, double z, float zoom) {
+		if (mon == null || method() == null) return false;
+		Object renderable = R.call(mon, "asRenderablePokemon");
+		Object state = state(mon);
+		if (renderable == null || state == null) return false;
+		return drawRenderable(g, renderable, state, x, y, size, partialTicks, animate, z, zoom, true);
+	}
+
+	private static final java.util.Set<String> BAD_SPECIES = new java.util.HashSet<>();
+
+	/** A species' normal look (no aspects), standing still, in the square x, y, size; false when it cannot be drawn. */
+	public static boolean drawSpecies(DrawContext g, Object species, int x, int y, int size, float zoom) {
+		if (species == null || method() == null) return false;
+		String key = String.valueOf(R.call(species, "showdownId"));
+		if (BAD_SPECIES.contains(key)) return false;
+		Object renderable = R.make("com.cobblemon.mod.common.pokemon.RenderablePokemon", species, java.util.Set.of(), net.minecraft.item.ItemStack.EMPTY);
+		Object state = stateFor("species:" + key);
+		if (renderable == null || state == null) return false;
+		boolean ok = drawRenderable(g, renderable, state, x, y, size, 0f, false, 0, zoom, false);
+		if (!ok) BAD_SPECIES.add(key);
+		return ok;
+	}
+
+	private static boolean drawRenderable(DrawContext g, Object renderable, Object state, int x, int y, int size, float partialTicks,
+		boolean animate, double z, float zoom, boolean failAll) {
 		Method m = method();
-		if (m == null || mon == null) return false;
+		if (m == null) return false;
 		boolean pushed = false;
 		try {
-			Object renderable = R.call(mon, "asRenderablePokemon");
-			Object state = state(mon);
-			if (renderable == null || state == null) return false;
 			float k = size / 25f * zoom;
 			g.enableScissor(x, y, x + size, y + size);
 			MatrixStack ms = g.getMatrices();
@@ -99,8 +123,10 @@ final class Models {
 				g.disableScissor();
 			} catch (Throwable ignored) {
 			}
-			failed = true;
-			draw = null;
+			if (failAll) {
+				failed = true;
+				draw = null;
+			}
 			dev.pox.poxmon.PoxMon.LOG.warn("PoxMon: model drawing failed: {}", t.toString());
 			return false;
 		}
