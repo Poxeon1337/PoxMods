@@ -35,7 +35,7 @@ public final class Recorder {
 	public static void tick(MinecraftClient mc) {
 		Store.tick();
 		ClientPlayerEntity p = mc.player;
-		if (p == null || mc.world == null || !Store.loaded()) {
+		if (p == null || mc.world == null || !Store.loaded() || Store.readingOther()) {
 			inWorld = 0;
 			lastDim = null;
 			return;
@@ -48,6 +48,7 @@ public final class Recorder {
 			d.playtime.merge(LocalDate.now().toString(), 1, Integer::sum);
 			Store.changed();
 		}
+		if (inWorld > 40) Track.tick(mc);
 		if (inWorld < 60 || ticks % 10 != 0) return; // wait 3 s after joining, then look twice a second
 		if (!d.seeded) seed(mc, d);
 		dimension(mc, d, c);
@@ -127,6 +128,11 @@ public final class Recorder {
 			Store.changed();
 			boolean rare = c.rareItems && c.rareList.contains(id);
 			if (!rare && !c.everyNewItem) continue;
+			// a flower picked for the first time is pressed into the day's page
+			if (c.flowers && isFlower(id)) {
+				Store.today().flowers.add(id);
+				Store.changed();
+			}
 			Entry e = new Entry();
 			e.kind = Kind.FIND.name();
 			String name = name(id);
@@ -136,6 +142,16 @@ public final class Recorder {
 			e.y = p.getBlockY();
 			Store.add(e);
 			if (rare || c.hintItems) announce(e);
+		}
+	}
+
+	private static boolean isFlower(String itemId) {
+		Identifier i = Identifier.tryParse(itemId);
+		if (i == null) return false;
+		try {
+			return new ItemStack(Registries.ITEM.get(i)).isIn(net.minecraft.registry.tag.ItemTags.FLOWERS);
+		} catch (Throwable t) {
+			return false;
 		}
 	}
 
@@ -172,7 +188,7 @@ public final class Recorder {
 	// ------------------------------------------------------------------ from the shared events
 
 	public static void event(PoxEvents.Event ev) {
-		if (!Store.loaded()) return;
+		if (!Store.loaded() || Store.readingOther()) return;
 		Config c = Config.get();
 		Entry e = new Entry();
 		e.source = ev.source();
@@ -207,7 +223,9 @@ public final class Recorder {
 				return;
 			}
 		}
-		announce(Store.add(e));
+		Entry added = Store.add(e);
+		if (PoxEvents.DEATH.equals(ev.type())) Track.died(added);
+		announce(added);
 	}
 
 	// ------------------------------------------------------------------ advancements (mixin)
@@ -215,7 +233,7 @@ public final class Recorder {
 	/** After the game took in an advancement update: the ones it shows a toast for are written down too. */
 	public static void advancements(AdvancementUpdateS2CPacket packet) {
 		MinecraftClient mc = MinecraftClient.getInstance();
-		if (!Store.loaded() || mc.getNetworkHandler() == null) return;
+		if (!Store.loaded() || Store.readingOther() || mc.getNetworkHandler() == null) return;
 		Store.Data d = Store.data();
 		var manager = mc.getNetworkHandler().getAdvancementHandler();
 		for (Map.Entry<Identifier, AdvancementProgress> en : packet.getAdvancementsToProgress().entrySet()) {

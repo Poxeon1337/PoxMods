@@ -84,20 +84,40 @@ public enum Theme {
 
 	// ------------------------------------------------------------------ ink colours
 
+	/** Setting "stronger ink": darker writing on lighter paper. */
+	public static boolean strong;
+
+	private static int deep(int c, float f) {
+		if (!strong) return c;
+		int r = (int) ((c >> 16 & 255) * f), g = (int) ((c >> 8 & 255) * f), b = (int) ((c & 255) * f);
+		return (c & 0xFF000000) | (r << 16) | (g << 8) | b;
+	}
+
 	public int ink() {
-		return this == PIXEL ? 0xFF3F2A14 : 0xFF3B2716;
+		return deep(this == PIXEL ? 0xFF3F2A14 : 0xFF3B2716, 0.45f);
 	}
 
 	public int faded() {
-		return this == PIXEL ? 0xFF8A6F45 : 0xFF7A5F42;
+		return deep(this == PIXEL ? 0xFF8A6F45 : 0xFF7A5F42, 0.62f);
 	}
 
 	public int blueInk() {
-		return this == PIXEL ? 0xFF2D3F78 : 0xFF2F3F6B;
+		return deep(this == PIXEL ? 0xFF2D3F78 : 0xFF2F3F6B, 0.7f);
 	}
 
 	public int redInk() {
-		return this == PIXEL ? 0xFF8F2A1E : 0xFF7A1F1A;
+		return deep(this == PIXEL ? 0xFF8F2A1E : 0xFF7A1F1A, 0.8f);
+	}
+
+	/** Ink of an own note by its colour name ("" = blue). */
+	public int noteInk(String name) {
+		return switch (name == null ? "" : name) {
+			case "black" -> ink();
+			case "red" -> redInk();
+			case "green" -> deep(0xFF2F5130, 0.75f);
+			case "pencil" -> deep(0xFF6B655C, 0.7f);
+			default -> blueInk();
+		};
 	}
 
 	public int gold() {

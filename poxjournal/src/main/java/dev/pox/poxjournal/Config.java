@@ -34,6 +34,22 @@ public final class Config {
 	public boolean pictures = true;
 	public boolean waypoints = true;
 	public boolean playtime = true;
+	/** Bosses met and beaten (Wither, Ender Dragon, Warden). */
+	public boolean bosses = true;
+	/** Legendary and mythical Pokémon met (with Cobblemon). */
+	public boolean legends = true;
+	/** Pokémon battles per day (with Cobblemon), else the mobs killed per day. */
+	public boolean tally = true;
+	/** After a death: what was lost and how long until it is gone (only when the world does not keep the inventory). */
+	public boolean deathReport = true;
+	/** Way, distance and highest / lowest point per day. */
+	public boolean travel = true;
+	/** Minecraft days under the date. */
+	public boolean mcDays = true;
+	/** First flowers are pressed into the day's page. */
+	public boolean flowers = true;
+	/** Rainy days leave water stains. */
+	public boolean rainStains = true;
 
 	// HUD hint "New entry"
 	public boolean hint = true;
@@ -56,6 +72,22 @@ public final class Config {
 	public float animSpeed = 1f;
 	public boolean startOpen = false;
 	public boolean bookSounds = true;
+	/** Open the book where it was closed. */
+	public boolean rememberPage = false;
+	/** Size of the writing: 0 normal, 1 bigger, 2 biggest. */
+	public int writing = 0;
+	/** Darker ink, lighter paper. */
+	public boolean strongInk = false;
+	/** One switch for a calm book: no animations, no hand, no flicker. */
+	public boolean calm = false;
+	/** Each world remembers its own look. */
+	public boolean lookPerWorld = false;
+	/** In the dark the left hand holds a candle over the book. */
+	public boolean candle = true;
+	/** "30 days ago" / "a year ago" when the book opens. */
+	public boolean onThisDay = true;
+	/** A shelf with the books of all worlds / servers (only when there is more than one). */
+	public boolean shelf = true;
 
 	public static Config get() {
 		return instance;
@@ -81,6 +113,7 @@ public final class Config {
 		c.hintSeconds = Math.max(2, Math.min(15, c.hintSeconds));
 		c.animSpeed = Math.max(0.5f, Math.min(2f, c.animSpeed));
 		if (c.theme == null) c.theme = "PAINTED";
+		c.writing = Math.max(0, Math.min(2, c.writing));
 	}
 
 	public void save() {

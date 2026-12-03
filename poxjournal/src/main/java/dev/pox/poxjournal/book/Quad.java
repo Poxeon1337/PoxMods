@@ -25,9 +25,13 @@ public final class Quad {
 	 */
 	public static boolean intoSnapshot;
 
+	/** Light is added (candle light): colours brighten what is under them. */
+	public static boolean additive;
+
 	private static void blend(boolean snapshotTexture) {
 		RenderSystem.enableBlend();
-		if (intoSnapshot) RenderSystem.blendFuncSeparate(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA,
+		if (additive) RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA, com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE);
+		else if (intoSnapshot) RenderSystem.blendFuncSeparate(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.SRC_ALPHA,
 			com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA, com.mojang.blaze3d.platform.GlStateManager.SrcFactor.ONE,
 			com.mojang.blaze3d.platform.GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
 		else if (snapshotTexture) RenderSystem.blendFunc(com.mojang.blaze3d.platform.GlStateManager.SrcFactor.ONE,

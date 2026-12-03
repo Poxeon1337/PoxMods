@@ -41,6 +41,12 @@ public final class Hint {
 		}
 	}
 
+	/** The entry on the note right now (null when none is shown). */
+	public static Entry current() {
+		if (shown == null || System.currentTimeMillis() - since > Config.get().hintSeconds * 1000L) return null;
+		return shown;
+	}
+
 	public static void render(DrawContext g) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc.options.hudHidden || mc.player == null) return;
@@ -61,7 +67,7 @@ public final class Hint {
 		Kind kind = e == null ? Kind.DEATH : e.kind();
 		String time = e == null ? "14:32" : e.local().format(DateTimeFormatter.ofPattern("HH:mm"));
 		String lead = more > 0 ? "New (+" + more + ")" : "New in the journal";
-		int w = 150, h = c.hintBig ? 40 : 28;
+		int w = 150, h = c.hintBig ? 40 : kind == Kind.PICTURE ? 36 : 28;
 		int x = 2, y = g.getScaledWindowHeight() / 4;
 		float alpha = a;
 		PoxHud.draw(g, PANEL, "Journal: new entry", () -> {
@@ -77,10 +83,46 @@ public final class Hint {
 			float ly = c.hintBig ? 17 : 15;
 			Pages.symbol(g, th, symbolOf(kind), 8, ly, 7, Quad.alpha(Pages.ink(kind), alpha));
 			Ink.draw(g, Ink.trim(title, th.body(), w - 28), th.body(), 18, ly, fg);
-			if (c.hintBig) {
+			if (c.hintBig || kind == Kind.PICTURE) {
 				String key = PoxJournal.openKey.getBoundKeyLocalizedText().getString();
-				Ink.draw(g, "[" + key + "] open the journal", th.small(), 8, 28, dim);
+				Ink.draw(g, "[" + key + "] " + (kind == Kind.PICTURE ? "write a caption" : "open the journal"), th.small(), 8, c.hintBig ? 28 : 25, dim);
 			}
+			m.pop();
+		});
+	}
+
+	public static final String LOST = "poxjournal:lost";
+
+	/** After a death (world without keep-inventory): where the things lie and how long until they are gone. */
+	public static void renderLost(DrawContext g) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.options.hudHidden || mc.player == null) return;
+		boolean editor = PoxHud.isEditorOpen();
+		int left = Track.lostSecondsLeft();
+		if (left < 0 && !editor) return;
+		Theme th = Theme.of(Config.get().theme);
+		String where = left < 0 ? "Your things: 120 64 -310" : "Your things: " + Track.lostX + " " + Track.lostY + " " + Track.lostZ;
+		int s = Math.max(0, left);
+		String time = left < 0 ? "4:12 left" : (s / 60) + ":" + String.format("%02d", s % 60) + " left";
+		String dist = "";
+		if (left >= 0 && Track.lostDim != null && Track.lostDim.equals(mc.world.getRegistryKey().getValue().toString())) {
+			double dx = Track.lostX + 0.5 - mc.player.getX(), dz = Track.lostZ + 0.5 - mc.player.getZ();
+			dist = Math.round(Math.sqrt(dx * dx + dz * dz)) + " blocks away";
+		}
+		int w = 150, h = 30;
+		int x = 2, y = g.getScaledWindowHeight() / 4 + 46;
+		String fd = dist;
+		PoxHud.draw(g, LOST, "Journal: lost things", () -> {
+			var m = g.getMatrices();
+			m.push();
+			m.translate(x + w / 2f, y + h / 2f, 0);
+			m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(0.8f));
+			m.translate(-w / 2f, -h / 2f, 0);
+			Quad.rect(g, th.tex("slip"), 0, 0, w, h, 0xFFFFFFFF);
+			Pages.symbol(g, th, "death", 8, 6, 7, Pages.ink(Kind.DEATH));
+			Ink.draw(g, Ink.trim(where, th.body(), w - 28), th.body(), 18, 5, th.ink());
+			Ink.draw(g, time, th.italic(), 18, 16, s < 60 && left >= 0 ? th.redInk() : th.faded());
+			if (!fd.isEmpty()) Ink.draw(g, fd, th.small(), w - 8 - Ink.width(fd, th.small()), 17, th.faded());
 			m.pop();
 		});
 	}

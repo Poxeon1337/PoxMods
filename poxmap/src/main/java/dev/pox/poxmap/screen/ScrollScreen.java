@@ -741,6 +741,14 @@ public class ScrollScreen extends MapScreen {
 		return "phase " + phase + ", placing " + (placing == null ? "-" : placing.name) + ", edit " + (edit == null ? "-" : edit.wp.name) + ", notes " + notes.size();
 	}
 
+	public void setCavesForBench(boolean on) {
+		MapScreen.caves = on;
+	}
+
+	public boolean cavesForBench() {
+		return MapScreen.caves;
+	}
+
 	public boolean benchOpen() {
 		return phase == Phase.OPEN;
 	}

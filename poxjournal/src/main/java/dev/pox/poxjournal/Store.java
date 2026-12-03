@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -48,6 +49,73 @@ public final class Store {
 		public List<String> tags = new ArrayList<>();
 		/** The ribbon: key of the marked double page ("" = none, the ribbon then marks today). */
 		public String bookmark = "";
+		/** A short note tied to the ribbon. */
+		public String bookmarkNote = "";
+		/** What was measured per real day ("2026-12-03" -> ...). */
+		public Map<String, Day> dayInfo = new TreeMap<>();
+		/** The world whose Minecraft days are counted: its spawn point ("dim x y z"), "" = not chosen yet. */
+		public String mainWorld = "";
+		/** Last known time of day of the main world (ticks, counts on by itself in other worlds). -1 = unknown. */
+		public long mcTicks = -1;
+		/** Days torn out of the book (their stubs stay). */
+		public Set<String> torn = new HashSet<>();
+		/** Sketches per page ("day:2026-12-03#0:L" -> strokes). */
+		public Map<String, List<Stroke>> drawings = new HashMap<>();
+		/** Names of the weekly chapters ("2026-W49" -> name). */
+		public Map<String, String> chapters = new HashMap<>();
+		/** The look for this world only ("" = the one from the settings). */
+		public String theme = "";
+		/** Does the world keep the inventory on death? null = not seen yet (learned after the first death). */
+		public Boolean keepInventory;
+		/** Legendary / mythical Pokémon and bosses already met (entity uuids). */
+		public Set<String> seenRare = new HashSet<>();
+		/** The book was last open at this double page (key + "#n"). */
+		public String lastPage = "";
+	}
+
+	/** One real day's measurements. */
+	public static final class Day {
+		/** Blocks moved on foot, flying (elytra / creative), riding, swimming. */
+		public double walk, fly, ride, swim;
+		public int minY = Integer.MAX_VALUE, maxY = Integer.MIN_VALUE;
+		/** It rained where the player was (the pages get water stains). */
+		public boolean rain;
+		/** The player's name for the day ("" = none). */
+		public String name = "";
+		/** Where the player went: dimension -> x, z, x, z ... (a point every 12 blocks). */
+		public Map<String, List<Integer>> route = new HashMap<>();
+		/** Flowers picked for the first time (item ids): pressed into the page. */
+		public List<String> flowers = new ArrayList<>();
+		/** Minecraft day numbers of the main world seen on this day, -1 = none. */
+		public long mcFrom = -1, mcTo = -1;
+		/** Pokémon battles (with Cobblemon): all, wild, against trainers, against players, won. */
+		public int battles, battlesWild, battlesTrainer, battlesPlayer, battlesWon;
+		/** Mobs the player killed (without Cobblemon the tally of the day). */
+		public int kills;
+		/** Folded up: only the head and a count. */
+		public boolean folded;
+	}
+
+	/** A line drawn on a page: tool ("pencil", "ink", "blue", "red"), width and points (page units, x y x y ...). */
+	public static final class Stroke {
+		public String tool = "pencil";
+		public float width = 1f;
+		public List<Float> pts = new ArrayList<>();
+	}
+
+	/** Today's measurements (made when missing). */
+	public static Day today() {
+		return day(LocalDate.now());
+	}
+
+	public static Day day(LocalDate d) {
+		if (data == null) return new Day();
+		return data.dayInfo.computeIfAbsent(d.toString(), k -> new Day());
+	}
+
+	/** Measurements of a day, null when nothing was measured. */
+	public static Day dayOrNull(LocalDate d) {
+		return data == null ? null : data.dayInfo.get(d.toString());
 	}
 
 	private static Data data;
@@ -78,6 +146,10 @@ public final class Store {
 
 	/** Every tick: loads the journal when the world changed, saves a while after changes. */
 	public static void tick() {
+		if (other) {
+			if (dirtySince != 0 && System.currentTimeMillis() - dirtySince > 5000) save();
+			return;
+		}
 		String k = PoxWorld.key();
 		if (k == null) {
 			if (data != null) unload();
@@ -94,7 +166,79 @@ public final class Store {
 		if (dirtySince != 0 && System.currentTimeMillis() - dirtySince > 5000) save();
 	}
 
+	// ------------------------------------------------------------------ other books (the shelf)
+
+	/** A journal file: its key, the world's name, how many entries, the last day written. */
+	public record Book(String key, String name, int entries, String last) {}
+
+	private static List<Book> booksCache;
+	private static long booksAt;
+
+	/** Every journal on this computer (one per world / server), newest first. */
+	public static List<Book> books() {
+		if (booksCache != null && System.currentTimeMillis() - booksAt < 5000) return booksCache;
+		List<Book> out = new ArrayList<>();
+		try (var list = Files.list(folder())) {
+			for (Path f : (Iterable<Path>) list::iterator) {
+				String fn = f.getFileName().toString();
+				if (!fn.endsWith(".json") || fn.endsWith(".broken.json")) continue;
+				String k = fn.substring(0, fn.length() - 5);
+				Data d = k.equals(key) && data != null ? data : null;
+				if (d == null) {
+					try {
+						d = GSON.fromJson(Files.readString(f), Data.class);
+					} catch (Exception e) {
+						continue;
+					}
+				}
+				if (d == null || d.entries == null) continue;
+				String last = "";
+				for (Entry e : d.entries) if (e.day().toString().compareTo(last) > 0) last = e.day().toString();
+				out.add(new Book(k, d.name == null || d.name.isEmpty() ? k : d.name, d.entries.size(), last));
+			}
+		} catch (Exception ignored) {
+		}
+		out.sort((a, b) -> b.last().compareTo(a.last()));
+		booksCache = out;
+		booksAt = System.currentTimeMillis();
+		return out;
+	}
+
+	/** While another book is read from the shelf: the world's own one waits here, nothing is written down. */
+	private static Data homeData;
+	private static String homeKey;
+	private static boolean other;
+
+	public static boolean readingOther() {
+		return other;
+	}
+
+	/** Opens another world's journal for reading (and writing notes) until {@link #closeOther()}. */
+	public static void openOther(String k) {
+		if (other) closeOther();
+		if (k.equals(key)) return;
+		if (data != null && dirtySince != 0) save();
+		homeData = data;
+		homeKey = key;
+		other = true;
+		key = k;
+		data = load(k);
+		revision++;
+	}
+
+	public static void closeOther() {
+		if (!other) return;
+		if (dirtySince != 0) save();
+		other = false;
+		data = homeData;
+		key = homeKey;
+		homeData = null;
+		homeKey = null;
+		revision++;
+	}
+
 	public static void unload() {
+		if (other) closeOther();
 		if (data != null && dirtySince != 0) save();
 		data = null;
 		key = null;
@@ -128,7 +272,25 @@ public final class Store {
 		if (d.seenMons == null) d.seenMons = new HashSet<>();
 		if (d.seenAdvancements == null) d.seenAdvancements = new HashSet<>();
 		if (d.tags == null) d.tags = new ArrayList<>();
+		if (d.bookmarkNote == null) d.bookmarkNote = "";
+		if (d.dayInfo == null) d.dayInfo = new TreeMap<>();
+		else d.dayInfo = new TreeMap<>(d.dayInfo);
+		for (Day x : d.dayInfo.values()) {
+			if (x.name == null) x.name = "";
+			if (x.route == null) x.route = new HashMap<>();
+			if (x.flowers == null) x.flowers = new ArrayList<>();
+		}
+		if (d.mainWorld == null) d.mainWorld = "";
+		if (d.torn == null) d.torn = new HashSet<>();
+		if (d.drawings == null) d.drawings = new HashMap<>();
+		if (d.chapters == null) d.chapters = new HashMap<>();
+		if (d.theme == null) d.theme = "";
+		if (d.seenRare == null) d.seenRare = new HashSet<>();
+		if (d.lastPage == null) d.lastPage = "";
 		for (Entry e : d.entries) {
+			if (e.stickers == null) e.stickers = new ArrayList<>();
+			if (e.lost == null) e.lost = new ArrayList<>();
+			if (e.ink == null) e.ink = "";
 			if (e.tags == null) e.tags = new ArrayList<>();
 			if (e.title == null) e.title = "";
 			if (e.detail == null) e.detail = "";

@@ -31,6 +31,13 @@ public final class Entry {
 	public int blocks;
 	/** Builds started by the player: still open (blocks placed nearby count into it). */
 	public boolean open;
+	/** Stickers stuck next to it (names from the sticker strip). */
+	public List<String> stickers = new ArrayList<>();
+	/** Ink of an own note ("" = blue, "black", "red", "green", "pencil"). */
+	public String ink = "";
+	/** Deaths: what was lost ("3 Diamond", ...), only when the world does not keep the inventory. */
+	public List<String> lost = new ArrayList<>();
+
 	/** Mod that reported it ("poxmap", ...), "" = the journal itself. */
 	public String source = "";
 

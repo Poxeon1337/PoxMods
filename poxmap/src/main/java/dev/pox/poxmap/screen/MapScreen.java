@@ -92,11 +92,20 @@ public class MapScreen extends KScreen {
 	}
 
 	/** Camera for this world (centred on the player when wanted), on open and resize. */
+	private boolean camDone;
+
 	protected void initCamera() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		MapStore store = MapStore.current();
 		String key = store == null ? "" : store.root + "/" + store.worldId + "/" + store.dim;
 		boolean first = cam == null || !key.equals(camFor);
+		// only when the window opens (1.9.6: a rebuild - switching surface / caves, resizing - kept setting the
+		// layer back to what the player's spot asked for, so the choice did not stay)
+		if (camDone && !first) {
+			want = cam.copy();
+			return;
+		}
+		camDone = true;
 		if (first || Config.get().openOnPlayer) {
 			if (cam == null || first) {
 				cam = new Cam();

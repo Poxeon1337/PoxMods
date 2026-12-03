@@ -30,7 +30,7 @@ public final class Builds {
 	/** A block the player placed (from the interaction mixin, client thread). */
 	public static void placed(BlockPos pos) {
 		MinecraftClient mc = MinecraftClient.getInstance();
-		if (!Store.loaded() || mc.world == null || pos == null) return;
+		if (!Store.loaded() || Store.readingOther() || mc.world == null || pos == null) return;
 		String dim = mc.world.getRegistryKey().getValue().toString();
 		// an open project of the player nearby takes it
 		Entry best = null;

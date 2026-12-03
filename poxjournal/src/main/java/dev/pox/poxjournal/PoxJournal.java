@@ -34,7 +34,15 @@ public final class PoxJournal implements ClientModInitializer {
 			GLFW.GLFW_KEY_J, "key.categories.poxjournal"));
 		ClientTickEvents.END_CLIENT_TICK.register(PoxJournal::tick);
 		PoxEvents.listen(Recorder::event);
-		HudRenderCallback.EVENT.register((g, t) -> Hint.render(g));
+		HudRenderCallback.EVENT.register((g, t) -> {
+			Hint.render(g);
+			Hint.renderLost(g);
+		});
+		ClientPlayConnectionEvents.JOIN.register((h, sender, mc) -> Track.joined());
+		net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+			if (world.isClient) Track.hit(entity);
+			return net.minecraft.util.ActionResult.PASS;
+		});
 		ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> mc.execute(() -> {
 			Store.unload();
 			Builds.reset();
@@ -45,7 +53,11 @@ public final class PoxJournal implements ClientModInitializer {
 	private static void tick(MinecraftClient mc) {
 		Recorder.tick(mc);
 		while (openKey.wasPressed()) {
-			if (mc.currentScreen == null) mc.setScreen(new BookScreen(null, false));
+			if (mc.currentScreen != null) continue;
+			// right after a picture: the book opens at it, ready for a caption
+			Entry e = Hint.current();
+			if (e != null && e.kind() == Kind.PICTURE) BookScreen.pendingCaption = e;
+			mc.setScreen(new BookScreen(null, false));
 		}
 	}
 

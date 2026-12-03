@@ -48,7 +48,23 @@ public final class CaveScan {
 		if (w.getDimension().hasCeiling()) return true;
 		BlockPos p = BlockPos.ofFloored(mc.player.getEyePos());
 		int top = w.getTopY(Heightmap.Type.MOTION_BLOCKING, p.getX(), p.getZ());
-		return p.getY() < top - 2;
+		if (p.getY() >= top - 2) return false;
+		// 1.9.6: under glass is not under ground (owner: a forest under a glass dome in the End): only a roof of
+		// something you cannot see through counts
+		BlockPos.Mutable q = new BlockPos.Mutable();
+		for (int y = p.getY() + 1; y < top; y++) {
+			q.set(p.getX(), y, p.getZ());
+			var st = w.getBlockState(q);
+			if (st.isAir() || glassLike(st)) continue;
+			if (Capture.visible(st)) return true;
+		}
+		return false;
+	}
+
+	/** Glass, panes and the like: a roof of these is no roof. */
+	static boolean glassLike(net.minecraft.block.BlockState st) {
+		return st.isIn(net.minecraft.registry.tag.BlockTags.IMPERMEABLE) || st.getBlock() instanceof net.minecraft.block.PaneBlock
+			|| st.getBlock() instanceof net.minecraft.block.TransparentBlock;
 	}
 
 	public static void tick(MinecraftClient mc, MapStore store) {
