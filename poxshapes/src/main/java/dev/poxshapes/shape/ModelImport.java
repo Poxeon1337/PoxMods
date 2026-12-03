@@ -568,76 +568,314 @@ public final class ModelImport {
         return new int[]{(int) Math.max(1, Math.ceil(s[0] * scale - 1e-6)), (int) Math.max(1, Math.ceil(s[1] * scale - 1e-6)), (int) Math.max(1, Math.ceil(s[2] * scale - 1e-6))};
     }
 
+    /** How the colours of the model become blocks. */
+    public static final String[] COLOR_MODES = {"Clean (one block per colour)", "Exact (nearest block per pixel)"};
+
+    public static Blueprint blueprint(Model m, String name, double scale, String[] ids, int[] colors, boolean hollow) throws IOException {
+        return blueprint(m, name, scale, ids, colors, hollow, 0);
+    }
+
+    /** A box made ready for one size: its extents and where it lies in the grid of blocks. */
+    private static final class Prep {
+        Cube c;
+        /** Extents for "is a block here" (thin parts are one block thick) and for "what does one see here" (true size). */
+        final double[] lo = new double[3], hi = new double[3], rlo = new double[3], rhi = new double[3];
+        final int[] mn = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE}, mx = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+        /** Flat part (a plane with a picture): what it shows goes before the box behind it. */
+        boolean flat;
+        int flatAxis;
+
+        double[] local(double wx, double wy, double wz) {
+            double[] mm = c.m, tt = c.t;
+            double x = wx - tt[0], y = wy - tt[1], z = wz - tt[2];
+            // the matrix only turns, so its transpose undoes it
+            return new double[]{mm[0] * x + mm[3] * y + mm[6] * z, mm[1] * x + mm[4] * y + mm[7] * z, mm[2] * x + mm[5] * y + mm[8] * z};
+        }
+    }
+
+    /** A block of the result while it is worked out. */
+    private static final class Cell {
+        double depth;
+        /** Colour where the block was found (used when no side of it can be seen). */
+        int color;
+        Cell(double depth, int color) { this.depth = depth; this.color = color; }
+    }
+
+    private static final int[][] DIRS = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+
     /**
      * Turns the model into blocks.
+     * <p>
+     * 1. Where a box is, there is a block (thin parts get one block of thickness, thin bars are never broken, every
+     * part keeps at least one block). 2. Every block that can be seen takes the colour one sees when looking at it
+     * from outside: the outermost thing counts - a picture on a plane before the box behind it, an outer layer before
+     * the inner one, and through see-through pixels the thing behind. A block that covers several pixels takes the
+     * colour most of it shows, and small things (eyes, buttons) win against the big area around them.
+     * 3. Colours that are shades of each other become one block, so areas are calm and details stand out.
      *
-     * @param scale  blocks per model pixel (1 = a pixel of the model is one block)
-     * @param ids    blocks that may be used
-     * @param colors their colours (0xRRGGBB), same order
-     * @param hollow leave out the blocks nobody can see
+     * @param scale     blocks per model pixel (1 = a pixel of the model is one block)
+     * @param ids       blocks that may be used
+     * @param colors    their colours (0xRRGGBB), same order
+     * @param hollow    leave out the blocks nobody can see
+     * @param colorMode see {@link #COLOR_MODES}
      */
-    public static Blueprint blueprint(Model m, String name, double scale, String[] ids, int[] colors, boolean hollow) throws IOException {
+    public static Blueprint blueprint(Model m, String name, double scale, String[] ids, int[] colors, boolean hollow, int colorMode) throws IOException {
         if (ids.length == 0) throw new IOException("no blocks to choose from");
         int[] dim = blocks(m, scale);
         if ((long) dim[0] * dim[1] * dim[2] > 40_000_000L || dim[0] > 1024 || dim[1] > 1024 || dim[2] > 1024)
             throw new IOException("too big (" + dim[0] + " x " + dim[1] + " x " + dim[2] + ") - use a smaller size");
-        // per block: how deep inside its box (the box whose surface is nearest decides the colour) and the colour
-        HashMap<Long, long[]> grid = new HashMap<>();
         double half = 0.5 / scale;
+
+        // ---- 1) where are blocks
+        List<Prep> preps = new ArrayList<>();
+        HashMap<Long, Cell> grid = new HashMap<>();
         for (Cube c : m.cubes) {
-            double[] lo = new double[3], hi = new double[3];
+            Prep p = new Prep();
+            p.c = c;
+            int thin = 0;
             for (int a = 0; a < 3; a++) {
-                lo[a] = c.from[a] - c.inflate;
-                hi[a] = c.to[a] + c.inflate;
-                // flat parts get one block of thickness
-                if ((hi[a] - lo[a]) * scale < 1) { double mid = (lo[a] + hi[a]) / 2; lo[a] = mid - half; hi[a] = mid + half; }
+                double lo = c.from[a] - c.inflate, hi = c.to[a] + c.inflate;
+                if (hi < lo) { double mid = (lo + hi) / 2; lo = hi = mid; }
+                double mid = (lo + hi) / 2, size = (hi - lo) * scale;
+                if (size < 0.5 && (!p.flat || size < (p.rhi[p.flatAxis] - p.rlo[p.flatAxis]) * scale)) { p.flat = true; p.flatAxis = a; }
+                if (size < 1.5) thin++;
+                // thin parts: one block thick for "is a block here", at least a quarter block for "what does one see"
+                p.lo[a] = size < 1 ? mid - half : lo;
+                p.hi[a] = size < 1 ? mid + half : hi;
+                p.rlo[a] = size < 0.26 ? mid - 0.13 / scale : lo;
+                p.rhi[a] = size < 0.26 ? mid + 0.13 / scale : hi;
             }
-            int[] mn = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE}, mx = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
             for (int k = 0; k < 8; k++) {
-                double[] p = apply(c.m, c.t, new double[]{(k & 1) == 0 ? lo[0] : hi[0], (k & 2) == 0 ? lo[1] : hi[1], (k & 4) == 0 ? lo[2] : hi[2]});
+                double[] w = apply(c.m, c.t, new double[]{(k & 1) == 0 ? p.lo[0] : p.hi[0], (k & 2) == 0 ? p.lo[1] : p.hi[1], (k & 4) == 0 ? p.lo[2] : p.hi[2]});
                 for (int a = 0; a < 3; a++) {
-                    mn[a] = Math.min(mn[a], (int) Math.floor(p[a] * scale - 1e-6));
-                    mx[a] = Math.max(mx[a], (int) Math.floor(p[a] * scale + 1e-6));
+                    p.mn[a] = Math.min(p.mn[a], (int) Math.floor(w[a] * scale - 1e-6));
+                    p.mx[a] = Math.max(p.mx[a], (int) Math.floor(w[a] * scale + 1e-6));
                 }
             }
-            double[] mm = c.m, tt = c.t;
-            for (int x = mn[0]; x <= mx[0]; x++) for (int y = mn[1]; y <= mx[1]; y++) for (int z = mn[2]; z <= mx[2]; z++) {
-                double wx = (x + 0.5) / scale - tt[0], wy = (y + 0.5) / scale - tt[1], wz = (z + 0.5) / scale - tt[2];
-                // back into the box (the matrix only turns, so its transpose undoes it)
-                double[] p = {mm[0] * wx + mm[3] * wy + mm[6] * wz, mm[1] * wx + mm[4] * wy + mm[7] * wz, mm[2] * wx + mm[5] * wy + mm[8] * wz};
-                if (p[0] < lo[0] - 1e-7 || p[0] >= hi[0] - 1e-7 || p[1] < lo[1] - 1e-7 || p[1] >= hi[1] - 1e-7 || p[2] < lo[2] - 1e-7 || p[2] >= hi[2] - 1e-7) continue;
-                double depth = Math.min(Math.min(Math.min(hi[0] - p[0], p[0] - lo[0]), Math.min(hi[1] - p[1], p[1] - lo[1])), Math.min(hi[2] - p[2], p[2] - lo[2]));
-                long k = key(x, y, z);
-                long[] cur = grid.get(k);
-                if (cur != null && Double.longBitsToDouble(cur[0]) <= depth) continue;
-                int col = colorAt(m, c, p, lo, hi);
-                if (col == 0) continue;
-                if (cur == null) grid.put(k, new long[]{Double.doubleToLongBits(depth), col});
-                else { cur[0] = Double.doubleToLongBits(depth); cur[1] = col; }
-                if (grid.size() > 3_000_000) throw new IOException("too many blocks - use a smaller size");
+            preps.add(p);
+            int made = 0;
+            for (int x = p.mn[0]; x <= p.mx[0]; x++) for (int y = p.mn[1]; y <= p.mx[1]; y++) for (int z = p.mn[2]; z <= p.mx[2]; z++) {
+                double[] l = p.local((x + 0.5) / scale, (y + 0.5) / scale, (z + 0.5) / scale);
+                if (l[0] < p.lo[0] - 1e-7 || l[0] >= p.hi[0] - 1e-7 || l[1] < p.lo[1] - 1e-7 || l[1] >= p.hi[1] - 1e-7 || l[2] < p.lo[2] - 1e-7 || l[2] >= p.hi[2] - 1e-7) continue;
+                if (fill(m, grid, p, x, y, z, l)) made++;
             }
+            // thin bars (and tiny parts): a block wherever the middle line runs, so they are never broken or lost
+            if (thin >= 2) {
+                int longAxis = 0;
+                for (int a = 1; a < 3; a++) if (p.hi[a] - p.lo[a] > p.hi[longAxis] - p.lo[longAxis]) longAxis = a;
+                double len = (p.hi[longAxis] - p.lo[longAxis]) * scale;
+                int n = Math.max(1, (int) Math.ceil(len * 4));
+                for (int q = 0; q <= n; q++) {
+                    double[] l = {(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, (p.lo[2] + p.hi[2]) / 2};
+                    l[longAxis] = p.lo[longAxis] + (p.hi[longAxis] - p.lo[longAxis]) * (n == 1 ? 0.5 : Math.min(0.999, Math.max(0.001, (double) q / n)));
+                    double[] w = apply(c.m, c.t, l);
+                    if (fill(m, grid, p, (int) Math.floor(w[0] * scale), (int) Math.floor(w[1] * scale), (int) Math.floor(w[2] * scale), l)) made++;
+                }
+            } else if (made == 0) {
+                double[] l = {(p.lo[0] + p.hi[0]) / 2, (p.lo[1] + p.hi[1]) / 2, (p.lo[2] + p.hi[2]) / 2};
+                double[] w = apply(c.m, c.t, l);
+                fill(m, grid, p, (int) Math.floor(w[0] * scale), (int) Math.floor(w[1] * scale), (int) Math.floor(w[2] * scale), l);
+            }
+            if (grid.size() > 3_000_000) throw new IOException("too many blocks - use a smaller size");
         }
         if (grid.isEmpty()) throw new IOException("the model is empty (everything see-through?)");
-        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
-        Blueprint.Builder b = new Blueprint.Builder();
-        Map<Integer, Integer> nearest = new HashMap<>();
-        for (Map.Entry<Long, long[]> e : grid.entrySet()) {
+
+        // ---- 2) what does one see on each block
+        int rays = scale <= 0.5 ? 3 : scale <= 1.5 ? 2 : 1;
+        List<long[]> cells = new ArrayList<>();          // {key, x, y, z}
+        List<int[]> seen = new ArrayList<>();            // per block: colour, weight, colour, weight ... (empty = hidden)
+        Map<Integer, Double> total = new HashMap<>();    // how much of the whole surface each colour takes
+        List<Prep> near = new ArrayList<>();
+        for (Map.Entry<Long, Cell> e : grid.entrySet()) {
             long k = e.getKey();
             int x = (int) (k >> 42) - 0x80000, y = (int) ((k >> 21) & 0x1FFFFF) - 0x80000, z = (int) (k & 0x1FFFFF) - 0x80000;
-            if (hollow && grid.containsKey(key(x + 1, y, z)) && grid.containsKey(key(x - 1, y, z)) && grid.containsKey(key(x, y + 1, z))
-                    && grid.containsKey(key(x, y - 1, z)) && grid.containsKey(key(x, y, z + 1)) && grid.containsKey(key(x, y, z - 1))) continue;
-            int rgb = (int) e.getValue()[1] & 0xFFFFFF;
-            Integer pick = nearest.get(rgb);
-            if (pick == null) {
-                int best = 0;
-                double bd = Double.MAX_VALUE;
-                for (int i = 0; i < colors.length; i++) { double d = dist(rgb, colors[i]); if (d < bd) { bd = d; best = i; } }
-                nearest.put(rgb, pick = best);
+            int open = 0;
+            for (int d = 0; d < 6; d++) if (!grid.containsKey(key(x + DIRS[d][0], y + DIRS[d][1], z + DIRS[d][2]))) open |= 1 << d;
+            if (open == 0) {
+                if (!hollow) { cells.add(new long[]{k, x, y, z}); seen.add(new int[0]); }
+                continue;
+            }
+            near.clear();
+            for (Prep p : preps) if (x >= p.mn[0] - 1 && x <= p.mx[0] + 1 && y >= p.mn[1] - 1 && y <= p.mx[1] + 1 && z >= p.mn[2] - 1 && z <= p.mx[2] + 1) near.add(p);
+            Map<Integer, Integer> votes = new HashMap<>();
+            for (int d = 0; d < 6; d++) {
+                if ((open & (1 << d)) == 0) continue;
+                int[] n = DIRS[d];
+                int ua = n[0] != 0 ? 1 : 0, va = n[2] != 0 ? 1 : 2;      // the two axes along the side
+                for (int i = 0; i < rays; i++) for (int j = 0; j < rays; j++) {
+                    double[] o = {x + 0.5 + n[0] * 0.5, y + 0.5 + n[1] * 0.5, z + 0.5 + n[2] * 0.5};
+                    o[ua] += (i + 0.5) / rays - 0.5;
+                    o[va] += (j + 0.5) / rays - 0.5;
+                    int col = 0;
+                    // look into the block from outside, an eighth of a block at a time
+                    for (int q = 0; q < 8 && col == 0; q++) {
+                        double t = 0.0625 + q * 0.125;
+                        col = look(m, near, (o[0] - n[0] * t) / scale, (o[1] - n[1] * t) / scale, (o[2] - n[2] * t) / scale);
+                    }
+                    if (col != 0) votes.merge(col & 0xFFFFFF, 1, Integer::sum);
+                }
+            }
+            if (votes.isEmpty()) votes.put(e.getValue().color & 0xFFFFFF, 1);
+            int[] v = new int[votes.size() * 2];
+            int i = 0, sum = 0;
+            for (int w : votes.values()) sum += w;
+            for (Map.Entry<Integer, Integer> ve : votes.entrySet()) {
+                v[i++] = ve.getKey();
+                v[i++] = ve.getValue();
+                total.merge(ve.getKey(), ve.getValue() / (double) sum, Double::sum);
+            }
+            cells.add(new long[]{k, x, y, z});
+            seen.add(v);
+        }
+
+        // ---- 3) colours to blocks
+        // families: shades of one colour belong together (clean), or every colour for itself (exact)
+        List<Integer> order = new ArrayList<>(total.keySet());
+        order.sort((a, b2) -> Double.compare(total.get(b2), total.get(a)));
+        Map<Integer, Integer> family = new HashMap<>();
+        List<double[]> seeds = new ArrayList<>();        // Oklab of the first colour of each family
+        List<double[]> famSum = new ArrayList<>();       // weight, and weighted sums of L, a, b
+        for (int rgb : order) {
+            double[] lab = oklab(rgb);
+            int best = -1;
+            double bd = colorMode == 0 ? 6.0 : 0.0001;
+            for (int f = 0; f < seeds.size(); f++) {
+                double[] sd = seeds.get(f);
+                double d = Math.sqrt(0.16 * (lab[0] - sd[0]) * (lab[0] - sd[0]) + (lab[1] - sd[1]) * (lab[1] - sd[1]) + (lab[2] - sd[2]) * (lab[2] - sd[2]));
+                if (d < bd) { bd = d; best = f; }
+            }
+            if (best < 0) { best = seeds.size(); seeds.add(lab); famSum.add(new double[4]); }
+            family.put(rgb, best);
+            double w = total.get(rgb);
+            double[] fs = famSum.get(best);
+            fs[0] += w; fs[1] += w * lab[0]; fs[2] += w * lab[1]; fs[3] += w * lab[2];
+        }
+        double all = 0;
+        for (double[] fs : famSum) all += fs[0];
+        // the block for each family: nearest colour; two clearly different families do not share a block when
+        // a second block is nearly as good
+        double[][] blockLab = new double[colors.length][];
+        for (int i = 0; i < colors.length; i++) blockLab[i] = oklab(colors[i]);
+        int[] famBlock = new int[seeds.size()];
+        double[][] famLab = new double[seeds.size()][];
+        Map<Integer, List<Integer>> usedBy = new HashMap<>();
+        for (int f = 0; f < seeds.size(); f++) {       // families are in the order of their size, biggest first
+            double[] fs = famSum.get(f);
+            double[] lab = famLab[f] = new double[]{fs[1] / fs[0], fs[2] / fs[0], fs[3] / fs[0]};
+            int b1 = -1, b2 = -1;
+            double d1 = Double.MAX_VALUE, d2 = Double.MAX_VALUE;
+            for (int i = 0; i < colors.length; i++) {
+                double d = match(lab, blockLab[i]);
+                if (d < d1) { d2 = d1; b2 = b1; d1 = d; b1 = i; } else if (d < d2) { d2 = d; b2 = i; }
+            }
+            int pick = b1;
+            List<Integer> same = usedBy.get(b1);
+            if (same != null && b2 >= 0 && d2 <= d1 + 9 && !usedBy.containsKey(b2)) {
+                for (int g : same) if (match(lab, famLab[g]) > 12) { pick = b2; break; }
+            }
+            famBlock[f] = pick;
+            usedBy.computeIfAbsent(pick, q -> new ArrayList<>()).add(f);
+        }
+
+        int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+        Blueprint.Builder b = new Blueprint.Builder();
+        Map<Integer, Integer> hidden = new HashMap<>();
+        double[] score = new double[seeds.size()];
+        for (int ci = 0; ci < cells.size(); ci++) {
+            long[] cell = cells.get(ci);
+            int x = (int) cell[1], y = (int) cell[2], z = (int) cell[3];
+            int[] v = seen.get(ci);
+            int pick;
+            if (v.length == 0) {
+                // inside: the block nearest to the colour found there
+                int rgb = grid.get(cell[0]).color & 0xFFFFFF;
+                Integer hp = hidden.get(rgb);
+                if (hp == null) {
+                    Integer f = family.get(rgb);
+                    if (f != null) hp = famBlock[f];
+                    else {
+                        double[] lab = oklab(rgb);
+                        int best = 0;
+                        double bd = Double.MAX_VALUE;
+                        for (int i = 0; i < colors.length; i++) { double d = match(lab, blockLab[i]); if (d < bd) { bd = d; best = i; } }
+                        hp = best;
+                    }
+                    hidden.put(rgb, hp);
+                }
+                pick = hp;
+            } else {
+                // what most of the block shows; small things count more than the big areas around them
+                java.util.Arrays.fill(score, 0);
+                int best = -1;
+                for (int i = 0; i < v.length; i += 2) {
+                    int f = family.get(v[i]);
+                    double share = famSum.get(f)[0] / all;
+                    score[f] += v[i + 1] * (share < 0.05 ? 1.8 : share < 0.15 ? 1.4 : 1.0);
+                }
+                for (int i = 0; i < v.length; i += 2) {
+                    int f = family.get(v[i]);
+                    if (best < 0 || score[f] > score[best] || (score[f] == score[best] && f > best)) best = f;
+                }
+                pick = famBlock[best];
             }
             b.add(x, y, z, ids[pick], colors[pick]);
             minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
         }
         return b.build(name, (minX + maxX) / 2, (minZ + maxZ) / 2);
+    }
+
+    /** Puts a block of a box into the grid (nothing where the box is see-through). @return true when the box has a block there now */
+    private static boolean fill(Model m, HashMap<Long, Cell> grid, Prep p, int x, int y, int z, double[] l) {
+        int col = colorAt(m, p.c, l, p.lo, p.hi);
+        if (col == 0) return false;
+        double depth = Math.min(Math.min(Math.min(p.hi[0] - l[0], l[0] - p.lo[0]), Math.min(p.hi[1] - l[1], l[1] - p.lo[1])), Math.min(p.hi[2] - l[2], l[2] - p.lo[2]));
+        long k = key(x, y, z);
+        Cell cur = grid.get(k);
+        if (cur == null) grid.put(k, new Cell(depth, col));
+        else if (depth < cur.depth) { cur.depth = depth; cur.color = col; }
+        return true;
+    }
+
+    /**
+     * What is at a spot of the model: a picture on a plane goes first (the one whose plane is nearest), then the box
+     * that reaches furthest out there (an outer layer lies over the inner one). 0 = nothing or see-through.
+     */
+    private static int look(Model m, List<Prep> near, double wx, double wy, double wz) {
+        int flatCol = 0, boxCol = 0;
+        double flatDist = Double.MAX_VALUE, boxDepth = -1;
+        for (Prep p : near) {
+            double[] l = p.local(wx, wy, wz);
+            if (l[0] < p.rlo[0] || l[0] > p.rhi[0] || l[1] < p.rlo[1] || l[1] > p.rhi[1] || l[2] < p.rlo[2] || l[2] > p.rhi[2]) continue;
+            if (p.flat) {
+                double d = Math.abs(l[p.flatAxis] - (p.rlo[p.flatAxis] + p.rhi[p.flatAxis]) / 2);
+                if (d >= flatDist) continue;
+                int col = colorAt(m, p.c, l, p.rlo, p.rhi);
+                if (col != 0) { flatCol = col; flatDist = d; }
+            } else {
+                double depth = Math.min(Math.min(Math.min(p.rhi[0] - l[0], l[0] - p.rlo[0]), Math.min(p.rhi[1] - l[1], l[1] - p.rlo[1])), Math.min(p.rhi[2] - l[2], l[2] - p.rlo[2]));
+                if (depth <= boxDepth) continue;
+                int col = colorAt(m, p.c, l, p.rlo, p.rhi);
+                if (col != 0) { boxCol = col; boxDepth = depth; }
+            }
+        }
+        return flatCol != 0 ? flatCol : boxCol;
+    }
+
+    /** Colour as the eye orders it (Oklab, times 100): lightness, green-red, blue-yellow. */
+    static double[] oklab(int rgb) {
+        double r = lin(((rgb >> 16) & 255) / 255.0), g = lin(((rgb >> 8) & 255) / 255.0), b = lin((rgb & 255) / 255.0);
+        double l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), mm = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b),
+                s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+        return new double[]{100 * (0.2104542553 * l + 0.7936177850 * mm - 0.0040720468 * s), 100 * (1.9779984951 * l - 2.4285922050 * mm + 0.4505937099 * s),
+                100 * (0.0259040371 * l + 0.7827717662 * mm - 0.8086757660 * s)};
+    }
+
+    private static double lin(double c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+
+    /** How far a block's colour is from a colour of the model: the hue counts a bit more than light and dark. */
+    private static double match(double[] a, double[] b) {
+        double dl = a[0] - b[0], da = a[1] - b[1], db = a[2] - b[2];
+        return Math.sqrt(0.7 * dl * dl + 1.4 * (da * da + db * db));
     }
 
     /** Colour distance as the eye sees it, roughly (weighted RGB). */

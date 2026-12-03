@@ -66,13 +66,47 @@ public final class Generators {
 
     /** Blocks of a set that suit a build in 3D: full blocks that stay as they are (nothing that falls, melts or changes). */
     private static List<CB> solid(int set) {
-        List<CB> l = palette(set, false);
+        List<CB> l = palette(Math.min(set, 4), false);
+        if (set >= 5) l.addAll(Arrays.asList(MODEL_EXTRA));
         l.removeIf(c -> c.id().equals("minecraft:sand") || c.id().equals("minecraft:cobweb") || c.id().equals("minecraft:glow_lichen")
                 || c.id().equals("minecraft:ice") || c.id().equals("minecraft:grass_block"));
         return l;
     }
 
-    /** Block ids for a 3D model (sets as in {@link #ART_SETS}). */
+    /** Block sets for 3D models: the pixel-art sets and one with many more full blocks, for the best colours. */
+    public static final String[] MODEL_SETS = {"Wool", "Concrete", "Terracotta", "Wool + concrete + terracotta", "All colourful blocks", "Many blocks (best colours)"};
+
+    /** More full blocks with clear colours, for 3D models (copper is waxed, so it keeps its colour). The third number is not used. */
+    static final CB[] MODEL_EXTRA = {
+            new CB("minecraft:waxed_oxidized_copper", 0x52A284, 0), new CB("minecraft:waxed_weathered_copper", 0x6C996E, 0),
+            new CB("minecraft:waxed_exposed_copper", 0xA17E68, 0), new CB("minecraft:waxed_copper_block", 0xC06B4F, 0),
+            new CB("minecraft:prismarine_bricks", 0x63AB9E, 0), new CB("minecraft:dark_prismarine", 0x335B4B, 0),
+            new CB("minecraft:stripped_warped_hyphae", 0x39988F, 0), new CB("minecraft:warped_wart_block", 0x167779, 0),
+            new CB("minecraft:moss_block", 0x596D2D, 0), new CB("minecraft:sponge", 0xC3C04B, 0),
+            new CB("minecraft:honeycomb_block", 0xE5941E, 0), new CB("minecraft:raw_gold_block", 0xDDA92E, 0),
+            new CB("minecraft:bamboo_planks", 0xC1AD50, 0), new CB("minecraft:shroomlight", 0xF09246, 0),
+            new CB("minecraft:acacia_planks", 0xA85A32, 0), new CB("minecraft:jungle_planks", 0xA07351, 0),
+            new CB("minecraft:dark_oak_planks", 0x422B14, 0), new CB("minecraft:mangrove_planks", 0x763631, 0),
+            new CB("minecraft:cherry_planks", 0xE2B3AD, 0), new CB("minecraft:stripped_crimson_hyphae", 0x89395A, 0),
+            new CB("minecraft:stripped_cherry_wood", 0xD79195, 0), new CB("minecraft:smooth_stone", 0x9E9E9E, 0),
+            new CB("minecraft:polished_andesite", 0x848786, 0), new CB("minecraft:polished_diorite", 0xC1C1C3, 0),
+            new CB("minecraft:polished_granite", 0x9A6B59, 0), new CB("minecraft:calcite", 0xDFE0DD, 0),
+            new CB("minecraft:tuff", 0x6C6D67, 0), new CB("minecraft:smooth_basalt", 0x48484E, 0),
+            new CB("minecraft:polished_blackstone", 0x353139, 0), new CB("minecraft:polished_deepslate", 0x484849, 0),
+            new CB("minecraft:obsidian", 0x0F0B19, 0), new CB("minecraft:end_stone_bricks", 0xDAE0A2, 0),
+            new CB("minecraft:purpur_block", 0xAA7EAA, 0), new CB("minecraft:smooth_sandstone", 0xDFD6AA, 0),
+            new CB("minecraft:smooth_red_sandstone", 0xB5621F, 0), new CB("minecraft:bricks", 0x976253, 0),
+            new CB("minecraft:nether_bricks", 0x2C161A, 0), new CB("minecraft:red_nether_bricks", 0x460709, 0),
+            new CB("minecraft:mud_bricks", 0x89684F, 0), new CB("minecraft:packed_mud", 0x8E6B50, 0),
+            new CB("minecraft:terracotta", 0x985E44, 0), new CB("minecraft:snow_block", 0xF9FEFE, 0),
+            new CB("minecraft:coal_block", 0x101010, 0), new CB("minecraft:netherite_block", 0x433D40, 0),
+            new CB("minecraft:amethyst_block", 0x8662BF, 0), new CB("minecraft:nether_wart_block", 0x730302, 0),
+            new CB("minecraft:sea_lantern", 0xACC8BE, 0), new CB("minecraft:glowstone", 0xAB8354, 0),
+            new CB("minecraft:sculk", 0x0D1E24, 0), new CB("minecraft:raw_copper_block", 0x9A6A4F, 0),
+            new CB("minecraft:blue_ice", 0x74A8FD, 0), new CB("minecraft:packed_ice", 0x8DB4FA, 0),
+    };
+
+    /** Block ids for a 3D model (sets as in {@link #MODEL_SETS}). */
     public static String[] modelBlocks(int set) { return solid(set).stream().map(CB::id).toArray(String[]::new); }
 
     /** Their colours, same order. */

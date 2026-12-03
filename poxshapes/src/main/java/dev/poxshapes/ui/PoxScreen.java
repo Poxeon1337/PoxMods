@@ -769,7 +769,7 @@ public class PoxScreen extends Screen {
 
     private static String[] modelCache = new String[0];
     private static long modelCacheAt;
-    private static int modelIndex = 0, modelSet = 3;
+    private static int modelIndex = 0, modelSet = 5, modelColorMode = 0;
     private static double modelScale = 1;
     private static boolean modelHollow = true;
     /** The model read last (file and its change time), so the size line and the preview do not read it again. */
@@ -810,7 +810,7 @@ public class PoxScreen extends Screen {
     private static dev.poxshapes.shape.Blueprint modelBlueprint(String file, String name) throws Exception {
         var m = model(file);
         if (m == null) throw new Exception(modelError == null ? "no model" : modelError);
-        return dev.poxshapes.shape.ModelImport.blueprint(m, name, modelScale, Generators.modelBlocks(modelSet), Generators.modelColors(modelSet), modelHollow);
+        return dev.poxshapes.shape.ModelImport.blueprint(m, name, modelScale, Generators.modelBlocks(modelSet), Generators.modelColors(modelSet), modelHollow, modelColorMode);
     }
 
     static String[] imageFiles() {
@@ -938,8 +938,11 @@ public class PoxScreen extends Screen {
                     .tip("Models in config/poxshapes/models. Boxes are read with their textures, turns and bones; free meshes are left out"), ROW);
             add(new Num("Blocks per pixel", () -> modelScale, v -> modelScale = Math.max(0.25, Math.min(8, Math.round(v * 4) / 4.0)), 0.25, false)
                     .tip("1 = every pixel of the model is one block. 2 = twice as big, the texture shows better. Below 1 = smaller and rougher"), ROW);
-            add(new Dropdown("Blocks", () -> Generators.ART_SETS, () -> modelSet, i -> modelSet = i)
-                    .tip("Which blocks may be used. Each spot gets the block whose colour is nearest to the model's texture"), ROW);
+            add(new Dropdown("Blocks", () -> Generators.MODEL_SETS, () -> modelSet, i -> modelSet = i)
+                    .tip("Which blocks may be used. \"Many blocks\" adds copper, prismarine, wood, stone and more: the colours fit best"), ROW);
+            add(new Dropdown("Colours", () -> dev.poxshapes.shape.ModelImport.COLOR_MODES, () -> modelColorMode, i -> modelColorMode = i)
+                    .tip("Clean: shades of one colour become one block, so areas are calm and eyes or marks stand out - best for small builds. "
+                            + "Exact: every pixel gets its nearest block (keeps light and dark, looks busier)"), ROW);
             add(new Toggle("Hollow", () -> modelHollow, v -> modelHollow = v).tip("Leaves out the blocks inside that nobody can see (far fewer blocks)"), ROW);
             add(new Info("Size", () -> {
                 var m = model(modelFile());
@@ -951,7 +954,7 @@ public class PoxScreen extends Screen {
             if (loaded != null && loaded.note != null) for (String l : Ui.wrap("Note: " + loaded.note, cw)) add(new Label(() -> l, () -> CONFLICT), 10);
             add(new BlueprintView.Preview("model", () -> {
                 String file = modelFile();
-                return file == null ? null : file + "|" + modelKey + "|" + modelScale + "|" + modelSet + "|" + modelHollow;
+                return file == null ? null : file + "|" + modelKey + "|" + modelScale + "|" + modelSet + "|" + modelHollow + "|" + modelColorMode;
             }, k -> {
                 try { return modelBlueprint(k.substring(0, k.indexOf('|')), "preview"); }
                 catch (Exception e) { throw new RuntimeException(e.getMessage()); }
