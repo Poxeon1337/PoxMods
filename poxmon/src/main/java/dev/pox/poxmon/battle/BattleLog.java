@@ -110,6 +110,8 @@ public final class BattleLog {
 			add(b + k, "item", "");
 		add(b + "item.frisk", "item", "");
 		add(b + "terastallize", "tera", "");
+		add(b + "clearallboost", "reset", "all");
+		add(b + "clearboost", "reset", "");
 		String[][] weathers = {{"raindance", "rain"}, {"sunnyday", "sun"}, {"sandstorm", "sand"}, {"hail", "hail"}, {"snow", "snow"}};
 		for (String[] w : weathers) {
 			add(b + "weather." + w[0] + ".start", "weather", w[1]);
@@ -172,6 +174,9 @@ public final class BattleLog {
 				case "tera" -> {
 					if (isFoe(a.get(1)) && a.get(2) != null) seen(a.get(1)).tera = a.get(2);
 				}
+				case "reset" -> {
+					if (arg.equals("all") || !isFoe(a.get(1))) resets++;
+				}
 				case "weather" -> weather = arg;
 				case "terrain" -> terrain = arg;
 				case "trickroom" -> trickRoom = !arg.isEmpty();
@@ -184,6 +189,21 @@ public final class BattleLog {
 			}
 			return;
 		}
+		if (resetWords(s)) resets++;
+	}
+
+	/**
+	 * Counts stat resets of your side (Cobblemon's "All stat changes were eliminated!" / "X's stat changes were
+	 * removed!", and other messages about stats being reset, e.g. a raid's own text); the raid helper watches it.
+	 */
+	public static int resets;
+
+	/** A message (battle log or chat) that says stats were reset / removed / eliminated. */
+	public static boolean resetWords(String line) {
+		String l = line.toLowerCase(Locale.ROOT);
+		boolean stat = l.contains("stat") || l.contains("boost") || l.contains("werte");
+		return stat && (l.contains("reset") || l.contains("eliminat") || l.contains("nullif") || l.contains("removed")
+			|| l.contains("cleared") || l.contains("zurückgesetzt") || l.contains("aufgehoben"));
 	}
 
 	/** A name in a message belongs to the opponent unless it is one of your own Pokemon. */

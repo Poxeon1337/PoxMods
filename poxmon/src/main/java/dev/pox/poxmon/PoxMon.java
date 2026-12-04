@@ -45,6 +45,10 @@ public final class PoxMon implements ClientModInitializer {
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		raidKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.raid", InputUtil.Type.KEYSYM,
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		// raid plugins may tell a stat reset in a server message instead of the battle log (player chat never counts)
+		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((msg, overlay) -> {
+			if (!overlay) dev.pox.poxmon.battle.RaidHud.chat(msg.getString());
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (raidKey.wasPressed()) dev.pox.poxmon.battle.RaidHud.nextRound();
 			while (plannerKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new PlannerScreen(null));

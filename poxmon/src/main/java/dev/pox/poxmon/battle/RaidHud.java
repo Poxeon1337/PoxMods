@@ -32,7 +32,9 @@ public final class RaidHud {
 	private static boolean statReset;
 	private static int resetTurn;
 	private static UUID lastMon;
-	private static int lastBoosts;
+	private static int lastBoosts, lastResets;
+	/** Why the stat-reset round was chosen (for the panel). */
+	private static String resetWhy = "";
 	/** -1 = automatic, else index into the strat's rounds (key "Raid helper: next round"). */
 	public static int forced = -1;
 
@@ -51,6 +53,8 @@ public final class RaidHud {
 			resetTurn = 0;
 			lastMon = null;
 			lastBoosts = 0;
+			lastResets = BattleLog.resets;
+			resetWhy = "";
 			forced = -1;
 		}
 		if (b == null) return;
@@ -62,17 +66,35 @@ public final class RaidHud {
 				if (R.call(first, "getMoveSet") != null && !R.b(R.call(first, "getForceSwitch"))) turn++;
 			}
 		}
-		// stat reset: your active Pokemon had boosts and now has none (same Pokemon, still in battle)
+		// stat reset, 1: a message says so (Cobblemon's "All stat changes were eliminated!" or a raid's own text)
+		if (BattleLog.resets != lastResets) {
+			lastResets = BattleLog.resets;
+			if (!statReset) resetTurn = turn;
+			statReset = true;
+			resetWhy = "the boss reset the stats (message)";
+		}
+		// 2: your active Pokemon had boosts and now has none (same Pokemon in this battle; works for a raid's copy too)
 		Fight f = Fight.read();
-		if (f == null || f.me == null) return;
+		if (f == null || f.myBattleId == null) return;
 		int boosts = 0;
 		for (int i = 0; i < 5; i++) boosts += Math.max(0, f.myStages[i]);
-		if (f.me.uuid != null && f.me.uuid.equals(lastMon) && lastBoosts > 0 && boosts == 0 && f.myHp > 0) {
+		if (f.myBattleId.equals(lastMon) && lastBoosts > 0 && boosts == 0 && f.myHp > 0) {
+			if (!statReset) resetTurn = turn;
 			statReset = true;
-			resetTurn = turn;
+			resetWhy = "your stat boosts were reset";
 		}
-		lastMon = f.me.uuid;
+		lastMon = f.myBattleId;
 		lastBoosts = boosts;
+	}
+
+	/** For the bench: stat reset seen, why, at which turn. */
+	public static String benchState() {
+		return "statReset=" + statReset + " why='" + resetWhy + "' turn=" + turn + " resetTurn=" + resetTurn;
+	}
+
+	/** A chat line during a battle (raid plugins may say it there): counts as a reset when it talks about reset stats. */
+	public static void chat(String text) {
+		if (battle != null && BattleLog.resetWords(text)) BattleLog.resets++;
 	}
 
 	/** Cycles the shown round by hand (automatic → each round → automatic). */
@@ -130,7 +152,7 @@ public final class RaidHud {
 			why = "chosen by hand";
 		} else if (statReset) {
 			round = s.reset();
-			why = "your stat boosts were reset";
+			why = resetWhy.isEmpty() ? "your stat boosts were reset" : resetWhy;
 		} else if (!acidWhy.isEmpty()) {
 			round = s.acid();
 			why = String.join(", ", acidWhy);
@@ -147,7 +169,7 @@ public final class RaidHud {
 		PoxPanel.Builder p = PoxPanel.begin(P, 200);
 		p.accent(round.acid() ? Theme.CONFLICT : round.reset() ? Theme.ACCENT_LIGHT : Theme.GOOD);
 		String boss = f.foeName.isEmpty() ? f.foeSpecies : f.foeName;
-		p.header(round.name.toUpperCase(), "Turn " + Math.max(1, turn) + (repeat ? " (last again)" : ""));
+		p.header(round.name.toUpperCase(), "Turn " + Math.min(idx, Math.max(1, round.turns.size())) + (repeat ? " (last again)" : ""));
 		p.row("boss", "Boss", boss, PoxPanel.TEXT_DIM, PoxPanel.TEXT);
 		String tera = !BattleLog.of(f.foeName).tera.isEmpty() ? BattleLog.of(f.foeName).tera : f.foeTera;
 		if (tera != null && !tera.isBlank()) {

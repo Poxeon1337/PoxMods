@@ -23,6 +23,8 @@ public final class Fight {
 	public int[] myStages = new int[8];
 	public String myStatus = "";
 	public double myHp = 1;
+	/** The UUID of your active Pokemon in this battle (also when it is not in your party, e.g. a raid's copy). */
+	public UUID myBattleId;
 
 	public String foeName = "";
 	public String foeSpecies = "";
@@ -81,6 +83,7 @@ public final class Fight {
 
 	private void readMine(Object bp, Object side, UUID me) {
 		UUID id = (UUID) R.call(bp, "getUuid");
+		myBattleId = id;
 		Object actors = R.call(side, "getActors");
 		if (actors instanceof List<?> l) for (Object a : l) {
 			if (!me.equals(R.call(a, "getUuid"))) continue;
