@@ -88,6 +88,9 @@ public final class Config {
 	public String light = "K1";
 	/** The light falls on the pages without colour (plain warm white) whatever light is carried. */
 	public boolean neutralLight = false;
+	/** The player moved the light (dragged it); then it stays at lightDx / lightDy (book heights from the left page's top corner). */
+	public boolean lightMoved = false;
+	public float lightDx, lightDy;
 	/** "30 days ago" / "a year ago" when the book opens. */
 	public boolean onThisDay = true;
 	/** A shelf with the books of all worlds / servers (only when there is more than one). */

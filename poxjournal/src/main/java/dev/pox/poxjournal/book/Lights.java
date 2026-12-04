@@ -47,6 +47,18 @@ public final class Lights {
 	/** grip: where the hand holds it (the handle's bar, a finger ring, a stem), in model units. */
 	public record Light(String id, String name, int color, float[] lightAt, float[] center, float[] grip, List<float[]> flames,
 		List<Boolean> blue, List<Quad4> quads) {
+		/** The model's box {x0, y0, z0, x1, y1, z1} in model units. */
+		public float[] bounds() {
+			float[] b = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE};
+			for (Quad4 q : quads) {
+				for (int k = 0; k < 12; k++) {
+					b[k % 3] = Math.min(b[k % 3], q.p()[k]);
+					b[3 + k % 3] = Math.max(b[3 + k % 3], q.p()[k]);
+				}
+			}
+			return b;
+		}
+
 		/** Hangs from its handle (and swings), or is held firm (candlestick ring, lamp stem, foot). */
 		public boolean hangs() {
 			return grip[1] > 8;
@@ -326,6 +338,24 @@ public final class Lights {
 		if (l == null) return new float[] {x, y + size / 2};
 		Vector3f at = local(l, x, y, 0, size, yaw, swing).transformPosition(l.lightAt()[0], l.lightAt()[1], l.lightAt()[2], new Vector3f());
 		return new float[] {at.x, at.y};
+	}
+
+	/** The screen rectangle {x0, y0, x1, y1} a light held at (x, y) covers (its model box seen from the front). */
+	public static float[] screenBox(String id, float x, float y, float size, float yaw, float swing) {
+		Light l = get(id);
+		if (l == null) return new float[] {x - size / 2, y - size, x + size / 2, y + size};
+		float[] b = l.bounds();
+		Matrix4f mat = local(l, x, y, 0, size, yaw, swing);
+		float x0 = Float.MAX_VALUE, y0 = Float.MAX_VALUE, x1 = -Float.MAX_VALUE, y1 = -Float.MAX_VALUE;
+		Vector3f v = new Vector3f();
+		for (int i = 0; i < 8; i++) {
+			mat.transformPosition((i & 1) == 0 ? b[0] : b[3], (i & 2) == 0 ? b[1] : b[4], (i & 4) == 0 ? b[2] : b[5], v);
+			x0 = Math.min(x0, v.x);
+			y0 = Math.min(y0, v.y);
+			x1 = Math.max(x1, v.x);
+			y1 = Math.max(y1, v.y);
+		}
+		return new float[] {x0, y0, x1, y1};
 	}
 
 	private static float depth(Matrix4f mat, float[] p, Vector3f t) {

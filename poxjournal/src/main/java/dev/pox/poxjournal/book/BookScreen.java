@@ -312,6 +312,41 @@ public class BookScreen extends Screen implements Pages.Actions {
 		return candleOn ? light < 8 : light < 6;
 	}
 
+	/** The light's last place on the screen (for grabbing it). */
+	private float lightHandX, lightHandY, lightSize;
+	private float[] lightBox;
+	/** Dragging the light: where it was grabbed, relative to the hand. */
+	private boolean lightDrag;
+	private float lightGrabX, lightGrabY;
+
+	/** Where the hand holds the light: the player's place for it, else left of the book's tabs. */
+	private float[] lightHome(Lights.Light held, float size) {
+		Config c = Config.get();
+		float hx, hy;
+		if (c.lightMoved) {
+			hx = leftPageX(openSpine) + c.lightDx * ph;
+			hy = pageTop() + c.lightDy * ph;
+		} else {
+			boolean hangs = held != null && held.hangs();
+			// a grip on the side (K1's ring): the light stands right of the hand
+			boolean side = held != null && Math.abs(held.grip()[0] - held.center()[0]) > 3;
+			float tabs = leftTabRect(openSpine, 0).x;
+			hx = tabs - size * (side ? 1.05f : 0.6f);
+			hy = pageTop() + ph * (hangs ? 0.5f : 0.72f);
+		}
+		hx = Math.max(size * 0.35f, Math.min(width - size * 0.35f, hx));
+		hy = Math.max(size * 0.3f, Math.min(height - size * 0.2f, hy));
+		return new float[] {hx, hy};
+	}
+
+	/** The mouse is on the light in the hand (with a little room round it). */
+	private boolean overLight(double mx, double my) {
+		if (!candleOn || candleIn < 0.9f || lightBox == null) return false;
+		float pad = lightSize * 0.08f;
+		return mx >= lightBox[0] - pad && mx <= lightBox[2] + pad && my >= lightBox[1] - pad && my <= lightBox[3] + pad
+			|| Math.hypot(mx - lightHandX, my - lightHandY) < lightSize * 0.25f;
+	}
+
 	private void drawCandle(DrawContext g, long now) {
 		Config c = Config.get();
 		boolean want = c.candle && Store.loaded() && darkHere() && state != State.CLOSED;
@@ -330,8 +365,14 @@ public class BookScreen extends Screen implements Pages.Actions {
 		Lights.Light held = Lights.get(c.light);
 		boolean hangs = held != null && held.hangs();
 		float size = ph * 0.32f;
-		float hx = leftPageX(openSpine) + pw * 0.06f, hy = pageTop() + ph * (hangs ? 0.5f : 0.72f);
+		// where it is held: left of the book and its tabs, so it covers nothing (a candlestick held by its side ring
+		// stands right of the hand, so the hand goes further out); the player can drag it anywhere
+		float[] hp = lightHome(held, size);
+		float hx = hp[0], hy = hp[1];
 		float handX = Anim.lerp(-ph * 0.4f, hx, e), handY = Anim.lerp(hy + ph * 0.3f, hy, e);
+		lightHandX = handX;
+		lightHandY = handY;
+		lightSize = size;
 		double tm = now / 1000.0;
 		// the flame flickers, the light turns and swings a little (not in the calm book)
 		float flick = c.calm ? 1 : (float) (1 + 0.035 * Math.sin(tm * 11.3) + 0.025 * Math.sin(tm * 23.7 + 1.3) + 0.02 * Math.sin(tm * 5.1));
@@ -340,6 +381,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 		float yaw = c.calm ? yaw0 : (float) (yaw0 + 7 * Math.sin(tm * 0.6));
 		float swing = c.calm || !hangs ? 0 : (float) (3.5 * Math.sin(tm * 1.7) + 1.5 * Math.sin(tm * 0.9 + 1));
 		float[] lp = Lights.lightPos(c.light, handX, handY, size, yaw, swing);
+		lightBox = Lights.screenBox(c.light, handX, handY, size, yaw, swing);
 		float flameX = lp[0], flameY = lp[1];
 		int col = Lights.color(c.light, c.neutralLight);
 		// the light falls on the journal: dark all round, clear where the light is. The pool lies between the light
@@ -1746,9 +1788,11 @@ public class BookScreen extends Screen implements Pages.Actions {
 		boolean right = forward || candleOn; // the left hand holds the candle
 		// start: the edge where the turn begins (outer edge of the page, low)
 		float pt = pageTop();
-		float startX = right ? rightPageX(openSpine) + pw * 0.95f : leftPageX(openSpine) + pw * 0.05f;
+		// the page that turns decides where the hand goes (forward: the right page, back: the left page), the arm
+		// only where it comes from: the right arm turning back (the left one holds the light) goes straight to the left
+		float startX = forward ? rightPageX(openSpine) + pw * 0.95f : leftPageX(openSpine) + pw * 0.05f;
 		float startY = pt + ph * 0.8f;
-		float outX = right ? width * 0.86f : width * 0.14f, outY = height + ph * 0.25f;
+		float outX = right == forward ? (right ? width * 0.86f : width * 0.14f) : width * 0.5f, outY = height + ph * 0.25f;
 		float hx, hy;
 		if (t < 0.2f) {
 			float k = Anim.out(t / 0.2f);
@@ -1759,7 +1803,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			hy = edge[1];
 		} else {
 			float k = Anim.in((t - 0.84f) / 0.16f);
-			float endX = right ? leftPageX(openSpine) + pw * 0.12f : rightPageX(openSpine) + pw * 0.88f;
+			float endX = forward ? leftPageX(openSpine) + pw * 0.12f : rightPageX(openSpine) + pw * 0.88f;
 			hx = Anim.lerp(endX, right ? width * 0.62f : width * 0.38f, k);
 			hy = Anim.lerp(pt + ph * 0.78f, outY + ph * 0.3f, k);
 		}
@@ -1924,6 +1968,21 @@ public class BookScreen extends Screen implements Pages.Actions {
 	public boolean mouseClicked(double mx, double my, int button) {
 		if (lightbox != null) return clickLightbox(mx, my);
 		if (slip != null) return slip.click(mx, my, button);
+		// the light in the hand: drag it somewhere else, right click puts it back to its place
+		if (state == State.OPEN && overLight(mx, my)) {
+			if (button == 1) {
+				Config.get().lightMoved = false;
+				Config.get().save();
+				sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.6f);
+				return true;
+			}
+			if (button == 0) {
+				lightDrag = true;
+				lightGrabX = (float) mx - lightHandX;
+				lightGrabY = (float) my - lightHandY;
+				return true;
+			}
+		}
 		if (clickUndo(mx, my)) return true;
 		if (clickMemory(mx, my)) return true;
 		if (!Store.loaded()) return super.mouseClicked(mx, my, button);
@@ -2148,6 +2207,15 @@ public class BookScreen extends Screen implements Pages.Actions {
 	public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
 		lastMx = mx;
 		lastMy = my;
+		if (lightDrag) {
+			Config c = Config.get();
+			float hx = Math.max(lightSize * 0.35f, Math.min(width - lightSize * 0.35f, (float) mx - lightGrabX));
+			float hy = Math.max(lightSize * 0.3f, Math.min(height - lightSize * 0.2f, (float) my - lightGrabY));
+			c.lightMoved = true;
+			c.lightDx = (hx - leftPageX(openSpine)) / ph;
+			c.lightDy = (hy - pageTop()) / ph;
+			return true;
+		}
 		if (stroke != null) {
 			addStrokePoint(mx, my);
 			return true;
@@ -2181,6 +2249,11 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	@Override
 	public boolean mouseReleased(double mx, double my, int button) {
+		if (lightDrag) {
+			lightDrag = false;
+			Config.get().save();
+			return true;
+		}
 		if (stroke != null) {
 			stroke = null;
 			return true;
@@ -2395,6 +2468,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 				+ " · right click: " + (bookmarkSet() && bookmarkKey(cur).equals(Store.data().bookmark) ? "take the bookmark out" : "bookmark this page")
 				+ (bookmarkSet() ? " · Shift + right click: a note" : "");
 		}
+		if (overLight(mx, my)) tip = Config.get().lightMoved ? "Drag to move the light · right click: back to its place" : "Drag to move the light";
 		if (tip == null) return;
 		var it = theme.italic();
 		int w = Ink.width(tip, it) + 12;
@@ -3063,7 +3137,8 @@ public class BookScreen extends Screen implements Pages.Actions {
 			int col = Lights.color(id, false);
 			float[] lp = Lights.lightPos(id, x + w / 2, cy - 64 * l.grip()[1] / 16f, 64, (float) (Anim.now() / 40.0 % 360), 0);
 			Quad.rect(g, th.tex("glow"), lp[0] - 60, lp[1] - 60, 120, 120, Quad.alpha(col, 0.55f));
-			Lights.draw(g, id, x + w / 2, cy - 64 * Lights.get(id).grip()[1] / 16f, 20, 64, (float) (Anim.now() / 40.0 % 360), 0, 1);
+			// well in front of the paper: the model is deep, its back must not sink into the slip
+			Lights.draw(g, id, x + w / 2, cy - 64 * Lights.get(id).grip()[1] / 16f, 160, 64, (float) (Anim.now() / 40.0 % 360), 0, 1);
 			String nm = (lightIdx + 1) + " / " + ids.size() + "   " + l.name();
 			Ink.draw(g, nm, th.body(), x + w / 2 - Ink.width(nm, th.body()) / 2f, y + 40 + 100, th.ink());
 			boolean hl = lmx < x + 46 && lmy > y + 40 && lmy < y + 140, hr = lmx > x + w - 46 && lmy > y + 40 && lmy < y + 140;
