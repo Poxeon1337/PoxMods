@@ -163,13 +163,13 @@ public final class RaidStrat {
 		mewrai - helping hand
 
 		Acid round mons
-		Clear body: Regis, gardevoir, metagross, klingklang, dragapult, garganacal
+		Clear body: regirock, regice, registeel, regieleki, regidrago, regiroot, regisurge, regiblaze, regisand, regipsych, gardevoir, metagross, klinklang, dragapult, garganacl
 		unaware: clefable, dondozo, skeledirge
 		sturdy: golem, donphan, aggron, bastiodon, gigalith, magnezone
 		contrary: serperior
-		Bulky mons: mantine, goodra, deelix, blissey
-		Protect users: KlingKlang, florges
+		Protect users: klinklang, florges
 		inner focus: crobat, alakazam, dragonite, annihilape
+		Bulky Mons: mantine, goodra, steelix, blissey
 		""";
 
 	private static RaidStrat current;

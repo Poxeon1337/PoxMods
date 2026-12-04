@@ -113,6 +113,8 @@ public final class Fight {
 		foeLevel = R.i(R.call(bp, "getLevel"), 1);
 		Object props = R.call(bp, "getProperties");
 		foeTera = R.str(R.call(props, "getTeraType"));
+		if (foeTera.isEmpty() && R.call(props, "getAspects") instanceof java.util.Collection<?> asp)
+			for (Object a : asp) if (String.valueOf(a).toLowerCase(java.util.Locale.ROOT).contains("stellar")) foeTera = "stellar";
 		Object aspects = R.call(props, "getAspects");
 		Object form = aspects instanceof Set<?> s ? R.call(species, "getForm", s) : null;
 		if (form == null) form = R.call(species, "getStandardForm");

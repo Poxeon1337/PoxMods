@@ -87,9 +87,11 @@ public final class RaidHud {
 		lastBoosts = boosts;
 	}
 
-	/** For the bench: stat reset seen, why, at which turn. */
+	private static String lastRound = "";
+
+	/** For the bench: stat reset seen, why, at which turn, the round the panel showed last. */
 	public static String benchState() {
-		return "statReset=" + statReset + " why='" + resetWhy + "' turn=" + turn + " resetTurn=" + resetTurn;
+		return "shown=" + lastRound + " statReset=" + statReset + " why='" + resetWhy + "' turn=" + turn + " resetTurn=" + resetTurn;
 	}
 
 	/** A chat line during a battle (raid plugins may say it there): counts as a reset when it talks about reset stats. */
@@ -145,11 +147,18 @@ public final class RaidHud {
 			String why = e.getKey().label() + (e.getValue().equals("ability") ? (seen.isEmpty() ? " (possible ability)" : " (seen)") : "");
 			(e.getKey().noFlinch() ? flinchWhy : acidWhy).add(why);
 		}
+		String tera = !BattleLog.of(f.foeName).tera.isEmpty() ? BattleLog.of(f.foeName).tera : f.foeTera;
+		// owner 2026-12-04: a Stellar Tera boss is ALWAYS the acid round (only the key overrides it)
+		boolean stellar = tera != null && tera.toLowerCase(java.util.Locale.ROOT).contains("stellar")
+			|| f.foeName.toLowerCase(java.util.Locale.ROOT).contains("stellar");
 		RaidStrat.Round round;
 		String why;
 		if (forced >= 0 && forced < s.rounds.size()) {
 			round = s.rounds.get(forced);
 			why = "chosen by hand";
+		} else if (stellar) {
+			round = s.acid();
+			why = "Tera type Stellar";
 		} else if (statReset) {
 			round = s.reset();
 			why = resetWhy.isEmpty() ? "your stat boosts were reset" : resetWhy;
@@ -160,6 +169,7 @@ public final class RaidHud {
 			round = s.normal();
 			why = "no boss list matches";
 		}
+		lastRound = round.name + " (" + why + ")";
 		int idx;
 		if (round.reset() && statReset && forced < 0) idx = Math.max(2, turn - resetTurn + 1);
 		else idx = Math.max(1, turn);
@@ -171,10 +181,11 @@ public final class RaidHud {
 		String boss = f.foeName.isEmpty() ? f.foeSpecies : f.foeName;
 		p.header(round.name.toUpperCase(), "Turn " + Math.min(idx, Math.max(1, round.turns.size())) + (repeat ? " (last again)" : ""));
 		p.row("boss", "Boss", boss, PoxPanel.TEXT_DIM, PoxPanel.TEXT);
-		String tera = !BattleLog.of(f.foeName).tera.isEmpty() ? BattleLog.of(f.foeName).tera : f.foeTera;
 		if (tera != null && !tera.isBlank()) {
-			String t = dev.pox.poxmon.cobble.Dex.typeLabel(tera);
-			p.row("tera", "Tera type", t, PoxPanel.TEXT_DIM, 0xFF000000 | dev.pox.poxmon.cobble.Dex.typeColor(t));
+			String raw = tera.contains(":") ? tera.substring(tera.indexOf(':') + 1) : tera;
+			String t = dev.pox.poxmon.cobble.Dex.typeLabel(raw);
+			if (!t.isEmpty()) t = Character.toUpperCase(t.charAt(0)) + t.substring(1);
+			p.row("tera", "Tera type", t, PoxPanel.TEXT_DIM, stellar ? Theme.CONFLICT : 0xFF000000 | dev.pox.poxmon.cobble.Dex.typeColor(t));
 		}
 		p.text("why", "Why: " + why, round.acid() ? Theme.CONFLICT : PoxPanel.TEXT_DIM);
 		if (!flinchWhy.isEmpty() && !round.reset())
