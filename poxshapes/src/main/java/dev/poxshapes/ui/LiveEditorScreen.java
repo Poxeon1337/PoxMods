@@ -34,17 +34,18 @@ import static dev.poxshapes.ui.Widgets.*;
  * for the panel (hold it, or tap it to keep the cursor). A hotbar with 9 blocks works like the creative hotbar.
  */
 public class LiveEditorScreen extends Screen {
-    static final int ADD = 0, REMOVE = 1, PICK = 2, SHAPE = 3, BLUEPRINT = 4, MOVE = 5;
-    static final String[] TOOLS = {"Place", "Remove", "Pick", "Shape", "Blueprint", "Edit"};
+    static final int ADD = 0, REMOVE = 1, PICK = 2, SHAPE = 3, BLUEPRINT = 4, MOVE = 5, AREA = 6;
+    static final String[] TOOLS = {"Place", "Remove", "Pick", "Shape", "Blueprint", "Edit", "Area"};
     static final String[] TIPS = {
             "Right click places the hotbar block (left click always removes); hold and turn to paint, Shift+click two corners to fill a box  [F]",
             "Take guide blocks out; that spot must stay empty - a block there shows red. Hold to paint, Shift = box  [X]",
             "Click a block or guide cube: its type goes into the hotbar slot (middle click works with every tool)  [Q]",
             "Place a shape there  [G]",
             "Place a saved blueprint there  [B]",
-            "Click a shape to edit it: properties, type, size, turn, mirror, colour; drag the arrows (cursor: Alt) or use the buttons to move it  [V]"};
-    static final int[] TOOL_KEYS = {70, 88, 81, 71, 66, 86};   // F X Q G B V
-    static final String[] TOOL_KEY_NAMES = {"F", "X", "Q", "G", "B", "V"};
+            "Click a shape to edit it: properties, type, size, turn, mirror, colour; drag the arrows (cursor: Alt) or use the buttons to move it  [V]",
+            "Mark an area: click two corners, then hold a wall and move the mouse to push or pull it. Save it as a blueprint, a zone or a measure  [C]"};
+    static final int[] TOOL_KEYS = {70, 88, 81, 71, 66, 86, 67};   // F X Q G B V C
+    static final String[] TOOL_KEY_NAMES = {"F", "X", "Q", "G", "B", "V", "C"};
 
     private static int tool = ADD;
     // ------------------------------------------------------------------ hotbar (9 blocks, like the creative hotbar)
@@ -244,6 +245,7 @@ public class LiveEditorScreen extends Screen {
         LiveRender.preview = List.of(); LiveRender.previewVersion++;
         LiveRender.gizmo = null;
         LiveRender.axes = false;
+        ShapeManager.markFace = -1; ShapeManager.markThrough = false;
     }
 
     @Override
@@ -496,8 +498,8 @@ public class LiveEditorScreen extends Screen {
     // ================================================================== panel
     // The editor shows a slim rail of icons (tools, undo, view, help) and ONE box: what the active tool needs.
     private static final int BOX_TOOL = 0, BOX_VIEW = 1, BOX_HELP = 2;
-    private static final int R_UNDO = 6, R_REDO = 7, R_VIEW = 8, R_HELP = 9, R_COUNT = 10;
-    private static final Icon[] RAIL_ICONS = {Icon.PLUS, Icon.ERASER, Icon.PICKER, Icon.CUBE, Icon.FOLDER, Icon.MOVE,
+    private static final int R_UNDO = 7, R_REDO = 8, R_VIEW = 9, R_HELP = 10, R_COUNT = 11;
+    private static final Icon[] RAIL_ICONS = {Icon.PLUS, Icon.ERASER, Icon.PICKER, Icon.CUBE, Icon.FOLDER, Icon.MOVE, Icon.SELECT,
             Icon.UNDO, Icon.REDO, Icon.SLIDERS, Icon.HELP};
     private static final String[] SHORT = {
             "Right click places the block of the hotbar slot.",
@@ -505,14 +507,15 @@ public class LiveEditorScreen extends Screen {
             "Click a block or guide cube: it goes into the hotbar slot.",
             "Places a whole shape where you click.",
             "Places a saved blueprint where you click.",
-            "Click a shape, then change or move it."};
+            "Click a shape, then change or move it.",
+            "Click two blocks: the corners. Then hold a wall and move the mouse to push or pull it (wheel: one block)."};
     /** Which box is open next to the rail, and whether it is open at all (click the active icon to fold it away). */
     private static int box = BOX_TOOL;
     private static boolean boxOpen = true;
 
     private int railSize() { return height < 290 ? 16 : 20; }
 
-    /** {x, y, w, h} of a rail button (0-5 tools, then undo, redo, view, help). */
+    /** {x, y, w, h} of a rail button (the tools, then undo, redo, view, help). */
     private int[] railRect(int i) {
         int b = railSize(), yy = 6 + i * (b + 2) + (i >= R_UNDO ? 5 : 0) + (i >= R_VIEW ? 5 : 0);
         return new int[]{6, yy, b, b};
@@ -532,19 +535,19 @@ public class LiveEditorScreen extends Screen {
     }
 
     private String railName(int i) {
-        return i < 6 ? TOOLS[i] + "  [" + TOOL_KEY_NAMES[i] + "]" : i == R_UNDO ? "Undo  [Ctrl+Z]" : i == R_REDO ? "Redo  [Ctrl+Y]"
+        return i < TOOLS.length ? TOOLS[i] + "  [" + TOOL_KEY_NAMES[i] + "]" : i == R_UNDO ? "Undo  [Ctrl+Z]" : i == R_REDO ? "Redo  [Ctrl+Y]"
                 : i == R_VIEW ? "View and flight" : "Keys and help";
     }
 
     private String railTip(int i) {
-        return i < 6 ? TIPS[i] : i == R_UNDO ? "Undo the last step  [Ctrl+Z, Backspace or mouse back button]"
+        return i < TOOLS.length ? TIPS[i] : i == R_UNDO ? "Undo the last step  [Ctrl+Z, Backspace or mouse back button]"
                 : i == R_REDO ? "Do it again  [Ctrl+Y or mouse forward button]"
                 : i == R_VIEW ? "Flight speed, how the cubes look, controls, clear all edits" : "All keys of the live editor";
     }
 
     private void railClick(int i) {
         Sounds.click();
-        if (i < 6) {
+        if (i < TOOLS.length) {
             if (tool == i && box == BOX_TOOL) boxOpen = !boxOpen; else boxOpen = true;
             tool = i; corner = null; box = BOX_TOOL;
         } else if (i == R_UNDO) { undoLast(); return; }
@@ -572,7 +575,7 @@ public class LiveEditorScreen extends Screen {
         int hov = lookMode ? -1 : railAt(mx, my);
         for (int i = 0; i < R_COUNT; i++) {
             int[] q = railRect(i);
-            boolean act = i < 6 ? tool == i : i == R_VIEW ? box == BOX_VIEW && boxOpen : i == R_HELP && box == BOX_HELP && boxOpen;
+            boolean act = i < TOOLS.length ? tool == i : i == R_VIEW ? box == BOX_VIEW && boxOpen : i == R_HELP && box == BOX_HELP && boxOpen;
             boolean off = (i == R_UNDO && undo.isEmpty()) || (i == R_REDO && redo.isEmpty());
             Ui.box(c, q[0], q[1], q[2], q[3], a(act ? SELECTED : hov == i && !off ? ROW_HOVER : PANEL_LIGHT), a(act ? ACCENT : PANEL_BORDER));
             int col = off ? TEXT_MUTED : act ? WHITE : TEXT;
@@ -627,6 +630,7 @@ public class LiveEditorScreen extends Screen {
                 case PICK -> slotRow();
                 case SHAPE -> shapeSection();
                 case BLUEPRINT -> blueprintSection();
+                case AREA -> areaSection();
                 default -> selectSection();
             }
         }
@@ -660,7 +664,7 @@ public class LiveEditorScreen extends Screen {
                 : new String[][]{{"Right drag", "look around"}, {"Left click", "use the tool"}, {"Middle click", "pick a block"}};
         String[][] more = {{"W A S D", "fly"}, {"Space / Shift", "up / down"}, {"Ctrl", "fast"}, {"Ctrl + wheel", "speed"},
                 {"1-9 / wheel", "hotbar slot"}, {"E", "edit the hotbar"}, {"+ / -", "brush size"}, {"Shift + click", "two corners: box"},
-                {"F X Q G B V", "tools"}, {"Tab", "next tool"}, {"R", "turn"}, {"Ctrl+Z / Y", "undo / redo"}, {"Esc", "done"}};
+                {"F X Q G B V C", "tools"}, {"Area: hold a wall", "push / pull it"}, {"Tab", "next tool"}, {"R", "turn"}, {"Ctrl+Z / Y", "undo / redo"}, {"Esc", "done"}};
         for (String[][] part : new String[][][]{keys, more}) for (String[] k : part) panel.add(new Info(k[0], () -> k[1], () -> ACCENT_LIGHT), 9);
     }
 
@@ -713,6 +717,107 @@ public class LiveEditorScreen extends Screen {
         ShapeCatalog.paramWidgets(panel, t, () -> shapeVoxKey = null);
         panel.header("Block");
         brushSection(false);
+    }
+
+    // ------------------------------------------------------------------ area: mark it, move its walls, save it
+    private static String areaName = "";
+    /** The wall that is held (-1 none), the button that holds it, where it was grabbed, the corners before. */
+    private int areaDrag = -1, areaButton = -1;
+    private double[] areaGrabPoint;
+    private int[] areaWasA, areaWasB;
+    private long areaTick;
+
+    private void areaSection() {
+        panel.label(() -> { String m = ShapeManager.measure(); return m != null ? m : ShapeManager.markA == null ? "No corner yet" : "Corner A set - click the other one"; },
+                () -> ShapeManager.measure() != null ? TEXT : TEXT_MUTED);
+        panel.label(() -> ShapeManager.capturing() ? "Saving...  " + ShapeManager.captureProgress() + " %"
+                : ShapeManager.markA != null && ShapeManager.markB != null ? Ui.num(AreaBox.volume(ShapeManager.markA, ShapeManager.markB)) + " blocks"
+                + (ShapeManager.markFace >= 0 ? "  \u00b7  " + AreaBox.WALLS[ShapeManager.markFace] : "") : "", () -> ShapeManager.capturing() ? ACCENT_LIGHT : TEXT_DIM);
+        panel.add(new TextInput(() -> areaName, v -> areaName = v, 32).labeled("Name", "e.g. Windmill").tip("Name of the blueprint or zone"), 18);
+        panel.row(16, new Btn("Save blueprint", () -> ShapeManager.startCapture(areaName, Settings.capturePlants)).accent()
+                .enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null && !ShapeManager.capturing())
+                .tip("Saves all blocks inside the area as a blueprint with this name"));
+        panel.add(new Toggle("Plants & water", () -> Settings.capturePlants, v -> { Settings.capturePlants = v; ShapeManager.markDirty(); })
+                .tip("The blueprint also keeps flowers, grass, carpets, snow and fluids"), 16);
+        panel.row(16, new Btn("Zone", () -> {
+            Plan.addZone(areaName.isBlank() ? "Zone " + (Plan.zones.size() + 1) : areaName.trim(), "", ShapeManager.markA, ShapeManager.markB);
+            say("Zone made");
+        }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Makes a zone of the area (shown in the world and in the plan)"),
+                new Btn("Measure", () -> { Plan.keepMeasure(ShapeManager.markA, ShapeManager.markB); say("Measure kept"); })
+                        .enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Keeps the distance between the corners as a measure"));
+        panel.row(16, new Btn("New area", () -> {
+            int[] a = ShapeManager.markA, b = ShapeManager.markB;
+            if (a == null && b == null) return;
+            push(() -> { ShapeManager.markA = a; ShapeManager.markB = b; });
+            ShapeManager.clearMarks();
+            buildPanel();
+        }).enabled(() -> ShapeManager.markA != null || ShapeManager.markB != null).tip("Takes the corners away: click two new ones"));
+    }
+
+    /** A click on a block: first corner, second corner, after that the area grows to take the block in. */
+    private void areaCorner(Hit h) {
+        int[] p = {h.x, h.y, h.z}, a = ShapeManager.markA, b = ShapeManager.markB;
+        if (a == null) ShapeManager.markA = p;
+        else if (b == null) ShapeManager.markB = p;
+        else {
+            int[][] box = AreaBox.sorted(a, b);
+            for (int k = 0; k < 3; k++) { box[0][k] = Math.min(box[0][k], p[k]); box[1][k] = Math.max(box[1][k], p[k]); }
+            ShapeManager.markA = box[0]; ShapeManager.markB = box[1];
+        }
+        push(() -> { ShapeManager.markA = a; ShapeManager.markB = b; });
+        Sounds.click();
+        String m = ShapeManager.measure();
+        say(m != null ? m : "Corner A set - click the other corner");
+        buildPanel();
+    }
+
+    /** Takes hold of the wall under the cursor. @return false if there is none (the click sets a corner then) */
+    private boolean areaGrab(int button, double mx, double my) {
+        int[] a = ShapeManager.markA, b = ShapeManager.markB;
+        double[] w = AreaBox.wallAt(a, b, mouseRay(mx, my), 512);
+        if (w == null) return false;
+        areaWasA = a; areaWasB = b;
+        int[][] box = AreaBox.sorted(a, b);
+        ShapeManager.markA = box[0]; ShapeManager.markB = box[1];
+        areaDrag = (int) w[0]; areaButton = button;
+        areaGrabPoint = new double[]{w[1], w[2], w[3]};
+        pressButton = -1;
+        Sounds.click();
+        return true;
+    }
+
+    private void areaPull(double mx, double my) {
+        if (areaDrag < 0 || areaGrabPoint == null || ShapeManager.markA == null || ShapeManager.markB == null) return;
+        double to = AreaBox.pull(areaGrabPoint, areaDrag / 2, mouseRay(mx, my));
+        if (Double.isNaN(to)) return;
+        if (AreaBox.setWall(ShapeManager.markA, ShapeManager.markB, areaDrag, to) && System.currentTimeMillis() - areaTick > 60) {
+            areaTick = System.currentTimeMillis();
+            Sounds.hover();
+        }
+    }
+
+    private void areaRelease() {
+        int[] a = areaWasA, b = areaWasB;
+        areaDrag = -1; areaButton = -1; areaGrabPoint = null;
+        if (a != null && b != null && ShapeManager.markA != null && AreaBox.volume(a, b) != AreaBox.volume(ShapeManager.markA, ShapeManager.markB)) {
+            push(() -> { ShapeManager.markA = a; ShapeManager.markB = b; });
+            say(ShapeManager.measure());
+        }
+        buildPanel();
+    }
+
+    /** Mouse wheel on a wall: one block out or in. */
+    private void areaNudge(int wall, int out) {
+        int[] a = ShapeManager.markA, b = ShapeManager.markB;
+        if (a == null || b == null) return;
+        int[][] box = AreaBox.sorted(a, b);
+        int k = wall / 2;
+        boolean high = (wall & 1) == 1;
+        if (!AreaBox.setWall(box[0], box[1], wall, high ? box[1][k] + 1 + out : box[0][k] - out)) return;
+        ShapeManager.markA = box[0]; ShapeManager.markB = box[1];
+        push(() -> { ShapeManager.markA = a; ShapeManager.markB = b; });
+        Sounds.hover();
+        say(ShapeManager.measure(), TEXT_DIM);
     }
 
     private void blueprintSection() {
@@ -981,6 +1086,7 @@ public class LiveEditorScreen extends Screen {
         switch (tool) {
             case ADD, REMOVE -> { }   // done by startPaint (press)
             case PICK -> pickFrom(h);
+            case AREA -> areaCorner(h);
             case SHAPE -> {
                 ShapeType t = shapeType();
                 Shape s = ShapeManager.add(t);
@@ -1037,6 +1143,9 @@ public class LiveEditorScreen extends Screen {
     /** Hover / target / preview overlays for the world renderer. */
     private void updateOverlays(int mx, int my, boolean overPanel) {
         hit = overPanel || looking ? null : pick(mx, my);
+        ShapeManager.markThrough = tool == AREA;
+        double[] wall = tool != AREA || overPanel || looking ? null : AreaBox.wallAt(ShapeManager.markA, ShapeManager.markB, mouseRay(mx, my), 512);
+        ShapeManager.markFace = tool != AREA ? -1 : areaDrag >= 0 ? areaDrag : wall == null ? -1 : (int) wall[0];
         LiveRender.hover = hit == null || !Settings.liveOutline ? null : new int[]{hit.x, hit.y, hit.z};
         LiveRender.target = null;
         LiveRender.axes = tool == MOVE;
@@ -1375,6 +1484,7 @@ public class LiveEditorScreen extends Screen {
         int ax = (int) aimX(mx0), ay = (int) aimY(my0);
         boolean overPanel = !lookMode && (panel.inside(mx, my) || panel.overlayOpen() || hotbarSlotAt(mx, my) >= 0 || overRail(mx, my) || overChip(mx, my));
         if (paintButton >= 0) paintTick(ax, ay);
+        if (areaDrag >= 0) areaPull(ax, ay);
         updateOverlays(ax, ay, overPanel);
         if (corner != null && hit != null) {
             int[] p = cornerTool == ADD ? new int[]{hit.ax(), hit.ay(), hit.az()} : new int[]{hit.x, hit.y, hit.z};
@@ -1413,12 +1523,14 @@ public class LiveEditorScreen extends Screen {
         else if (hov != null && hov.tip != null) { hint = hov.tip; col = ACCENT_LIGHT; }
         else if (lookMode) {
             hint = "Right click: " + TOOLS[tool].toLowerCase(Locale.ROOT) + "  \u00b7  Left click: remove  \u00b7  Alt: cursor (icons on the left)  \u00b7  Esc: done";
+            if (tool == AREA) hint = "Click: corner  \u00b7  Hold a wall and look: push or pull it  \u00b7  Wheel on a wall: one block  \u00b7  Alt: cursor  \u00b7  Esc: done";
             col = TEXT_MUTED;
         } else if (Settings.liveCreative) {
             hint = "Cursor: click the icons on the left  \u00b7  ? shows all keys  \u00b7  tap Alt: back to mouse look  \u00b7  Esc: done";
             col = TEXT_MUTED;
         } else {
             hint = "Left click: " + TOOLS[tool].toLowerCase(Locale.ROOT) + "  \u00b7  Right drag: look  \u00b7  W A S D: fly  \u00b7  ? shows all keys  \u00b7  Esc: done";
+            if (tool == AREA) hint = "Click: corner  \u00b7  Hold a wall: push or pull it  \u00b7  Wheel on a wall: one block  \u00b7  Right drag: look  \u00b7  Esc: done";
             col = TEXT_MUTED;
         }
         Ui.text(c, Ui.fit(hint, width - 16), 8, fy, col);
@@ -1450,11 +1562,12 @@ public class LiveEditorScreen extends Screen {
         }
         panel.blur();
         double ax = aimX(mx), ay = aimY(my);
+        if (tool == AREA && (button == 0 || (button == 1 && (lookMode || Settings.liveCreative))) && areaGrab(button, ax, ay)) return true;
         if (lookMode) {
             // creative: right = tool (place), left = remove, middle = pick; everything happens on press
             Hit h = pick(ax, ay);
             if (button == 2) { if (h != null) pickFrom(h); return true; }
-            int t = button == 0 ? REMOVE : tool;
+            int t = button == 0 && tool != AREA ? REMOVE : tool;
             if (t == ADD || t == REMOVE) startPaint(button, t, h);
             else { corner = null; click(h); }
             return true;
@@ -1463,7 +1576,7 @@ public class LiveEditorScreen extends Screen {
             // same buttons as without the cursor (like in the game): left removes, right uses the tool, middle picks
             Hit h = pick(mx, my);
             if (button == 2) { if (h != null) pickFrom(h); return true; }
-            int t = button == 0 ? REMOVE : tool;
+            int t = button == 0 && tool != AREA ? REMOVE : tool;
             if (t == ADD || t == REMOVE) startPaint(button, t, h);
             else { corner = null; click(h); }
             return true;
@@ -1508,6 +1621,7 @@ public class LiveEditorScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         panel.release();
+        if (areaDrag >= 0 && button == areaButton) { areaRelease(); return true; }
         if (button == paintButton) { endPaint(); return true; }
         if (lookMode) return true;
         if (button != pressButton) return true;
@@ -1540,6 +1654,7 @@ public class LiveEditorScreen extends Screen {
             say("Flight speed " + Math.round(Settings.liveSpeed) + " blocks/s", TEXT_DIM);
             return true;
         }
+        if (tool == AREA && v != 0 && areaDrag < 0 && ShapeManager.markFace >= 0) { areaNudge(ShapeManager.markFace, v > 0 ? 1 : -1); return true; }
         if (v != 0) { selectSlot(Settings.liveSlot + (v > 0 ? -1 : 1)); buildPanel(); }
         return true;
     }

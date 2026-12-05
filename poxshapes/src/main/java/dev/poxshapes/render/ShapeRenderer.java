@@ -550,6 +550,16 @@ public final class ShapeRenderer {
                 quadBoth(bb, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, fa, fr, fg, fb);
                 quadBoth(bb, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, fa, fr, fg, fb);
                 quadBoth(bb, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0, fa, fr, fg, fb);
+                int ha = 84;                                           // the wall under the cursor (live editor, area tool)
+                switch (ShapeManager.markFace) {
+                    case 0 -> quadBoth(bb, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, ha, fr, fg, fb);
+                    case 1 -> quadBoth(bb, x1, y0, z0, x1, y0, z1, x1, y1, z1, x1, y1, z0, ha, fr, fg, fb);
+                    case 2 -> quadBoth(bb, x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, ha, fr, fg, fb);
+                    case 3 -> quadBoth(bb, x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1, ha, fr, fg, fb);
+                    case 4 -> quadBoth(bb, x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0, ha, fr, fg, fb);
+                    case 5 -> quadBoth(bb, x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, ha, fr, fg, fb);
+                    default -> { }
+                }
             }
             if (a != null) marker(bb, a, cam, 'A', MARK_A, rx, rz);
             if (b != null) marker(bb, b, cam, 'B', MARK_B, rx, rz);
@@ -557,7 +567,7 @@ public final class ShapeRenderer {
             if (built == null) return;
             MARKS.upload(built);
         }
-        forceDepth(true);   // hidden behind blocks, like real things in the world
+        forceDepth(!ShapeManager.markThrough);   // hidden behind blocks, like real things in the world (not while its walls are moved)
         RenderSystem.disableCull();
         MARKS.draw(view, proj, shader);
         RenderSystem.enableCull();

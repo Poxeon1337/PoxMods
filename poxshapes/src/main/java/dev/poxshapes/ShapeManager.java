@@ -1015,6 +1015,10 @@ public final class ShapeManager {
     // ------------------------------------------------------------------ measure
     /** Two marked blocks: used by "Fit between" and for measuring. */
     public static int[] markA, markB;
+    /** The wall of the marked area that is under the cursor in the live editor (-1 none; see AreaBox.WALLS). */
+    public static int markFace = -1;
+    /** While the live editor's area tool is open the marked area shows through blocks. */
+    public static boolean markThrough;
 
     public static int[] crosshairBlock() {
         MinecraftClient mc = MinecraftClient.getInstance();
