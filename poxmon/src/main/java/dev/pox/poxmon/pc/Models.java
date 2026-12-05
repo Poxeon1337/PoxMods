@@ -108,8 +108,11 @@ public final class Models {
 			MatrixStack ms = g.getMatrices();
 			ms.push();
 			pushed = true;
-			ms.translate(x + size / 2.0, y + size * (0.5 - 0.46 * zoom), z);
-			ms.scale(2.5f * k, 2.5f * k, 1f);
+			// depth scaled like width and height (owner 2026-12-05: textures flickered on the big stage model): with
+			// z kept at 1 a model 10x the slot size was squashed flat, and its layers (eyes, overlays) fought for the
+			// same depth. Moved forward by about half its depth so its back stays in front of the place's background.
+			ms.translate(x + size / 2.0, y + size * (0.5 - 0.46 * zoom), z + 12.0 * k);
+			ms.scale(2.5f * k, 2.5f * k, 2.5f * k);
 			Quaternionf rot = rotation();
 			// (renderable, matrices, rotation, poseType*, state, partialTicks, scale, transform*, bool*, 6 floats*, int*, mask, marker)
 			m.invoke(null, renderable, ms, rot, null, state, animate ? partialTicks : 0f, 4.5f, null, false,
