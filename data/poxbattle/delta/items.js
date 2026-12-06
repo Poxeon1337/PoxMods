@@ -1,4 +1,4 @@
-// Built from Delta Showdown (github.com/deadslayer9000/pokemon-showdown, MIT licence, see LICENSE-delta-showdown) at 2026-11-30
+// Built from Delta Showdown (github.com/deadslayer9000/pokemon-showdown, MIT licence, see LICENSE-delta-showdown) at 2026-12-06
 exports.BattleItems = {abilityshield:{name:"Ability Shield",spritenum:746,fling:{basePower:30},ignoreKlutz:true,num:1881,gen:9,shortDesc:"Holder's Ability cannot be changed, suppressed, or ignored by any effect.",desc:"Holder's Ability cannot be changed, suppressed, or ignored by any effect."},
 abomasite:{name:"Abomasite",spritenum:575,megaStone:{Abomasnow:"Abomasnow-Mega"},itemUser:["Abomasnow"],num:674,gen:6,isNonstandard:"Past",shortDesc:"If held by an Abomasnow, this item allows it to Mega Evolve in battle.",desc:"If held by an Abomasnow, this item allows it to Mega Evolve in battle."},
 absolite:{name:"Absolite",spritenum:576,megaStone:{Absol:"Absol-Mega"},itemUser:["Absol"],num:677,gen:6,isNonstandard:"Past",shortDesc:"If held by an Absol, this item allows it to Mega Evolve in battle.",desc:"If held by an Absol, this item allows it to Mega Evolve in battle."},
@@ -934,4 +934,25 @@ grassystinger:{name:"Grassy Stinger",spritenum:292,onTakeItem(item, pokemon, sou
                 return false;
             }
             return true;
-        },itemUser:["Silent Sting"],num:-56,shortDesc:"If held by a Silent Sting, its Titan Buster is Grass type.",desc:"If held by a Silent Sting, its Titan Buster is Grass type."}};
+        },itemUser:["Silent Sting"],num:-56,shortDesc:"If held by a Silent Sting, its Titan Buster is Grass type.",desc:"If held by a Silent Sting, its Titan Buster is Grass type."},
+regicore:{name:"Regicore",spritenum:743,onTakeItem(item, pokemon, source) {
+            if ((source && source.baseSpecies.num === 486) || pokemon.baseSpecies.num === 486) {
+                return false;
+            }
+            return true;
+        },onBasePowerPriority:15,onBasePower(basePower, user, target, move) {
+            if (user.baseSpecies.name === ("Regigigas")) {
+                return this.chainModify([4505, 4096]);
+            }
+        },itemUser:["Regigigas"],num:-57,shortDesc:"Regigigas: Nullifies Slow Start, 1.1x power attacks.",desc:"Regigigas: Nullifies Slow Start, 1.1x power attacks."},
+planetorb:{name:"Planet Orb",spritenum:390,onSwitchInPriority:-1,onSwitchIn(pokemon) {
+            if (pokemon.isActive &&
+                pokemon.baseSpecies.name === "Regigigas" &&
+                !pokemon.transformed) {
+                pokemon.formeChange("Regigigas-Primal", this.effect, true);
+            }
+        },onTakeItem(item, source) {
+            if (source.baseSpecies.baseSpecies === "Regigigas")
+                return false;
+            return true;
+        },itemUser:["Regigigas"],isPrimalOrb:true,num:-58,shortDesc:"If held by a Regigigas, this item triggers its Primal Reversion in battle.",desc:"If held by a Regigigas, this item triggers its Primal Reversion in battle."}};

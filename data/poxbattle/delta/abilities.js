@@ -1,4 +1,4 @@
-// Built from Delta Showdown (github.com/deadslayer9000/pokemon-showdown, MIT licence, see LICENSE-delta-showdown) at 2026-11-30
+// Built from Delta Showdown (github.com/deadslayer9000/pokemon-showdown, MIT licence, see LICENSE-delta-showdown) at 2026-12-06
 exports.BattleAbilities = {noability:{isNonstandard:"Past",flags:{},name:"No Ability",rating:0.1,num:0,shortDesc:"Does nothing.",desc:"Does nothing."},
 abyssalneigh:{onSourceAfterFaint(length, target, source, effect) {
             if (effect && effect.effectType === "Move") {
@@ -724,7 +724,7 @@ steamforged:{onDamagePriority:1,onDamage(damage, target, source, effect) {
             }
         },flags:{},name:"Steamforged",rating:4,num:-71,desc:"This Pokemon is immune to burn damage.",shortDesc:"This Pokemon is immune to burn damage."},
 flareboost:{onBasePowerPriority:19,flags:{},name:"Flare Boost",rating:2,num:138,desc:"While this Pokemon is burned, the power of its special attacks is multiplied by 1.5.",shortDesc:"While this Pokemon is burned, its special attacks have 1.5x power."},
-flashfire:{condition:{noCopy:true,onModifyAtkPriority:5,onModifySpAPriority:5},flags:{breakable:1},name:"Flash Fire",rating:3.5,num:18,desc:"This Pokemon is immune to Fire-type moves. The first time it is hit by a Fire-type move, its offensive stat is multiplied by 1.5 while using a Fire-type attack as long as it remains active and has this Ability. If this Pokemon is frozen, it cannot be defrosted by Fire-type attacks.",shortDesc:"This Pokemon's Fire attacks do 1.5x damage if hit by one Fire move; Fire immunity."},
+flashfire:{condition:{noCopy:true,onModifyAtkPriority:5,onModifySpAPriority:5},flags:{breakable:1},name:"Flash Fire",rating:3.5,num:18,shortDesc:"Fire immunity; hit by a Fire move: Fire Boost (1.5x Fire attacks), kept after Mega Evolving.",desc:"This Pokemon is immune to Fire-type moves. The first time it is hit by a Fire-type move, it gets the Fire Boost status: its Fire-type attacks have 1.5x power. Fire Boost stays while this Pokemon is on the field, also after it Mega Evolves."},
 flowergift:{onSwitchInPriority:-2,onAllyModifyAtkPriority:3,onAllyModifySpDPriority:4,flags:{failroleplay:1,noreceiver:1,noentrain:1,notrace:1,breakable:1},name:"Flower Gift",rating:1,num:122,desc:"If this Pokemon is a Cherrim and Sunny Day is active, it changes to Sunshine Form and the Attack and Special Defense of it and its allies are multiplied by 1.5. These effects are prevented if the Pokemon is holding a Utility Umbrella.",shortDesc:"If user is Cherrim and Sunny Day is active, it and allies' Attack and Sp. Def are 1.5x."},
 flowerveil:{flags:{breakable:1},name:"Flower Veil",rating:0,num:166,desc:"Grass-type Pokemon on this Pokemon's side cannot have their stat stages lowered by other Pokemon or have a non-volatile status condition inflicted on them by other Pokemon.",shortDesc:"This side's Grass types can't have stats lowered or status inflicted by other Pokemon."},
 fluffy:{flags:{breakable:1},name:"Fluffy",rating:3.5,num:218,desc:"This Pokemon receives 1/2 damage from contact moves, but double damage from Fire moves.",shortDesc:"This Pokemon takes 1/2 damage from contact moves, 2x damage from Fire moves."},
@@ -799,7 +799,7 @@ hadroncell:{onBasePower(basepower, move, pokemon, target) {
         },flags:{},name:"Hadron Cell",rating:3,num:-77,shortDesc:"If Electric Terrain is active, offensive moves deal 1.3x damage.",desc:"If Electric Terrain is active, offensive moves deal 1.3x damage."},
 hadronengine:{onModifySpAPriority:5,flags:{},name:"Hadron Engine",rating:4.5,num:289,shortDesc:"On switch-in, summons Electric Terrain. During Electric Terrain, Sp. Atk is 1.3333x.",desc:"On switch-in, summons Electric Terrain. During Electric Terrain, Sp. Atk is 1.3333x."},
 harvest:{onResidualOrder:28,onResidualSubOrder:2,flags:{},name:"Harvest",rating:2.5,num:139,desc:"If the last item this Pokemon used is a Berry, there is a 50% chance it gets restored at the end of each turn. If Sunny Day is active, this chance is 100%.",shortDesc:"If last item used is a Berry, 50% chance to restore it each end of turn. 100% in Sun."},
-healer:{onResidualOrder:5,onResidualSubOrder:3,flags:{},name:"Healer",rating:0,num:131,desc:"30% chance this Pokemon's ally has its non-volatile status condition cured at the end of each turn.",shortDesc:"30% chance this Pokemon's ally has its status cured at the end of each turn."},
+healer:{onResidualOrder:5,onResidualSubOrder:3,flags:{},name:"Healer",rating:0,num:131,shortDesc:"50% chance each adjacent ally has its status cured at the end of each turn.",desc:"There is a 50% chance of curing an adjacent ally's non-volatile status condition at the end of each turn."},
 heatproof:{onSourceModifyAtkPriority:6,onSourceModifySpAPriority:5,flags:{breakable:1},name:"Heatproof",rating:2,num:85,desc:"If a Pokemon uses a Fire-type attack against this Pokemon, that Pokemon's offensive stat is halved when calculating the damage to this Pokemon. This Pokemon takes half of the usual burn damage, rounded down.",shortDesc:"Fire damage against this Pokemon is dealt with 1/2 offensive stat; 1/2 burn damage."},
 heavymetal:{onModifyWeightPriority:1,flags:{breakable:1},name:"Heavy Metal",rating:0,num:134,desc:"This Pokemon's weight is doubled. This effect is calculated after the effect of Autotomize, and before the effect of Float Stone.",shortDesc:"This Pokemon's weight is doubled."},
 helixnebula:{flags:{},name:"Helix Nebula",rating:2,num:-1,onFaint(pokemon) {
@@ -936,7 +936,7 @@ monarchspole:{onModifyMove(move) {
             if (effect && effect.effectType === "Move") {
                 this.boost({ spe: length }, source);
             }
-        },flags:{},name:"Monarch's Pole",rating:2,num:-28,shortDesc:"+1 Speed when KOing a Pokemon. Moves no longer make contact.",desc:"+1 Speed when KOing a Pokemon. Moves no longer make contact."},
+        },flags:{},name:"Monarch's Pole",rating:2,num:-28,shortDesc:"+1 Speed when KOing a Pokemon.",desc:"+1 Speed when KOing a Pokemon."},
 moody:{onResidualOrder:28,onResidualSubOrder:2,flags:{},name:"Moody",rating:5,num:141,desc:"This Pokemon has a random stat, other than accuracy or evasiveness, raised by 2 stages and another stat lowered by 1 stage at the end of each turn.",shortDesc:"Boosts a random stat (except accuracy/evasion) +2 and another stat -1 every turn."},
 moonwake:{onSwitchInPriority:2,onSwitchIn(pokemon) {
             this.add("-ability", pokemon, "Moonwake");
@@ -1539,7 +1539,7 @@ spicyspray:{isNonstandard:"Future",onDamagingHit(damage, target, source, move) {
         },flags:{},name:"Spicy Spray",rating:3,num:318,shortDesc:"If this Pokemon is hit by an attack, the attacker becomes burned.",desc:"If this Pokemon is hit by an attack, the attacker becomes burned."},
 stakeout:{onModifyAtkPriority:5,onModifySpAPriority:5,flags:{},name:"Stakeout",rating:4.5,num:198,shortDesc:"This Pokemon's offensive stat is doubled against a target that switched in this turn.",desc:"This Pokemon's offensive stat is doubled against a target that switched in this turn."},
 stall:{onFractionalPriority:-0.1,flags:{},name:"Stall",rating:-1,num:100,shortDesc:"This Pokemon moves last among Pokemon using the same or greater priority moves.",desc:"This Pokemon moves last among Pokemon using the same or greater priority moves."},
-stalwart:{onModifyMovePriority:1,flags:{},name:"Stalwart",rating:0,num:242,shortDesc:"This Pokemon's moves cannot be redirected to a different target by any effect.",desc:"This Pokemon's moves cannot be redirected to a different target by any effect."},
+stalwart:{onModifyMovePriority:1,flags:{},name:"Stalwart",rating:0,num:242,shortDesc:"This Pokemon's moves ignore redirection and the target's substitute.",desc:"This Pokemon's moves cannot be redirected to a different target by any effect, and they ignore the target's substitute."},
 stamina:{flags:{},name:"Stamina",rating:4,num:192,shortDesc:"This Pokemon's Defense is raised by 1 stage after it is damaged by a move.",desc:"This Pokemon's Defense is raised by 1 stage after it is damaged by a move."},
 stancechange:{onModifyMovePriority:1,flags:{failroleplay:1,noreceiver:1,noentrain:1,notrace:1,failskillswap:1,cantsuppress:1},name:"Stance Change",rating:4,num:176,desc:"If this Pokemon is an Aegislash, it changes to Blade Forme before using an attacking move, and changes to Shield Forme before using King's Shield.",shortDesc:"If Aegislash, changes Forme to Blade before attacks and Shield before King's Shield."},
 static:{flags:{},name:"Static",rating:2,num:9,shortDesc:"30% chance a Pokemon making contact with this Pokemon will be paralyzed.",desc:"30% chance a Pokemon making contact with this Pokemon will be paralyzed."},
@@ -1658,7 +1658,7 @@ thickfat:{onSourceModifyAtkPriority:6,onSourceModifySpAPriority:5,flags:{breakab
 tintedlens:{flags:{},name:"Tinted Lens",rating:4,num:110,shortDesc:"This Pokemon's attacks that are not very effective on a target deal double damage.",desc:"This Pokemon's attacks that are not very effective on a target deal double damage."},
 torrent:{onModifyAtkPriority:5,onModifySpAPriority:5,flags:{},name:"Torrent",rating:2,num:67,desc:"When this Pokemon has 1/3 or less of its maximum HP, rounded down, its offensive stat is multiplied by 1.5 while using a Water-type attack.",shortDesc:"At 1/3 or less of its max HP, this Pokemon's offensive stat is 1.5x with Water attacks."},
 toughclaws:{onBasePowerPriority:21,flags:{},name:"Tough Claws",rating:3.5,num:181,shortDesc:"This Pokemon's contact moves have their power multiplied by 1.3.",desc:"This Pokemon's contact moves have their power multiplied by 1.3."},
-toxicboost:{onBasePowerPriority:19,flags:{},name:"Toxic Boost",rating:3,num:137,desc:"While this Pokemon is poisoned, the power of its physical attacks is multiplied by 1.5.",shortDesc:"While this Pokemon is poisoned, its physical attacks have 1.5x power."},
+toxicboost:{onBasePowerPriority:19,flags:{},name:"Toxic Boost",rating:3,num:137,shortDesc:"While this Pokemon is poisoned, its physical attacks have 2x power.",desc:"While this Pokemon is poisoned, the power of its physical attacks is multiplied by 2."},
 toxicchain:{flags:{},name:"Toxic Chain",rating:4.5,num:305,desc:"This Pokemon's attacks have a 30% chance of badly poisoning. This effect comes before a move's inherent secondary effect chance.",shortDesc:"This Pokemon's attacks have a 30% chance of badly poisoning."},
 toxicdebris:{flags:{},name:"Toxic Debris",rating:3.5,num:295,shortDesc:"If this Pokemon is hit by a physical attack, Toxic Spikes are set on the opposing side.",desc:"If this Pokemon is hit by a physical attack, Toxic Spikes are set on the opposing side."},
 trace:{flags:{failroleplay:1,noreceiver:1,noentrain:1,notrace:1},name:"Trace",rating:2.5,num:36,desc:"On switch-in, this Pokemon copies a random opposing Pokemon's Ability. Abilities that cannot be copied are As One, Battle Bond, Comatose, Commander, Disguise, Embody Aspect, Flower Gift, Forecast, Hunger Switch, Ice Face, Illusion, Imposter, Multitype, Neutralizing Gas, Poison Puppeteer, Power Construct, Power of Alchemy, Protosynthesis, Quark Drive, Receiver, RKS System, Schooling, Shields Down, Stance Change, Teraform Zero, Tera Shell, Tera Shift, Trace, Zen Mode, and Zero to Hero. If no opposing Pokemon has an Ability that can be copied, this Ability will activate as soon as one does.",shortDesc:"On switch-in, or when it can, this Pokemon copies a random adjacent foe's Ability."},
@@ -2431,7 +2431,7 @@ afterburner:{onBasePowerPriority:21,onBasePower(basePower, source, target, move)
                 this.debug("Afterburner boost");
                 return this.chainModify([5325, 4096]);
             }
-        },flags:{},name:"Afterburner",rating:3,num:-126,shortDesc:"Ungrounded: STAB attacks deal 1.3x damage to grounded targets.",desc:"Ungrounded: STAB attacks deal 1.3x damage to grounded targets."},
+        },flags:{},name:"Afterburner",rating:3,num:-126,shortDesc:"Ungrounded: STAB attacks and Techno Beam deal 1.3x damage to grounded targets.",desc:"Ungrounded: STAB attacks and Techno Beam deal 1.3x damage to grounded targets."},
 skyward:{onSourceAccuracy(accuracy, target, source) {
             const weather = source.effectiveWeather();
             if ([
@@ -2483,32 +2483,31 @@ machinabond:{onAfterUseItem(item, pokemon) {
         },onModifyMove(move, attacker) {
             if (move.id === 'gigatonhammer' && attacker.species.name === 'Tinkaton-Machina' && !attacker.transformed) {
                 move.basePower = 140;
-                if (move.flags['cantusetwice']) {
-                    delete move.flags['cantusetwice'];
-                }
+                delete move.flags['cantusetwice'];
             }
-        },flags:{},name:"Machina Bond",rating:4,num:-130},
+        },flags:{},name:"Machina Bond",rating:4,num:-130,desc:"If this Pokemon is Tinkaton and it uses an item, it becomes Tinkaton-Machina. After transforming, Gigaton Hammer's power changes to 140 and it no longer needs to recharge.",shortDesc:"Item used: becomes Tinkaton-Machina. Gigaton Hammer: no recharge, 140 BP."},
 prowlbond:{onFoeSwitchOut(pokemon) {
-            let source = this.activePokemon;
-            if ((source.species.id === "luxraybond" ||
-                (source.species.id === "luxray" &&
-                    source.ability === "prowlbond")) &&
-                source.hp &&
-                !source.transformed) {
-                this.add('-activate', source, 'ability: Prowl Bond');
-                source.formeChange("Luxray-Prowl", this.effect, true);
+            let possibleSource = pokemon.adjacentFoes();
+            for (const source of possibleSource) {
+                if ((source.species.id === "luxraybond" ||
+                    (source.species.id === "luxray" && source.ability === "prowlbond")) &&
+                    source.hp &&
+                    !source.transformed) {
+                    this.add('-activate', source, 'ability: Prowl Bond');
+                    source.formeChange("Luxray-Prowl", this.effect, true);
+                }
             }
         },onModifyMove(move, attacker) {
             if (move.id === 'wildcharge' && attacker.species.name === 'Luxray-Prowl' && !attacker.transformed) {
                 move.basePower = 85;
                 delete move.recoil;
             }
-        },flags:{},name:"Prowl Bond",rating:4,num:-131},
+        },flags:{},name:"Prowl Bond",rating:4,num:-131,desc:"If this Pokemon is Luxray and an opposing Pokemon switches out, it becomes Luxray-Prowl. Wild Charge's BP reduces to 85 and no longer inflicts recoil on the user.",shortDesc:"Foe switches out: become Luxray-Prowl. Wild Charge: 85 BP, no recoil."},
 stratabond:{onStart(pokemon) {
             if (this.field.isWeather('sandstorm') &&
                 (pokemon.species.id === "torterrabond" ||
-                    (pokemon.species.id === "luxray" &&
-                        pokemon.ability === "prowlbond")) &&
+                    (pokemon.species.id === "torterra" &&
+                        pokemon.ability === "stratabond")) &&
                 pokemon.hp &&
                 !pokemon.transformed) {
                 this.add('-activate', pokemon, 'ability: Strata Bond');
@@ -2525,7 +2524,7 @@ stratabond:{onStart(pokemon) {
                     }
                 });
             }
-        },flags:{},name:"Strata Bond",rating:4,num:-132},
+        },flags:{},name:"Strata Bond",rating:4,num:-132,desc:"If this Pokemon is Torterra and it switches in while Sandstorm is active, it becomes Torterra-Strata. Earthquake gains a 20% chance to lower hit Pokemon's defense by one stage.",shortDesc:"Sandstorm: become Torterra-Strata. Earthquake gains 20% chance to drop defense."},
 ampbond:{onStart(pokemon) {
             if (this.field.isTerrain('electricterrain') && (pokemon.species.id === "vikavoltbond" ||
                 (pokemon.species.id === "vikavolt" &&
@@ -2540,25 +2539,25 @@ ampbond:{onStart(pokemon) {
                 move.accuracy = 100;
                 delete move.secondaries;
             }
-        },flags:{},name:"Amp Bond",rating:4,num:-133},
-charmbond:{onHit(target, source, move) {
-            if (!hitcount) {
-                let hitcount = 0;
+        },flags:{},name:"Amp Bond",rating:4,num:-133,desc:"If this Pokemon is Vikavolt, and it switches in while Electric Terrain is active, it becomes Vikavolt-Amp. Zap Cannon becomes 100% accurate and loses the ability to paralyze the targeted Pokemon.",shortDesc:"Electric Terrain: becomes Vikavolt-Amp. Zap Cannon is 100% accurate and no longer paras."},
+charmbond:{onFoeDamagingHit(damage, target, source, move) {
+            if (!source.abilityState.hitCount)
+                source.abilityState.hitCount = 0;
+            if ((source.species.id === "cinccino" && source.ability === "charmbond") ||
+                source.species.id === "cinccinobond" || source.species.id === "cinccinocharm") {
+                source.abilityState.hitCount++;
+                if (source.abilityState.hitCount === 5 && (source.species.id === "cinccinobond" || (source.species.id === "cinccino" && source.ability === "charmbond"))) {
+                    this.add('-activate', source, 'ability: Charm Bond');
+                    source.formeChange('Cinccino-Charm', this.effect, true);
+                }
             }
-            if (hitcount == 5) {
-                this.add('-activate', source, 'ability: Charm Bond');
-                source.formeChange('Cinccino-Charm', this.effect, true);
+            if (source.abilityState.hitCount >= 4 && target.item !== "covertcloak") {
+                target.addVolatile("attract", this.effectState.source);
             }
-            else {
-                hitcount++;
-            }
-        },onModifyMove(move, attacker) {
-            if (move.id === 'tailslap' && attacker.species.name && !attacker.transformed) {
-                if (!move.secondaries)
-                    move.secondaries = [];
-                move.secondaries.push({});
-            }
-        },flags:{},name:"Charm Bond",rating:4,num:-134},
+            this.hint(`target: ${target.name} source: ${source.name} move: ${move.name} nr of hits: ${source.abilityState.hitCount}`);
+        },onResidual(target, source, effect) {
+            target.abilityState.hitCount = 0;
+        },flags:{},name:"Charm Bond",rating:4,num:-134,desc:"If this Pokemon is Cinccino, and it has landed a multihit move that hit 5 times, it becomes Cinccino-Charm. The last hit of Tail Slap gains a 30% chance to infatuate the target.",shortDesc:"5 hit multihit: become Cinccino-Charm. Tail Slap: 30% to infatuate on last hit."},
 coralbond:{onStart(pokemon) {
             if (!(pokemon.species.id === "kingdrabond" ||
                 (pokemon.species.id === "kingdra" &&
@@ -2576,19 +2575,19 @@ coralbond:{onStart(pokemon) {
                 pokemon.formeChange('Kingdra-Coral', this.effect, true);
             }
         },onModifyMove(move, attacker) {
-            if (move.id === 'hydropump' && attacker.species.name && !attacker.transformed) {
+            if (move.id === 'hydropump' && attacker.species.name === 'Kingdra-Coral' && !attacker.transformed) {
                 move.basePower = 120;
-                move.accuracy = 100;
+                move.accuracy = true;
             }
-        },flags:{},name:"Coral Bond",rating:4,num:-135},
-crushbond:{onHit(target, source, move) {
-            if (source.lastMove.id === 'crabhammer' && (source.species.id === "crawdauntbond" ||
-                (source.species.id === "crawdaunt" &&
-                    source.ability === "crushbond")) &&
-                source.hp &&
-                !source.transformed) {
-                this.add('-activate', source, 'ability: Crush Bond');
-                source.formeChange('Crawdaunt-Crush', this.effect, true);
+        },flags:{},name:"Coral Bond",rating:4,num:-135,desc:"If this Pokemon is Kingdra and there are 2 or more Water-type Pokemon on your team, it becomes Kingdra-Coral. Hydro Pump no longer misses and its power is increased to 120.",shortDesc:"2+ water-types on team: becomes Kingdra-Coral. Hydro Pump: can't miss, 120 BP."},
+crushbond:{onSourceDamagingHit(damage, defender, attacker, move) {
+            if (move.id === 'crabhammer' && (attacker.species.id === "crawdauntbond" ||
+                (attacker.species.id === "crawdaunt" &&
+                    attacker.ability === "crushbond")) &&
+                attacker.hp &&
+                !attacker.transformed) {
+                this.add('-activate', attacker, 'ability: Crush Bond');
+                attacker.formeChange('Crawdaunt-Crush', this.effect, true);
             }
         },onModifyMove(move, attacker) {
             if (move.id === 'crabhammer' && attacker.species.name === 'Crawdaunt-Crush' && !attacker.transformed) {
@@ -2600,16 +2599,12 @@ crushbond:{onHit(target, source, move) {
                     volatileStatus: "healblock",
                 });
             }
-        },flags:{},name:"Crush Bond",rating:4,num:-136},
-fangbond:{onSetStatus(status, target, source, effect) {
-            if (status.id == "psn" && status.id == "tox" && (source.species.id === "gliscorbond" ||
-                (source.species.id === "gliscor" &&
-                    source.ability === "fangbond")) &&
-                source.hp &&
-                !source.transformed) {
-                this.add('-activate', source, 'ability: Fang Bond');
-                source.formeChange('Gliscor-Fang', this.effect, true);
-                source.cureStatus();
+        },flags:{},name:"Crush Bond",rating:4,num:-136,desc:"If this Pokemon is Crawdaunt and it successfully uses Crabhammer, it becomes Crawdaunt-Crush. Crabhammer is now 100% accurate and applies 2 turns of Heal Block.",shortDesc:"Lands Crabhammer: becomes Crawdaunt-Crush. Crabhammer is 100% accurate and heal blocks."},
+fangbond:{onUpdate(pokemon) {
+            if ((pokemon.status === "psn" || pokemon.status === "tox") && (pokemon.species.id === 'gliscorbond' || (pokemon.species.id === 'gliscor' && pokemon.ability === 'fangbond')) && pokemon.hp && !pokemon.transformed) {
+                this.add("-activate", pokemon, "ability: Fang Bond");
+                pokemon.formeChange('Gliscor-Fang', this.effect, true);
+                pokemon.cureStatus();
             }
         },onModifyMove(move, attacker) {
             if (move.id === 'poisonjab' && attacker.species.name === 'Gliscor-Fang' && !attacker.transformed) {
@@ -2621,4 +2616,72 @@ fangbond:{onSetStatus(status, target, source, effect) {
                     }
                 }
             }
-        },flags:{},name:"Fang Bond",rating:4,num:-137}};
+        },flags:{},name:"Fang Bond",rating:4,num:-137,desc:"If this Pokemon is Gliscor and it becomes afflicted with Poison or Toxic Poison, it becomes Gliscor-Fang. Poison Jab now has a 50% chance to poison and its power increases to 90.",shortDesc:"Poisoned: become Gliscor-Fang. Poison Jab is 90 BP and has a 50% psn chance."},
+cellbond:{onAfterMove(target, source, move) {
+            if (move.id === 'recover' && (source.species.id === "reuniclusbond" ||
+                (source.species.id === "reuniclus" &&
+                    source.ability === "cellbond")) &&
+                source.hp &&
+                !source.transformed) {
+                this.add('-activate', source, 'ability: Cell Bond');
+                source.formeChange('Reuniclus-Cell', this.effect, true);
+            }
+        },onModifyMove(move, attacker) {
+            move.callsMove = true;
+        },flags:{},name:"Cell Bond",rating:4,num:-138,desc:"If this Pokemon is Reuniclus and it successfully uses Recover, it becomes Reuniclus-Cell. Upon using Recover, this Pokemon will also use the most recently used move, similar to Copycat.",shortDesc:"Use Recover: become Reuniclus-Cell. Recover copies last used move."},
+afterimage:{onDamagingHit(damage, target, source, move) {
+            this.effectState.hitTurn = this.turn;
+        },onAfterSubDamage(damage, target, source, move) {
+            this.effectState.hitTurn = this.turn;
+        },onResidualOrder:28,onResidualSubOrder:2,onResidual(pokemon) {
+            if (this.effectState.hitTurn === this.turn)
+                return;
+            if (!pokemon.moveThisTurn)
+                return;
+            this.add('-activate', pokemon, 'ability: Afterimage');
+            this.actions.useMove('iceshard', pokemon);
+        },flags:{},name:"Afterimage",rating:3,num:-139,desc:"At the end of each turn, this Pokemon uses Ice Shard if it used a move during that turn and neither it nor its substitute was hit by a damaging move during that turn. A move that misses or fails still counts, but being prevented from moving does not. Ice Shard is used even if this Pokemon does not know it, and no PP is spent.",shortDesc:"End of turn: uses Ice Shard if it used a move and neither it nor its substitute was hit by an attack."},
+syzygy:{onStart(pokemon) {
+            if (pokemon.m.planets)
+                return;
+            pokemon.m.planets = 1;
+            this.add('-activate', pokemon, 'ability: Syzygy');
+        },onResidualOrder:28,onResidualSubOrder:2,onResidual(pokemon) {
+            const planets = pokemon.m.planets || 1;
+            if (!pokemon.activeTurns || planets >= 8)
+                return;
+            pokemon.m.planets = planets + 1;
+            this.add('-activate', pokemon, 'ability: Syzygy');
+        },onModifyDamage(damage, source, target, move) {
+            return this.chainModify([100 + 5 * (source.m.planets || 1), 100]);
+        },flags:{},name:"Syzygy",rating:4,num:-140,desc:"This Pokemon starts with one planet and gains one at the end of each turn it is active, up to eight. Each planet increases the damage of this Pokemon's moves by 5%. Switching out keeps the planets.",shortDesc:"Gains a planet each turn, up to 8. Each planet: moves deal 5% more damage. Kept on switch."},
+aurabond:{onSourceAfterFaint(length, target, source, effect) {
+            if (effect?.effectType !== "Move") {
+                return;
+            }
+            if ((source.species.id === "lucariodelta" &&
+                source.ability === "aurabond") &&
+                source.hp &&
+                !source.transformed &&
+                source.side.foePokemonLeft()) {
+                this.add("-activate", source, "ability: Aura Bond");
+                source.formeChange("Lucario-Delta-Aura", this.effect, true);
+            }
+        },flags:{},name:"Aura Bond",rating:4,num:-141,desc:"After KOing a Pokemon, if this Pokemon is Lucario-Delta, it transforms into Lucario-Delta-Aura. While in the Aura form, Cryorb Rush will not fail after missing, continuing onto the next hit until all 7 hits have been attempted.",shortDesc:"After KOing a Pokemon: becomes Lucario-Delta-Aura. Cryorb Rush: continues after miss."},
+gracebond:{onAfterMove(attacker, defender, move) {
+            if (move.id === 'quadrakick' && ((attacker.species.id === "blazikendelta" &&
+                attacker.ability === "gracebond")) &&
+                attacker.hp &&
+                !attacker.transformed) {
+                this.add('-activate', attacker, 'ability: Grace Bond');
+                attacker.formeChange('Blaziken-Delta-Grace', this.effect, true);
+            }
+        },onModifyMove(move, attacker) {
+            if (move.id === 'quadrakick' && attacker.species.name === 'Blaziken-Delta-Grace' && !attacker.transformed) {
+                move.basePower = 25;
+            }
+        },onSourceTryAddVolatile(status, target, source, sourceEffect) {
+            if (status.id === "confusion" && this.activeMove?.name === 'Quadra Kick' && source.species.name === "Blaziken-Delta-Grace") {
+                source.battle.boost({ spe: 1 }, source);
+            }
+        },flags:{},name:"Grace Bond",rating:4,num:-142,desc:"Upon landing Quadra Kick, if this Pokemon is Blaziken-Delta, it transforms into Blaziken-Delta Grace. Quadra Kick's power increases to 25, and increases the user's speed by one stage if it confuses the target.",shortDesc:"Used Quadra Kick: Become Blaziken-Delta-Grace. Quadra Kick: 25 BP, +Spe on confuse."}};
