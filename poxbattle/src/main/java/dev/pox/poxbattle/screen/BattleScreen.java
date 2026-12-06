@@ -465,6 +465,9 @@ public class BattleScreen extends PbScreen {
 		}
 	}
 
+	/** The colour of a Pokemon type (0 for anything else, e.g. "Any"). */
+	public static int typeColor(String type) { return TYPE_COLORS.getOrDefault(type, 0); }
+
 	private static final Map<String, Integer> TYPE_COLORS = Map.ofEntries(
 		Map.entry("Normal", 0xFFA8A77A), Map.entry("Fire", 0xFFEE8130), Map.entry("Water", 0xFF6390F0), Map.entry("Electric", 0xFFF7D02C),
 		Map.entry("Grass", 0xFF7AC74C), Map.entry("Ice", 0xFF96D9D6), Map.entry("Fighting", 0xFFC22E28), Map.entry("Poison", 0xFFA33EA1),

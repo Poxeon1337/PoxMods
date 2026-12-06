@@ -168,6 +168,13 @@
 						if (move.flags && move.flags.cantusetwice) { move.flags = Object.assign({}, move.flags); delete move.flags.cantusetwice; }
 					}
 				},
+				// the engine locks Gigaton Hammer after its use, just before this runs: the Bond form may use it in a row
+				onTrapPokemon(pokemon) {
+					if (pokemon.species.name !== 'Tinkaton-Machina' || pokemon.transformed) return;
+					for (const slot of pokemon.moveSlots) {
+						if (slot.id === 'gigatonhammer' && slot.disabled && slot.disabledSource === slot.move) { slot.disabled = false; slot.disabledSource = ''; }
+					}
+				},
 			})),
 			charmbond: bond('cinccino', 'Cinccino-Charm', 'Charm Bond', 'Landing five hits with a multi-hit move in one turn turns this Pokemon into its Bond form.', go => ({
 				onAfterMoveSecondarySelf(source, target, move) { if (move.multihit && move.hit >= 5) go(this, source); },
@@ -379,9 +386,61 @@
 			asonelochtrier: onKo({spd: 1}),
 			paragon: onKo({spa: 1}),
 			fabled: onKo({atk: 1, def: 1, spa: 1, spd: 1, spe: 1}),
-			monarchspole: Object.assign(onKo({spe: 1}), {
-				onModifyMove(move) { delete move.flags['contact']; },
-			}),
+			// mid-season change 2026-12: its contact moves make contact again
+			monarchspole: Object.assign(onKo({spe: 1}), {onModifyMove: undefined}),
+			// mid-season changes 2026-12 to abilities the base game has too
+			afterburner: {
+				onBasePowerPriority: 21,
+				onBasePower(basePower, source, target, move) {
+					if (move.category !== 'Status' && !source.isGrounded() && target.isGrounded() &&
+						(source.hasType(move.type) || move.id === 'technobeam')) return this.chainModify([5325, 4096]);
+				},
+			},
+			flashfire: {
+				onTryHit(target, source, move) {
+					if (target !== source && move.type === 'Fire') {
+						move.accuracy = true;
+						if (!target.addVolatile('flashfire')) this.add('-immune', target, '[from] ability: Flash Fire');
+						return null;
+					}
+				},
+				// the boost stays when the ability goes (Mega Evolution); leaving the field still ends it
+				onEnd(pokemon) {},
+				condition: {
+					noCopy: true,
+					onStart(target) { this.add('-start', target, 'ability: Flash Fire'); },
+					onModifyAtkPriority: 5,
+					onModifyAtk(atk, attacker, defender, move) { if (move.type === 'Fire') return this.chainModify(1.5); },
+					onModifySpAPriority: 5,
+					onModifySpA(atk, attacker, defender, move) { if (move.type === 'Fire') return this.chainModify(1.5); },
+					onEnd(target) { this.add('-end', target, 'ability: Flash Fire', '[silent]'); },
+				},
+			},
+			stalwart: {
+				onModifyMovePriority: 1,
+				onModifyMove(move) {
+					move.tracksTarget = move.target !== 'scripted';
+					move.flags = Object.assign({}, move.flags, {bypasssub: 1});
+				},
+			},
+			toxicboost: {
+				onBasePowerPriority: 19,
+				onBasePower(basePower, attacker, defender, move) {
+					if ((attacker.status === 'psn' || attacker.status === 'tox') && move.category === 'Physical') return this.chainModify(2);
+				},
+			},
+			healer: {
+				onResidualOrder: 5,
+				onResidualSubOrder: 3,
+				onResidual(pokemon) {
+					for (const ally of pokemon.adjacentAllies()) {
+						if (ally.status && this.randomChance(1, 2)) {
+							this.add('-activate', pokemon, 'ability: Healer');
+							ally.cureStatus();
+						}
+					}
+				},
+			},
 			prowler: {
 				onSourceAfterFaint(length, target, source, effect) {
 					if (effect && effect.effectType === 'Move') this.heal(source.baseMaxhp / 3, source);
@@ -558,11 +617,10 @@
 		quillstorm: {
 			basePowerCallback(pokemon, target, move) { return 10 * move.hit; },
 		},
+		// mid-season change 2026-12: always 100 power, only the type depends on the Stinger
 		titanbuster: {
-			basePowerCallback(pokemon, target) {
-				const w = target.getWeight();
-				return w >= 2000 ? 120 : w >= 1000 ? 100 : w >= 500 ? 80 : w >= 250 ? 60 : w >= 100 ? 40 : 20;
-			},
+			basePower: 100,
+			basePowerCallback: undefined,
 			onModifyType(move, pokemon) {
 				const map = {metalstinger: 'Steel', rockystinger: 'Rock', venomousstinger: 'Poison', grassystinger: 'Grass'};
 				if (map[pokemon.item]) move.type = map[pokemon.item];

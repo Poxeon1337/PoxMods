@@ -131,7 +131,18 @@
 	function loadData(sourcesJson) {
 		const src = JSON.parse(sourcesJson);
 		const base = Dex.data;
-		if (src.pokedex) report.species = register('species', evalExports(src.pokedex), base.Pokedex);
+		if (src.pokedex) {
+			const dex = evalExports(src.pokedex);
+			// Bond forms: the data has "<name>-Bond" as a Pokemon of its own that only carries the Bond ability. In the
+			// game the ability is one more ability of the normal Pokemon, so it is added there ("S", like Greninja's).
+			for (const id of Object.keys(dex)) {
+				const s = dex[id];
+				if (!s || s.forme !== 'Bond' || !s.baseSpecies || !s.abilities || !s.abilities[0]) continue;
+				const b = dex[toID(s.baseSpecies)];
+				if (b && b.abilities && !b.abilities.S) b.abilities = Object.assign({}, b.abilities, {S: s.abilities[0]});
+			}
+			report.species = register('species', dex, base.Pokedex);
+		}
 		if (src.moves) report.moves = register('move', evalExports(src.moves), base.Moves);
 		if (src.abilities) report.abilities = register('ability', evalExports(src.abilities), base.Abilities);
 		if (src.items) report.items = register('heldItem', evalExports(src.items), base.Items);

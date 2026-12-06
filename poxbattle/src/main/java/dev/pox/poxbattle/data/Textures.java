@@ -156,7 +156,12 @@ public final class Textures {
 			String[] k = e.getKey().split("\\|", -1);
 			boolean changed = e.getValue().equals("changed");
 			long w = get().when.getOrDefault(e.getKey(), 0L);
-			if (k[0].equals("mon") && k.length >= 3) out.add(new Entry(e.getKey(), false, changed, k[1], k[2], "", "", w));
+			if (k[0].equals("mon") && k.length >= 3) {
+				// entries of a Pokemon that is no longer listed, or of a look its form no longer has, are left out
+				if (Data.get().isBondHolder(k[1])) continue;
+				if (!k[2].isEmpty() && Data.get().isBondForm(k[1]) && !Models.skins(k[1]).contains(k[2])) continue;
+				out.add(new Entry(e.getKey(), false, changed, k[1], k[2], "", "", w));
+			}
 			else if (k[0].equals("plush") && k.length >= 4) out.add(new Entry(e.getKey(), true, changed, k[1], "", k[2], k[3], w));
 		}
 		return out;

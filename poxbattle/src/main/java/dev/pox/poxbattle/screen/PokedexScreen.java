@@ -27,7 +27,7 @@ public class PokedexScreen extends PbScreen {
 	private static double listScroll = -1;
 	// filter & sort (kept while the game runs)
 	static final String[] SORTS = {"Dex no", "Name", "Base stats", "Speed", "Ranked usage", "Skins"};
-	static final String[] SHOWS = {"All", "Favourites", "Delta & special", "Has skins", "Megas"};
+	static final String[] SHOWS = {"All", "Favourites", "Delta & special", "Has skins", "Megas", "Legendary", "Mythical"};
 	private static String sortBy = "Dex no", show = "All", type = "Any", skinGroup = "Any";
 	/** Pokemon (group key) -> its skins: {form name, aspect}, each aspect once (the first form that has it). */
 	private static final Map<String, List<String[]>> SKINS = new HashMap<>();
@@ -149,13 +149,14 @@ public class PokedexScreen extends PbScreen {
 		if (!b0.types().isEmpty()) fp.headColor = Col.shade(TypeChips.COLORS.getOrDefault(b0.types().get(0), 0), 0.82f);
 		int fx = x + 8, fy = top + 20;
 		for (Data.Species f : forms) {
-			String label = f.forme() != null && !f.forme().isEmpty() ? f.forme()
+			String label = d.isBondForm(f.name()) ? "Bond" : f.forme() != null && !f.forme().isEmpty() ? f.forme()
 				: f == forms.get(0) ? "Normal" : f.name();
 			int bw = Gfx.width(label) + 14;
 			if (fx + bw > x + w - 8) { fx = x + 8; fy += 18; }
 			Button fb = root.add(new Button(label, () -> { form = f.name(); skin = ""; rebuild(); }));
 			fb.activeWhen(() -> f.name().equals(form));
-			if (TeamGen.isSpecialForm(f)) fb.tip(f.name() + " (Delta / special form)");
+			if (d.isBondForm(f.name())) fb.tip(d.shownName(f) + "\nWhat the Pokemon turns into in a battle with its Bond ability (\"" + f.name() + "\" in the battle data)");
+			else if (TeamGen.isSpecialForm(f)) fb.tip(f.name() + " (Delta / special form)");
 			else fb.tip(f.name());
 			fb.bounds(fx, fy, bw, 16);
 			fx += bw + 3;
@@ -171,14 +172,19 @@ public class PokedexScreen extends PbScreen {
 		List<String> skins = new ArrayList<>(looks);
 		skins.remove("radiant");
 		int bx = x + 11, by = fy + 3;
-		Button sh = root.add(new Button("Shiny", () -> shiny = !shiny));
+		// Shiny and Radiant are the two colour variants of a Pokemon: one or the other, never both
+		Button sh = root.add(new Button("Shiny", () -> { shiny = !shiny; if (shiny && "radiant".equals(skin)) skin = ""; }));
 		sh.activeWhen(() -> shiny);
 		int sw = Gfx.width("Shiny") + 10;
 		sh.bounds(bx, by, sw, 14);
 		int px = bx + sw + 2;
-		if (looks.contains("radiant")) {
-			Button rad = root.add(new Button("Radiant", () -> skin = "radiant".equals(skin) ? "" : "radiant"));
+		{
+			boolean hasRadiant = looks.contains("radiant");
+			Button rad = root.add(new Button("Radiant", () -> { skin = "radiant".equals(skin) ? "" : "radiant"; if ("radiant".equals(skin)) shiny = false; }));
 			rad.activeWhen(() -> "radiant".equals(skin));
+			// Radiant is a look of the normal Pokemon: a skin has none
+			rad.enabledWhen(() -> hasRadiant && (skin.isEmpty() || "radiant".equals(skin)));
+			rad.tip(!hasRadiant ? "No Radiant look for this Pokemon in the loaded resources" : "Radiant colours (instead of Shiny; skins have no Radiant look)");
 			rad.bounds(px, by, Gfx.width("Radiant") + 10, 14);
 			px += Gfx.width("Radiant") + 12;
 		}
@@ -196,7 +202,25 @@ public class PokedexScreen extends PbScreen {
 			fav.activeWhen(() -> Favorites.has(Favorites.POKEMON, favName));
 			fav.tip("Star this Pokemon; the filter can show only your favourites");
 			fav.bounds(ux, by, Gfx.width("Favourite") + 24, 14);
-			if (!useNote.isEmpty()) root.add(new Panel.Text(useNote, Theme.GOOD)).bounds(ux + Gfx.width("Favourite") + 30, by + 3, 200, 10);
+			int nx = ux + Gfx.width("Favourite") + 30;
+			if (dev.pox.poxbattle.dev.Dev.PRESENT) {
+				// save the model as it is shown (form, skin, Shiny / Radiant, the way it is turned)
+				int ex = nx - 2, ey = by + 15;
+				Button exp = root.add(new Button("Export", () -> {
+					Set<String> lk = look();
+					Models.Files f = Models.files(form, lk);
+					List<String> parts = new ArrayList<>(List.of(Data.get().shownName(cur)));
+					if (!skin.isEmpty()) parts.add(skin);
+					if (lk.contains("shiny")) parts.add("shiny");
+					float ya = yaw, pi = pitch;
+					dev.pox.poxbattle.dev.Dev.exportMenu(this, ex, ey, String.join("_", parts),
+						(g, bx2, by2, bw2, bh2) -> Models.drawTurnable(g, "export", form, lk, bx2, by2, bw2, bh2, 0.92f, ya, pi, 1f), f.model(), f.textures());
+				}).withIcon(Icon.DOWNLOAD));
+				exp.tip("Save this model in the look shown: picture, Blockbench files or 3D file");
+				exp.bounds(ex, by, Gfx.width("Export") + 24, 14);
+				nx += Gfx.width("Export") + 28;
+			}
+			if (!useNote.isEmpty()) root.add(new Panel.Text(useNote, Theme.GOOD)).bounds(nx, by + 3, 200, 10);
 		}
 
 		// skins: a list in the lower right of the picture (scrolls when there are many)
@@ -413,6 +437,21 @@ public class PokedexScreen extends PbScreen {
 		if (open) openPopup(filterPopup(Math.min(250, width / 3) + M, top() + 20, groups()));
 	}
 
+	/** Test bench: a type chosen, the filter popup open. */
+	public void benchType(String t) { type = t; listScroll = 0; rebuild(); if (!"Any".equals(t)) openPopup(filterPopup(Math.min(250, width / 3) + M, top() + 20, groups())); }
+
+	/** Test bench: grabs the list's scroll bar at the top, drags it to the middle and holds it; the scroll values. */
+	public String benchBar() {
+		double before = list.scroll;
+		boolean hit = list.click(list.x + list.w - 2, list.y + 3, 0);
+		list.drag(list.x + list.w - 2, list.y + list.h / 2.0, 0, 0, 0);
+		double mid = list.scroll;
+		list.drag(list.x + list.w - 2, list.y + list.h + 50, 0, 0, 0);
+		double end = list.scroll;
+		list.drag(list.x + list.w - 2, list.y + list.h / 2.0, 0, 0, 0);
+		return "hit " + hit + ", " + (int) before + " -> middle " + (int) mid + " -> below the end " + (int) end + " -> back to the middle " + (int) list.scroll;
+	}
+
 	private String useNote = "";
 
 	private void useInTeam(Data.Species cur) {
@@ -493,7 +532,7 @@ public class PokedexScreen extends PbScreen {
 			new TileGrid.FilterPopup.Group("Sort by", List.of(SORTS), () -> sortBy, v -> sortBy = v),
 			new TileGrid.FilterPopup.Group("Show", List.of(SHOWS), () -> show, v -> show = v)));
 		if (!all.isEmpty()) g.add(new TileGrid.FilterPopup.Group("Skin group" + (all.size() > max ? " (rarer ones: type the name in the search)" : ""), sk, () -> skinGroup, v -> skinGroup = v));
-		g.add(new TileGrid.FilterPopup.Group("Type", types, () -> type, v -> type = v));
+		g.add(new TileGrid.FilterPopup.Group("Type", types, () -> type, v -> type = v, BattleScreen::typeColor));
 		TileGrid.FilterPopup fp = new TileGrid.FilterPopup(x, y, g, () -> { listScroll = 0; rebuild(); }, () -> { sortBy = "Dex no"; show = "All"; type = "Any"; skinGroup = "Any"; });
 		fp.maxW = 400;
 		return fp;
@@ -530,6 +569,8 @@ public class PokedexScreen extends PbScreen {
 				case "Favourites" -> { if (forms.stream().noneMatch(f -> Favorites.has(Favorites.POKEMON, f.name())) && !Favorites.has(Favorites.POKEMON, e.getKey())) continue; }
 				case "Has skins" -> { if (skins(e.getKey(), forms) == 0) continue; }
 				case "Megas" -> { if (forms.stream().noneMatch(f -> f.name().contains("-Mega"))) continue; }
+				case "Legendary" -> { if (forms.stream().noneMatch(d::isLegendary)) continue; }
+				case "Mythical" -> { if (forms.stream().noneMatch(d::isMythical)) continue; }
 				default -> {}
 			}
 			hits.add(e);
@@ -611,12 +652,15 @@ public class PokedexScreen extends PbScreen {
 	}
 
 	@Override
-	protected String status() { return "Drag to turn · scroll to zoom · every form of a Pokemon together"; }
+	protected String status() {
+		String note = dev.pox.poxbattle.dev.Dev.exportNote();
+		return note.isEmpty() ? "Drag to turn · scroll to zoom · every form of a Pokemon together" : note;
+	}
 
 	private Set<String> look() {
 		Set<String> s = new HashSet<>();
 		if (!skin.isEmpty()) s.add(skin);
-		if (shiny) s.add("shiny");
+		if (shiny && !"radiant".equals(skin)) s.add("shiny");
 		return s;
 	}
 
@@ -696,7 +740,7 @@ public class PokedexScreen extends PbScreen {
 		private void renderInfo(DrawContext g, Data.Species s) {
 			Data d = Data.get();
 			int ly = y + 2;
-			Gfx.text(g, Gfx.trim(s.name(), w), x, ly, TeamGen.isSpecialForm(s) ? Theme.ACCENT_LIGHT : Theme.WHITE);
+			Gfx.text(g, Gfx.trim(Data.get().shownName(s), w), x, ly, TeamGen.isSpecialForm(s) ? Theme.ACCENT_LIGHT : Theme.WHITE);
 			ly += 12;
 			TypeChips.draw(g, s.types(), x, ly, false);
 			ly += 14;
@@ -726,7 +770,10 @@ public class PokedexScreen extends PbScreen {
 			ly += 11;
 			for (Map.Entry<String, String> a : s.abilities().entrySet()) {
 				if (a.getValue() == null || a.getValue().isEmpty()) continue;
-				Gfx.text(g, Gfx.trim(a.getValue() + ("H".equals(a.getKey()) ? "  (hidden)" : ""), w), x, ly, "H".equals(a.getKey()) ? Theme.TEXT_DIM : Theme.TEXT);
+				// "S": an ability of its own kind - the Bond ability that turns the Pokemon into its Bond form
+				boolean bond = "S".equals(a.getKey()) && a.getValue().endsWith(" Bond");
+				String note = "H".equals(a.getKey()) ? "  (hidden)" : bond ? "  (Bond form)" : "S".equals(a.getKey()) ? "  (special)" : "";
+				Gfx.text(g, Gfx.trim(a.getValue() + note, w), x, ly, "H".equals(a.getKey()) ? Theme.TEXT_DIM : bond ? Theme.ACCENT_LIGHT : Theme.TEXT);
 				ly += 10;
 			}
 			ly += 6;

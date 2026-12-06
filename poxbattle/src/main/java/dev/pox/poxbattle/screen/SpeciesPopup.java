@@ -20,6 +20,10 @@ public class SpeciesPopup extends Popup {
 	private final String current;
 	private String query = "";
 	private Grid grid;
+	private Button showButton;
+	/** Which Pokemon the picker shows (stays for the next time it opens). */
+	static final String[] SHOWS = {"All", "Legendary", "Mythical"};
+	private static String show = "All";
 
 	public SpeciesPopup(KScreen owner, String current, Consumer<Data.Species> pick) {
 		super("Pokemon");
@@ -49,7 +53,20 @@ public class SpeciesPopup extends Popup {
 		int w = Math.min(560, sw - 16), h = Math.min(380, sh - 16);
 		center(sw, sh, w, h);
 		TextBox box = add(new TextBox(owner, query, 40).placeholder("Search name or type...").onChange(q -> { query = q; filter(); }));
-		box.bounds(x + 8, contentY() + 4, w - 16, 16);
+		int bw = Gfx.width("Legendary") + 22;
+		box.bounds(x + 8, contentY() + 4, w - 16 - bw - 4, 16);
+		Button[] sbRef = new Button[1];
+		Button sb = add(new Button(show, () -> {
+			int i = java.util.Arrays.asList(SHOWS).indexOf(show);
+			show = SHOWS[(i + 1) % SHOWS.length];
+			sbRef[0].label = show;
+			filter();
+		}));
+		sbRef[0] = sb;
+		showButton = sb;
+		sb.activeWhen(() -> !show.equals("All"));
+		sb.tip("Show: all Pokemon, only Legendary or only Mythical ones (click to change)");
+		sb.bounds(x + w - 8 - bw, contentY() + 4, bw, 16);
 		box.onEnter = onEnter;
 		grid = add(new Grid());
 		grid.bounds(x + 8, contentY() + 24, w - 16, h - (contentY() - y) - 54);
@@ -69,11 +86,16 @@ public class SpeciesPopup extends Popup {
 		List<Data.Species> out = new ArrayList<>();
 		for (Data.Species s : all) {
 			String hay = (s.name() + String.join("", s.types())).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+			if (show.equals("Legendary") && !Data.get().isLegendary(s)) continue;
+			if (show.equals("Mythical") && !Data.get().isMythical(s)) continue;
 			if (q.isEmpty() || hay.contains(q)) out.add(s);
 		}
 		grid.shown = out;
 		grid.scroll = 0;
 	}
+
+	/** Test bench: the filter and how many Pokemon it leaves. */
+	public String benchShow(String sh) { show = sh; if (showButton != null) showButton.label = sh; filter(); return sh + "=" + grid.shown.size() + (grid.shown.isEmpty() ? "" : " (" + grid.shown.get(0).name() + " ...)"); }
 
 	/** Scrollable grid of tiles; only the visible tiles draw their model. */
 	final class Grid extends Comp {

@@ -118,6 +118,18 @@ public class PlushDexScreen extends PbScreen {
 			b.bounds(cx, vy + 4, cw, 14);
 			cx += cw + 3;
 		}
+		if (dev.pox.poxbattle.dev.Dev.PRESENT) {
+			// save the plush as it is shown (variant, colour, the way it is turned)
+			int ex = cx + 4, ey = vy + 19;
+			Button exp = root.add(new Button("Export", () -> {
+				float ya = yaw, pi = pitch;
+				String col = color;
+				dev.pox.poxbattle.dev.Dev.exportMenu(this, ex, ey, p.base() + "_plush" + (p.variant().equals("default") ? "" : "_" + p.variant()) + (col.isEmpty() ? "" : "_" + col),
+					(g, bx2, by2, bw2, bh2) -> Plushes.draw(g, p, col, bx2, by2, bw2, bh2, ya, pi, 0.9f), p.model(), List.of(p.texture(col)));
+			}).withIcon(Icon.DOWNLOAD));
+			exp.tip("Save this plush in the colour shown: picture, Blockbench files or 3D file");
+			exp.bounds(ex, vy + 4, Gfx.width("Export") + 24, 14);
+		}
 		// turn buttons, bottom right inside
 		int tb = rx + rw - 8 - 3 * 20 - 4;
 		root.add(new Button(Icon.ARROW_LEFT, () -> yaw += 30).tip("Turn left")).bounds(tb, vy + vh - 22, 18, 18);
@@ -210,7 +222,10 @@ public class PlushDexScreen extends PbScreen {
 	}
 
 	@Override
-	protected String status() { return Plushes.all().size() + " plushies of " + groups().size() + " Pokemon · drag to turn · scroll to zoom"; }
+	protected String status() {
+		String note = dev.pox.poxbattle.dev.Dev.exportNote();
+		return note.isEmpty() ? Plushes.all().size() + " plushies of " + groups().size() + " Pokemon · drag to turn · scroll to zoom" : note;
+	}
 
 	/** Test bench: sort order. */
 	public void benchSort(String s) { sortBy = s; scroll = -1; rebuild(); }

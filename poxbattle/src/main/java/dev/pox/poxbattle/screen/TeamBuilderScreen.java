@@ -247,7 +247,9 @@ public class TeamBuilderScreen extends PbScreen {
 		for (int i = 0; i < team.size(); i++) {
 			int idx = i;
 			TeamSet s = team.get(i);
-			MonButton b = root.add(new MonButton(s.species, Models.look(s), "", s.item, false, () -> { sel = idx; rebuild(); }));
+			String tier = tierOf(s);
+			MonButton b = root.add(new MonButton(s.species, Models.look(s), tier, s.item, false, () -> { sel = idx; rebuild(); }));
+			if (!tier.isEmpty()) b.tip(s.species + "\nTier " + tier + " (" + d.tiers.source + ")");
 			b.head = shownSpecies(s);
 			Data.Species tsp = d.speciesById.get(Data.toId(s.species));
 			if (tsp != null) b.types = tsp.types();
@@ -290,6 +292,14 @@ public class TeamBuilderScreen extends PbScreen {
 		if (!forms.isEmpty()) { ptip.append("\nForms by item:"); for (String[] f : forms) ptip.append("\n  ").append(f[0]).append(" -> ").append(f[1]); }
 		field("Pokemon", s.species.isEmpty() ? "Choose..." : s.species, fx0, y, col, this::pickSpecies, sp == null ? null : ptip.toString());
 		if (sp != null && TypeChips.width((look != null ? look : sp).types(), true) <= col - Gfx.width("Pokemon") - 6) root.add(new Chips((look != null ? look : sp).types())).bounds(fx0 + Gfx.width("Pokemon") + 6, y - 1, col - Gfx.width("Pokemon") - 6, 10);
+		String tier = sp == null ? "" : tierOf(s);
+		int chipsW = sp == null ? 0 : TypeChips.width((look != null ? look : sp).types(), true);
+		if (chipsW > col - Gfx.width("Pokemon") - 6) chipsW = 0;   // the chips are not shown then
+		if (!tier.isEmpty() && Gfx.width("Pokemon") + 6 + (chipsW > 0 ? chipsW + 6 : 0) + Gfx.width("Tier " + tier) + 2 <= col) {
+			// the tier of the Pokemon, at the right end of the line above its name (the types go first: in a narrow column only the team list has the tier)
+			String tt = "Tier " + tier;
+			root.add(new Panel.Text(tt, tier.equals("Banned") ? Theme.DANGER : tier.equals("S") ? Theme.ACCENT_LIGHT : Theme.TEXT_DIM)).bounds(fx0 + col - Gfx.width(tt) - 2, y, Gfx.width(tt), 10);
+		}
 		levelField(s, fx.applyAsInt(1), fy.applyAsInt(1), col);
 		String natureLabel = s.nature + "  " + Natures.effect(s.nature);
 		if (Gfx.width(natureLabel) + 24 > col) natureLabel = s.nature;
@@ -526,15 +536,16 @@ public class TeamBuilderScreen extends PbScreen {
 		List<String> skins = new ArrayList<>(allLooks);
 		skins.remove("radiant");
 		int bx = x + 3, by = y + 3;
-		Button shiny = root.add(new Button("Shiny", () -> { s.shiny = !s.shiny; changed(); }));
-		shiny.activeWhen(() -> s.shiny);
+		// Shiny and Radiant are the two colour variants: one or the other, never both
+		Button shiny = root.add(new Button("Shiny", () -> { s.shiny = !s.shiny; if (s.shiny && "radiant".equals(s.skin)) s.skin = ""; changed(); }));
+		shiny.activeWhen(() -> s.shiny && !"radiant".equals(s.skin));
 		shiny.tip("Shiny colours (only the look)");
 		int sw = Gfx.width("Shiny") + 10, rw = Gfx.width("Radiant") + 10;
 		shiny.bounds(bx, by, sw, 14);
-		Button rad = root.add(new Button("Radiant", () -> { s.skin = "radiant".equals(s.skin) ? "" : "radiant"; changed(); }));
+		Button rad = root.add(new Button("Radiant", () -> { s.skin = "radiant".equals(s.skin) ? "" : "radiant"; if ("radiant".equals(s.skin)) s.shiny = false; changed(); }));
 		rad.activeWhen(() -> "radiant".equals(s.skin));
-		rad.enabledWhen(() -> hasRadiant);
-		rad.tip(hasRadiant ? "Radiant look (instead of a skin)" : "No Radiant look for this Pokemon in the loaded resources");
+		rad.enabledWhen(() -> hasRadiant && (s.skin.isEmpty() || "radiant".equals(s.skin)));
+		rad.tip(hasRadiant ? "Radiant colours (instead of Shiny; skins have no Radiant look)" : "No Radiant look for this Pokemon in the loaded resources");
 		rad.bounds(bx + sw + 2, by, rw, 14);
 		Button big = root.add(new Button(Icon.EYE, () -> client.setScreen(new ModelScreen(this, s, () -> dirty = true))));
 		big.tip("Big view: turn the Pokemon, choose skin / Radiant / Shiny");
@@ -741,6 +752,19 @@ public class TeamBuilderScreen extends PbScreen {
 			}
 		}
 	}
+
+	/** The tier of a team member ("A-", "Banned" ...; "" = none): of the form it is shown as (its Mega) when that has one, else of the Pokemon. */
+	private String tierOf(TeamSet s) {
+		Data d = Data.get();
+		String t = d.tiers.tier(shownSpecies(s));
+		return t.isEmpty() ? d.tiers.tier(s.species) : t;
+	}
+
+	/** Test bench: the popup on top, or null. */
+	public dev.pox.poxbattle.ui.Popup benchPopup() { return popups.isEmpty() ? null : popups.get(popups.size() - 1); }
+
+	/** Test bench: the tiers of the team. */
+	public String benchTiers() { StringBuilder b = new StringBuilder(); for (TeamSet s : team) b.append(' ').append(s.species).append('=').append(tierOf(s)); return b.toString(); }
 
 	private static final Set<String> FOLDED = new HashSet<>();
 	private static int rightTab = 0;

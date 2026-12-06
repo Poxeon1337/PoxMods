@@ -41,14 +41,14 @@ public class ModelScreen extends PbScreen {
 		List<String> skins = new ArrayList<>(all);
 		skins.remove(RADIANT);
 		int y = top + 22, bw = (sideW - 16) / 2;
-		Button shiny = root.add(new Button("Shiny", () -> { set.shiny = !set.shiny; changed(); }));
-		shiny.activeWhen(() -> set.shiny);
+		Button shiny = root.add(new Button("Shiny", this::toggleShiny));
+		shiny.activeWhen(() -> set.shiny && !RADIANT.equals(set.skin));
 		shiny.tip("Shiny colours  [S]");
 		shiny.bounds(rx + 6, y, bw, 16);
-		Button radiant = root.add(new Button("Radiant", () -> { set.skin = RADIANT.equals(set.skin) ? "" : RADIANT; changed(); }));
+		Button radiant = root.add(new Button("Radiant", () -> { set.skin = RADIANT.equals(set.skin) ? "" : RADIANT; if (RADIANT.equals(set.skin)) set.shiny = false; changed(); }));
 		radiant.activeWhen(() -> RADIANT.equals(set.skin));
-		radiant.enabledWhen(() -> hasRadiant);
-		radiant.tip(hasRadiant ? "Radiant look (instead of a skin)  [R]" : "No Radiant look for this Pokemon in the loaded resources");
+		radiant.enabledWhen(() -> hasRadiant && (set.skin.isEmpty() || RADIANT.equals(set.skin)));
+		radiant.tip(hasRadiant ? "Radiant colours (instead of Shiny; skins have no Radiant look)  [R]" : "No Radiant look for this Pokemon in the loaded resources");
 		radiant.bounds(rx + 10 + bw, y, bw, 16);
 		y += 24;
 
@@ -95,7 +95,7 @@ public class ModelScreen extends PbScreen {
 			case GLFW.GLFW_KEY_HOME -> { yaw = 35; pitch = 13; zoom = 1; }
 			case GLFW.GLFW_KEY_MINUS, GLFW.GLFW_KEY_KP_SUBTRACT -> zoom = Math.max(0.5f, zoom / 1.2f);
 			case GLFW.GLFW_KEY_EQUAL, GLFW.GLFW_KEY_KP_ADD -> zoom = Math.min(2.5f, zoom * 1.2f);
-			case GLFW.GLFW_KEY_S -> { set.shiny = !set.shiny; changed(); }
+			case GLFW.GLFW_KEY_S -> toggleShiny();
 			case GLFW.GLFW_KEY_R -> { if (Models.skins(set.species).contains(RADIANT)) { set.skin = RADIANT.equals(set.skin) ? "" : RADIANT; changed(); } }
 			default -> { return false; }
 		}
@@ -138,5 +138,12 @@ public class ModelScreen extends PbScreen {
 			zoom = (float) Math.max(0.5, Math.min(2.5, zoom * Math.pow(1.12, amount)));
 			return true;
 		}
+	}
+
+	/** Shiny on / off; Shiny and Radiant are the two colour variants, so Radiant goes when Shiny comes. */
+	private void toggleShiny() {
+		set.shiny = !set.shiny;
+		if (set.shiny && RADIANT.equals(set.skin)) set.skin = "";
+		changed();
 	}
 }

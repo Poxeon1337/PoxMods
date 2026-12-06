@@ -55,7 +55,7 @@ public class InfoDexScreen extends PbScreen {
 		int rw = Math.min(260, width / 3);
 		int lw = width - 3 * M - rw;
 		List<Data.Named> all = ab ? d.abilities : d.items;
-		panel(ab ? "Abilities by what they do" : "Items by what they do", M, top, lw, bottom - top).rightText = all.size() + "";
+		panel(ab ? "Abilities by what they do" : "Items by what they do", M, top, lw, bottom - top).rightText = (ab || !battleOnly ? all.size() : (int) all.stream().filter(n -> !Data.noBattleUse(n)).count()) + "";
 		int y = top + 20;
 		TextBox box = root.add(new TextBox(this, query(), 40).placeholder("Search name or description...").onChange(q -> {
 			if (ab) queryA = q; else queryI = q;
@@ -66,6 +66,16 @@ public class InfoDexScreen extends PbScreen {
 		favB.activeWhen(() -> favOnly);
 		favB.tip("Only your favourites");
 		favB.bounds(M + 6 + Math.min(240, lw - 12 - 20) + 4, y, 16, 16);
+		if (!ab) {
+			// items that do nothing in a battle (Poke Balls, fossils, evolution items) are left out unless asked for
+			String lab = "Battle items only";
+			Button bo = root.add(new Button(lab, () -> { battleOnly = !battleOnly; rebuild(); }));
+			bo.activeWhen(() -> battleOnly);
+			bo.tip("On: only items that do something in a battle\nOff: Poke Balls, fossils and items that only evolve a Pokemon too");
+			int bx = M + 6 + Math.min(240, lw - 12 - 20) + 24;
+			if (bx + Gfx.width(lab) + 12 <= M + lw - 6) bo.bounds(bx, y, Gfx.width(lab) + 12, 16);
+			else bo.bounds(0, 0, 0, 0);
+		}
 		y += 20;
 		list = root.add(new CatGrid());
 		list.emptyText = d.loaded() ? "Nothing matches the search" : "Loading data...";
@@ -154,6 +164,8 @@ public class InfoDexScreen extends PbScreen {
 		mons.bounds(rx + 6, dy, rw - 12, bottom - dy - 4);
 	}
 
+	/** ItemDex: only items that do something in a battle (the usual view). */
+	private static boolean battleOnly = true;
 	private static Set<String> formItems;
 
 	/** Items some form needs (masks, plates, drives, orbs ...), found once. */
@@ -202,6 +214,14 @@ public class InfoDexScreen extends PbScreen {
 		return false;
 	}
 
+	/** Test bench: how many items the list has with the battle filter on and off. */
+	public static String benchItems() {
+		int no = 0;
+		StringBuilder b = new StringBuilder();
+		for (Data.Named n : Data.get().items) if (Data.noBattleUse(n)) { if (no++ < 6) b.append(' ').append(n.name()).append(','); }
+		return "all " + Data.get().items.size() + ", without battle use " + no + ":" + b;
+	}
+
 	private void fill() {
 		if (list == null) return;
 		Data d = Data.get();
@@ -214,6 +234,7 @@ public class InfoDexScreen extends PbScreen {
 		for (Data.Named n : src) {
 			if (!q.isEmpty() && !(n.name() + " " + n.desc()).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "").contains(q)) continue;
 			if (favOnly && !dev.pox.poxbattle.data.Favorites.has(ab ? dev.pox.poxbattle.data.Favorites.ABILITY : dev.pox.poxbattle.data.Favorites.ITEM, n.id())) continue;
+			if (!ab && battleOnly && Data.noBattleUse(n)) continue;
 			cats.get(category(n, ab)).add(n);
 		}
 		cats.values().removeIf(List::isEmpty);
@@ -230,6 +251,7 @@ public class InfoDexScreen extends PbScreen {
 		String sel;
 		boolean icons;
 		double scroll;
+		private final ScrollBar bar = new ScrollBar();
 		String emptyText = "";
 		java.util.function.Consumer<String> onSelect;
 		private final List<int[]> boxes = new ArrayList<>();   // x, y, w, h of each box (scroll 0)
@@ -282,10 +304,7 @@ public class InfoDexScreen extends PbScreen {
 				}
 			}
 			g.disableScissor();
-			if (contentH > h) {
-				int bh = Math.max(12, h * h / contentH), byy = y + (int) ((h - bh) * scroll / (contentH - h));
-				Gfx.fill(g, x + w - 2, byy, 2, bh, Theme.PANEL_BORDER);
-			}
+			bar.draw(g, mx, my, x, y, w, h, contentH, scroll);
 		}
 
 		/** Scrolls so the selected entry is in view. */
@@ -314,10 +333,20 @@ public class InfoDexScreen extends PbScreen {
 		@Override
 		public boolean click(double mx, double my, int button) {
 			if (button != 0) return false;
+			layout();
+			if (bar.click(mx, my, x, y, w, h, contentH, scroll)) { scroll = bar.scroll(my, y, h, contentH); return true; }
 			Data.Named n = at(mx, my);
 			if (n != null && onSelect != null) onSelect.accept(n.id());
 			return true;
 		}
+
+		@Override
+		public void drag(double mx, double my, int button, double dx, double dy) {
+			if (bar.dragging()) scroll = bar.scroll(my, y, h, contentH);
+		}
+
+		@Override
+		public void release(double mx, double my, int button) { bar.release(); }
 
 		@Override
 		public boolean scroll(double mx, double my, double amount) {

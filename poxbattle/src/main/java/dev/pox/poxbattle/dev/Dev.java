@@ -16,4 +16,11 @@ public final class Dev {
 	public static List<Switch> switches() { return List.of(); }
 
 	public static String status() { return ""; }
+
+	public interface Shot { boolean draw(net.minecraft.client.gui.DrawContext g, int x, int y, int w, int h); }
+
+	public static void exportMenu(dev.pox.poxbattle.ui.KScreen screen, int x, int y, String name, Shot shot,
+	                              net.minecraft.util.Identifier model, List<net.minecraft.util.Identifier> textures) {}
+
+	public static String exportNote() { return ""; }
 }

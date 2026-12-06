@@ -5,6 +5,7 @@ import dev.pox.poxbattle.data.Data;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.Identifier;
 import org.joml.Quaternionf;
 
 import java.lang.reflect.Constructor;
@@ -221,6 +222,10 @@ public final class Models {
 			// the form as Cobblemon names it: Delta may list a look as its own Pokemon ("Absovoir-Flare", #2136)
 			// where Cobblemon has one Pokemon with looks ("absovoir" #2139, aspects flare / plasma)
 			String formeName = sp == null || sp.forme() == null ? "" : sp.forme();
+			// Bond forms: the game's form "bond" is what the Pokemon turns into (the data names that after the ability,
+			// "Crawdaunt-Crush"); the data's "<name>-Bond" is the normal Pokemon before it changes
+			if (sp != null && Data.get().isBondForm(sp.name())) formeName = "Bond";
+			else if (sp != null && Data.get().isBondHolder(sp.name())) formeName = "";
 			try {
 				species = byName.invoke(null, Data.toId(base));
 				if (species == null) {
@@ -315,12 +320,36 @@ public final class Models {
 			try {
 				Set<String> asp = noForm ? new HashSet<>() : new HashSet<>(r.get().formAspects());
 				asp.addAll(extra);
+				complete(r.get().species(), asp, extra);
 				return Optional.of(renderable.newInstance(r.get().species(), asp, ItemStack.EMPTY));
 			} catch (Throwable t) {
 				warnOnce(speciesName, "could not prepare " + asp(r.get(), extra) + ": " + t);
 				return Optional.empty();
 			}
 		});
+	}
+
+	/**
+	 * A look that only exists together with other aspects gets them: the server's "bond" look of Blaziken is made for
+	 * ["bond", "delta"], so choosing "bond" alone would match no model variant and show the normal Pokemon. For every
+	 * chosen aspect that no variant covers with the aspects at hand, the variant needing the fewest more is taken.
+	 */
+	private static void complete(Object species, Set<String> asp, Set<String> chosen) {
+		try {
+			List<Set<String>> sets = variantSets(species);
+			for (String c : chosen) {
+				if (NOT_SKINS.contains(c)) continue;
+				Set<String> best = null;
+				int bestMissing = Integer.MAX_VALUE;
+				for (Set<String> v : sets) {
+					if (!v.contains(c)) continue;
+					int missing = 0;
+					for (String a : v) if (!asp.contains(a) && !NOT_SKINS.contains(a)) missing++;
+					if (missing < bestMissing) { bestMissing = missing; best = v; }
+				}
+				if (best != null && bestMissing > 0) for (String a : best) if (!NOT_SKINS.contains(a)) asp.add(a);
+			}
+		} catch (Throwable ignored) {}
 	}
 
 	private static Set<String> asp(Resolved r, Set<String> extra) { Set<String> a = new TreeSet<>(r.formAspects()); a.addAll(extra); return a; }
@@ -393,6 +422,71 @@ public final class Models {
 		return out;
 	}
 
+	/** The files of one look: the model (a resource of the loaded packs, or null) and its textures (the main one first, then the layers'). */
+	public record Files(Identifier model, List<Identifier> textures) {}
+
+	/**
+	 * The model file and the textures a Pokemon is drawn with in its form and the given look (skin, "shiny" ...), found
+	 * the way the game does: every model variant whose aspects all apply sets what it names, later ones over earlier.
+	 */
+	public static Files files(String speciesName, Set<String> extra) {
+		List<Identifier> tex = new ArrayList<>();
+		if (speciesName == null || speciesName.isEmpty() || !init() || variations() == null) return new Files(null, tex);
+		Optional<Resolved> r = resolve(speciesName);
+		if (r.isEmpty()) return new Files(null, tex);
+		String model = null;
+		Set<String> main = new LinkedHashSet<>();
+		Map<String, Set<String>> layerTex = new LinkedHashMap<>();
+		try {
+			Set<String> aspects = new HashSet<>(r.get().formAspects());
+			aspects.addAll(extra);
+			complete(r.get().species(), aspects, extra);
+			Object resolver = variations().get(resourceId.invoke(r.get().species()));
+			if (resolver == null) return new Files(null, tex);
+			if (variantList == null) variantList = resolver.getClass().getMethod("getVariations");
+			for (Object v : (List<?>) variantList.invoke(resolver)) {
+				if (variantAspects == null) variantAspects = v.getClass().getMethod("getAspects");
+				Set<String> a = new HashSet<>();
+				for (Object x : (Set<?>) variantAspects.invoke(v)) a.add(String.valueOf(x));
+				if (!aspects.containsAll(a)) continue;
+				Object m = v.getClass().getMethod("getModel").invoke(v);
+				if (m != null) model = String.valueOf(m);
+				Set<String> t = new LinkedHashSet<>();
+				textureIds(v.getClass().getMethod("getTexture").invoke(v), t);
+				if (!t.isEmpty()) main = t;
+				Object layers = v.getClass().getMethod("getLayers").invoke(v);
+				if (layers instanceof List<?> l) for (Object layer : l) {
+					try {
+						Set<String> lt = new LinkedHashSet<>();
+						textureIds(layer.getClass().getMethod("getTexture").invoke(layer), lt);
+						String name = String.valueOf(layer.getClass().getMethod("getName").invoke(layer));
+						if (!lt.isEmpty()) layerTex.put(name, lt);
+					} catch (Throwable ignored) {}
+				}
+			}
+		} catch (Throwable t) {
+			warnOnce(speciesName, "files not readable: " + t);
+		}
+		for (String s : main) { Identifier id = Identifier.tryParse(s); if (id != null) tex.add(id); }
+		for (Set<String> l : layerTex.values()) for (String s : l) { Identifier id = Identifier.tryParse(s); if (id != null && !tex.contains(id)) tex.add(id); }
+		return new Files(modelFile(model), tex);
+	}
+
+	private static final Map<String, Optional<Identifier>> MODEL_FILES = new HashMap<>();
+
+	/** The resource behind a model id of the game ("cobblemon:crawdaunt.geo" -> .../bedrock/pokemon/models/.../crawdaunt.geo.json). */
+	private static Identifier modelFile(String model) {
+		if (model == null) return null;
+		return MODEL_FILES.computeIfAbsent(model, m -> {
+			String file = "/" + m.substring(m.indexOf(':') + 1) + ".json";
+			try {
+				for (Identifier id : net.minecraft.client.MinecraftClient.getInstance().getResourceManager()
+					.findResources("bedrock/pokemon/models", i -> i.getPath().endsWith(file)).keySet()) return Optional.of(id);
+			} catch (Throwable ignored) {}
+			return Optional.empty();
+		}).orElse(null);
+	}
+
 	/** The texture ids of a Cobblemon texture supplier (one texture, or the frames of an animated one). */
 	private static void textureIds(Object supplier, Set<String> out) {
 		if (supplier == null) return;
@@ -432,6 +526,7 @@ public final class Models {
 			Set<String> ids = m.computeIfAbsent(Data.toId(sp.base() == null || sp.base().isEmpty() ? sp.name() : sp.base()), k -> new HashSet<>());
 			ids.add(Data.toId(sp.forme()));
 			for (String part : sp.forme().split("-")) ids.add(Data.toId(part));
+			if (d.isBondForm(sp.name())) ids.add("bond");   // the game's name of this form
 		}
 		formeIds = m;
 		formeIdsFor = d.species.size();
@@ -453,7 +548,7 @@ public final class Models {
 	public static Set<String> look(dev.pox.poxbattle.data.TeamSet set) {
 		Set<String> extra = new HashSet<>();
 		if (!set.skin.isEmpty()) extra.add(set.skin);
-		if (set.shiny) extra.add("shiny");
+		if (set.shiny && !"radiant".equals(set.skin)) extra.add("shiny");   // Shiny or Radiant, never both
 		return extra;
 	}
 

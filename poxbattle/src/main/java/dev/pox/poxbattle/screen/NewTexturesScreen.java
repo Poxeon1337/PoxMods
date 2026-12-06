@@ -62,7 +62,7 @@ public class NewTexturesScreen extends PbScreen {
 				for (Textures.Entry e : gr.getValue()) {
 					if (!e.plush()) {
 						Set<String> asp = e.skin().isEmpty() ? Set.of() : Set.of(e.skin());
-						part.add(new TileGrid.Tile(e.species(), gr.getKey(), e,
+						part.add(new TileGrid.Tile(dev.pox.poxbattle.data.Data.get().shownName(e.species()), gr.getKey(), e,
 							models ? (g, x, y, size) -> Models.portrait(g, "new", e.species(), asp, x, y, size, false) : null));
 					} else {
 						Plushes.Plush p = plush.get(e.species() + "|" + e.variant());

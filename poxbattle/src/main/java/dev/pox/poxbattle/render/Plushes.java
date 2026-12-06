@@ -62,6 +62,8 @@ public final class Plushes {
 				if (s < 0) continue;
 				dirs.computeIfAbsent(p.substring(0, s), k -> new HashSet<>()).add(p.substring(s + 1, p.length() - 4));
 			}
+			Map<String, Map<String, Identifier>> models = new HashMap<>();
+			Map<String, Set<String>> used = new HashMap<>();
 			List<String> bases = new ArrayList<>();
 			for (String d : dirs.keySet()) bases.add(d.substring(0, d.length() - "_plush".length()));
 			bases.sort(Comparator.comparingInt(String::length).reversed());   // longest first: "mr_mime" before "mr"
@@ -78,8 +80,28 @@ public final class Plushes {
 					String f = variant.equals("default") ? (c.isEmpty() ? "default" : c) : (c.isEmpty() ? variant : variant + "_" + c);
 					if (tex.contains(f)) colors.add(c);
 				}
+				models.computeIfAbsent(base, k -> new HashMap<>()).put(variant, id);
 				if (colors.isEmpty()) continue;   // a model without a texture of its own
 				out.add(new Plush(base, variant, id, base + "_plush", colors));
+				for (String c : colors) used.computeIfAbsent(base, k -> new HashSet<>()).add(variant.equals("default") ? (c.isEmpty() ? "default" : c) : (c.isEmpty() ? variant : variant + "_" + c));
+			}
+			// variants that are only a texture on the Pokemon's normal plush model ("shadow", "alolan", "male" ...)
+			for (Map.Entry<String, Set<String>> e : dirs.entrySet()) {
+				String base = e.getKey().substring(0, e.getKey().length() - "_plush".length());
+				Map<String, Identifier> ms = models.get(base);
+				if (ms == null || ms.isEmpty()) continue;
+				Identifier model = ms.containsKey("default") ? ms.get("default") : ms.values().iterator().next();
+				Set<String> left = new TreeSet<>(e.getValue());
+				left.removeAll(used.getOrDefault(base, Set.of()));
+				Set<String> names = new TreeSet<>();
+				for (String f : left) names.add(f.endsWith("_shiny") ? f.substring(0, f.length() - 6) : f.endsWith("_golden") ? f.substring(0, f.length() - 7) : f);
+				for (String v : names) {
+					// "shiny_mega": a colour named the other way round, of a variant that is already there
+					if (v.equals("default") || v.equals("shiny") || v.equals("golden") || v.startsWith("shiny_") || v.startsWith("golden_") || ms.containsKey(v)) continue;
+					List<String> colors = new ArrayList<>();
+					for (String c : new String[]{"", "shiny", "golden"}) if (e.getValue().contains(c.isEmpty() ? v : v + "_" + c)) colors.add(c);
+					if (!colors.isEmpty()) out.add(new Plush(base, v, model, e.getKey(), colors));
+				}
 			}
 		} catch (Exception e) {
 			PoxBattle.LOG.warn("PoxBattle: could not read the plushies ({})", e.toString());
@@ -117,8 +139,11 @@ public final class Plushes {
 	}
 
 	/** The Minecraft model of a plush (Cobblemon's Bedrock loader), or null when it cannot be read. */
-	private static ModelPart model(Plush p) {
-		return MODELS.computeIfAbsent(p.model(), id -> {
+	private static ModelPart model(Plush p) { return part(p.model()); }
+
+	/** The Minecraft model of a Bedrock model file (.geo.json) of the loaded packs, in its resting pose; null when it cannot be read. */
+	public static ModelPart part(Identifier modelFile) {
+		return MODELS.computeIfAbsent(modelFile, id -> {
 			try {
 				Optional<Resource> r = MinecraftClient.getInstance().getResourceManager().getResource(id);
 				if (r.isEmpty()) return Optional.empty();

@@ -43,6 +43,12 @@ public final class Data {
 			for (String t : tags) if (t.contains("Legendary") || t.equals("Mythical") || t.equals("Ultra Beast")) return true;
 			return false;
 		}
+		/** One of Showdown's tags ("Mythical", "Sub-Legendary" ...). */
+		public boolean tagged(String... which) {
+			if (tags == null) return false;
+			for (String t : tags) for (String w : which) if (t.equals(w)) return true;
+			return false;
+		}
 		/** "95.0 kg · 209.4 lbs" ("?" when the data has no weight). */
 		public String weightText() {
 			if (weightkg <= 0) return "?";
@@ -201,6 +207,47 @@ public final class Data {
 	 * Can this Pokemon learn the move, by what the loaded data and the game say? true as well when nothing is known
 	 * about the Pokemon (no learnset at all), so missing data never empties a set.
 	 */
+	/** Legendary Pokemon (box legends and the smaller ones; Mythical Pokemon, Ultra Beasts and Paradox Pokemon are not). A form counts as its Pokemon. */
+	public boolean isLegendary(Species sp) { return tagged(sp, "Restricted Legendary", "Sub-Legendary"); }
+
+	/** Mythical Pokemon (Mew, Celebi, Jirachi ...). A form counts as its Pokemon. */
+	public boolean isMythical(Species sp) { return tagged(sp, "Mythical"); }
+
+	private boolean tagged(Species sp, String... which) {
+		if (sp == null) return false;
+		if (sp.tagged(which)) return true;
+		Species base = sp.base() == null || sp.base().isEmpty() ? null : speciesById.get(toId(sp.base()));
+		return base != null && base != sp && base.tagged(which);
+	}
+
+	private volatile Set<String> bondHolders = Set.of(), bondForms = Set.of();
+
+	/** "<name>-Bond" of the data: the normal Pokemon with its Bond ability, before it changes (not listed anywhere). */
+	public boolean isBondHolder(String species) { return bondHolders.contains(toId(species)); }
+
+	/** The form a Pokemon with a Bond ability turns into ("Crawdaunt-Crush", "Greninja-Ash"): the game calls it the Bond form. */
+	public boolean isBondForm(String species) { return bondForms.contains(toId(species)); }
+
+	/** The name to show: Bond forms as "<name>-Bond", as the game does (the data names them after their ability). */
+	public String shownName(Species sp) {
+		if (sp == null) return "";
+		return isBondForm(sp.name()) && sp.base() != null && !sp.base().isEmpty() ? sp.base() + "-Bond" : sp.name();
+	}
+
+	/** The name to show for a Pokemon given by its name (the name itself when the data does not know it). */
+	public String shownName(String species) {
+		Species sp = speciesById.get(toId(species));
+		return sp == null ? species : shownName(sp);
+	}
+
+	/** Items that do nothing in a battle: Poke Balls, fossils, items that only evolve a Pokemon, mail. */
+	public static boolean noBattleUse(Named item) {
+		String t = item.desc() == null ? "" : item.desc();
+		if (t.startsWith("Evolves ") || t.startsWith("Can be revived into") || t.startsWith("Can revive into") || t.startsWith("No competitive use")
+			|| t.startsWith("Cannot be given to or taken from")) return true;
+		return item.name().endsWith(" Ball") && (t.contains("Ball") || t.contains("catch"));
+	}
+
 	public boolean canLearn(String species, String move) {
 		Set<String> l = learnable.get(toId(species));
 		return l == null || l.isEmpty() || l.contains(toId(move));
@@ -259,7 +306,23 @@ public final class Data {
 			for (Rules r : Rules.PRESETS) e.now("defineFormat", r.toJson(tiers));
 			return new String[]{e.now("speciesList"), e.now("moveList"), e.now("abilityList"), e.now("itemList")};
 		}).thenAccept(lists -> {
-			species = GSON.fromJson(lists[0], new TypeToken<List<Species>>() {}.getType());
+			List<Species> every = GSON.fromJson(lists[0], new TypeToken<List<Species>>() {}.getType());
+			// "<name>-Bond" entries only carry the Bond ability of the normal Pokemon (see host.js): they stay known
+			// (old teams, the engine) but are not listed; the form they turn into is the one shown as "Bond"
+			Set<String> holders = new HashSet<>(), forms = new HashSet<>();
+			for (Species s : every) {
+				if (!(s.battleOnly() instanceof String from) || !from.endsWith("-Bond")) continue;
+				// Ash-Greninja and its "Greninja-Bond" stay as they are (the engine wants that entry for Battle Bond);
+				// Delta's forms are the ones the game calls "Bond"
+				if (s.forme() != null && s.forme().contains("Ash")) continue;
+				holders.add(toId(from));
+				forms.add(s.id());
+			}
+			bondHolders = holders;
+			bondForms = forms;
+			every.forEach(s -> speciesById.put(s.id(), s));
+			every.removeIf(s -> holders.contains(s.id()));
+			species = every;
 			moves = GSON.fromJson(lists[1], new TypeToken<List<Move>>() {}.getType());
 			abilities = GSON.fromJson(lists[2], new TypeToken<List<Named>>() {}.getType());
 			items = GSON.fromJson(lists[3], new TypeToken<List<Named>>() {}.getType());

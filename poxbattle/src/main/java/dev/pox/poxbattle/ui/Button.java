@@ -30,6 +30,11 @@ public class Button extends Comp {
 		this.action = action;
 	}
 
+	/** Own colour (0 = none), e.g. a Pokemon type: the button is tinted with it, and filled with it while on. */
+	public int tint;
+
+	public Button tint(int color) { tint = color; return this; }
+
 	public Button style(Style s) {
 		this.style = s;
 		return this;
@@ -88,6 +93,19 @@ public class Button extends Comp {
 			fill = hover ? Theme.ROW_HOVER : Theme.PANEL_LIGHT;
 			border = hover ? Theme.BORDER_HOVER : Theme.PANEL_BORDER;
 			text = hover ? Theme.WHITE : Theme.TEXT;
+		}
+		if (en && tint != 0 && style == Style.NORMAL) {
+			// a colour of its own (a Pokemon type): tinted while off, the full colour while on
+			if (on) {
+				fill = hover ? Col.lerp(tint, 0xFFFFFFFF, 0.15f) : tint;
+				border = Theme.WHITE;
+				int lum = ((tint >> 16 & 255) * 299 + (tint >> 8 & 255) * 587 + (tint & 255) * 114) / 1000;
+				text = lum > 150 ? 0xFF101114 : 0xFFFFFFFF;
+			} else {
+				fill = Col.lerp(Theme.PANEL_LIGHT, tint, hover ? 0.6f : 0.45f);
+				border = Col.lerp(Theme.PANEL_BORDER, tint, hover ? 1f : 0.8f);
+				text = Theme.WHITE;
+			}
 		}
 		Gfx.box(g, x, y, w, h, fill, border);
 		int iconAcc = (on || style != Style.NORMAL) && en ? Theme.ON_COLOR : iconAccent;

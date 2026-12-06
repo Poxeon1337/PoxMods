@@ -39,6 +39,7 @@ public class TileGrid extends Comp {
 	public String emptyText = "Nothing here";
 	private final List<int[]> boxes = new ArrayList<>();   // x, y, w, h, index (layout at scroll 0)
 	private int contentH, laidW = -1;
+	private final ScrollBar bar = new ScrollBar();
 
 	public void setTiles(List<Tile> list) { tiles.clear(); tiles.addAll(list); laidW = -1; }
 
@@ -108,10 +109,7 @@ public class TileGrid extends Comp {
 			}
 		}
 		g.disableScissor();
-		if (contentH > h) {   // scroll bar
-			int bh = Math.max(12, h * h / contentH), byy = y + (int) ((h - bh) * scroll / (contentH - h));
-			Gfx.fill(g, x + w - 2, byy, 2, bh, Theme.PANEL_BORDER);
-		}
+		bar.draw(g, mx, my, x, y, w, h, contentH, scroll);
 	}
 
 	private void clampScroll() { scroll = Math.max(0, Math.min(Math.max(0, contentH - h), scroll)); }
@@ -120,6 +118,7 @@ public class TileGrid extends Comp {
 	public boolean click(double mx, double my, int button) {
 		if (button != 0) return false;
 		layout();
+		if (bar.click(mx, my, x, y, w, h, contentH, scroll)) { scroll = bar.scroll(my, y, h, contentH); return true; }
 		for (int[] b : boxes) {
 			int bx = x + b[0], by = y + b[1] - (int) scroll;
 			if (mx >= bx && mx < bx + b[2] && my >= by && my < by + b[3]) {
@@ -135,6 +134,14 @@ public class TileGrid extends Comp {
 	}
 
 	@Override
+	public void drag(double mx, double my, int button, double dx, double dy) {
+		if (bar.dragging()) scroll = bar.scroll(my, y, h, contentH);
+	}
+
+	@Override
+	public void release(double mx, double my, int button) { bar.release(); }
+
+	@Override
 	public boolean scroll(double mx, double my, double amount) {
 		scroll -= amount * 30;
 		clampScroll();
@@ -146,6 +153,7 @@ public class TileGrid extends Comp {
 	@Override
 	public String tooltipAt(double mx, double my) {
 		layout();
+		if (bar.dragging()) return null;
 		for (int[] b : boxes) {
 			int bx = x + b[0], by = y + b[1] - (int) scroll;
 			if (mx >= bx && mx < bx + b[2] && my >= by && my < by + b[3]) {
@@ -161,7 +169,11 @@ public class TileGrid extends Comp {
 	 * at once.
 	 */
 	public static final class FilterPopup extends Popup {
-		public record Group(String title, List<String> options, java.util.function.Supplier<String> get, Consumer<String> set) {}
+		/** color: an own colour per choice (null or 0 = the usual look), e.g. the colours of the Pokemon types. */
+		public record Group(String title, List<String> options, java.util.function.Supplier<String> get, Consumer<String> set,
+							java.util.function.ToIntFunction<String> color) {
+			public Group(String title, List<String> options, java.util.function.Supplier<String> get, Consumer<String> set) { this(title, options, get, set, null); }
+		}
 		private final List<Group> groups;
 		private final Runnable onChange, onReset;
 		private final int ax, ay;
@@ -202,6 +214,7 @@ public class TileGrid extends Comp {
 					if (lx + bw > x + w - 8) { lx = x + 8; cy += 16; }
 					Button b = add(new Button(o, () -> { gr.set.accept(o); onChange.run(); }));
 					b.activeWhen(() -> o.equals(gr.get.get()));
+					if (gr.color != null) b.tint(gr.color.applyAsInt(o));
 					b.bounds(lx, cy, bw, 14);
 					lx += bw + 2;
 				}
