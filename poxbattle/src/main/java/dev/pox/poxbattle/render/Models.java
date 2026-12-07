@@ -247,6 +247,9 @@ public final class Models {
 				return Optional.empty();
 			}
 			if (species == null) { warnOnce(n, "Cobblemon has no Pokemon '" + Data.toId(base) + "'"); return Optional.empty(); }
+			// a Bond form of a form ("Lucario-Delta-Aura"): the game calls it "bond" on top of that form ("Delta-Bond")
+			if (sp != null && Data.get().isBondForm(sp.name()) && formeName.contains("-"))
+				formeName = formeName.substring(0, formeName.lastIndexOf('-')) + "-Bond";
 			// Pokemon without a model of their own are drawn with Cobblemon's stand-in (as in the world)
 			Set<String> asp = new HashSet<>(), all = new HashSet<>();
 			Map<String, Object> serverOnly = new HashMap<>();
@@ -526,7 +529,11 @@ public final class Models {
 			Set<String> ids = m.computeIfAbsent(Data.toId(sp.base() == null || sp.base().isEmpty() ? sp.name() : sp.base()), k -> new HashSet<>());
 			ids.add(Data.toId(sp.forme()));
 			for (String part : sp.forme().split("-")) ids.add(Data.toId(part));
-			if (d.isBondForm(sp.name())) ids.add("bond");   // the game's name of this form
+			if (d.isBondForm(sp.name())) {   // the game's name of this form; also under the Pokemon itself when it is a form's form
+				ids.add("bond");
+				String root = sp.name().split("-")[0];
+				m.computeIfAbsent(Data.toId(root), k -> new HashSet<>()).add("bond");
+			}
 		}
 		formeIds = m;
 		formeIdsFor = d.species.size();

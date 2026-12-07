@@ -311,12 +311,18 @@ public final class Data {
 			// (old teams, the engine) but are not listed; the form they turn into is the one shown as "Bond"
 			Set<String> holders = new HashSet<>(), forms = new HashSet<>();
 			for (Species s : every) {
-				if (!(s.battleOnly() instanceof String from) || !from.endsWith("-Bond")) continue;
 				// Ash-Greninja and its "Greninja-Bond" stay as they are (the engine wants that entry for Battle Bond);
 				// Delta's forms are the ones the game calls "Bond"
 				if (s.forme() != null && s.forme().contains("Ash")) continue;
-				holders.add(toId(from));
-				forms.add(s.id());
+				if (s.battleOnly() instanceof String from && from.endsWith("-Bond")) {
+					holders.add(toId(from));
+					forms.add(s.id());
+				} else if (s.battleOnly() != null && s.abilities() != null && s.abilities().size() == 1) {
+					// newer Bond forms change from the Pokemon itself ("Lucario-Delta-Aura" from "Lucario-Delta"): a form
+					// that exists only in battle and has nothing but its "... Bond" ability
+					String a = s.abilities().values().iterator().next();
+					if (a != null && a.endsWith(" Bond") && !a.equals("Battle Bond") && !a.equals("Parental Bond")) forms.add(s.id());
+				}
 			}
 			bondHolders = holders;
 			bondForms = forms;
