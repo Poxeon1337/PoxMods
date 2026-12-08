@@ -276,6 +276,7 @@ public final class HudSlots {
                 o.h = el.nh;
                 o.screenW = screenW;
                 o.screenH = screenH;
+                openMeasured = true;
             }
         }
         FRAME.clear();
@@ -289,8 +290,33 @@ public final class HudSlots {
      * the screen, so moved HUD elements follow window and GUI-scale changes.
      */
     public static float[] offset(String id, HudLayout.Placement p, int sw, int sh) {
-        float[] o = rawOffset(id, p, sw, sh);
         if ("chat".equals(id)) {
+            // owner: the chat never moves on its own (it wandered while open on small screens: its measured size
+            // changes what keeps it on screen). It is worked out again only in "Move HUD" or when the placement or
+            // the screen size changes.
+            String key = p.x + "/" + p.y + "/" + p.scale + "/" + p.refW + "/" + sw + "x" + sh + "/" + openChat();
+            boolean editing = net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof HudEditorScreen;
+            if (!editing && chatFrozen != null && key.equals(chatKey)) return chatFrozen.clone();
+            float[] o = chatOffset(id, p, sw, sh);
+            // the open chat is kept once its size on this screen is known (first frame measures it)
+            if (!openChat()) openMeasured = false;
+            boolean known = !openChat() || openMeasured;
+            boolean keep = !editing && known;
+            chatKey = keep ? key : null;
+            chatFrozen = keep ? o.clone() : null;
+            return o;
+        }
+        return rawOffset(id, p, sw, sh);
+    }
+
+    private static String chatKey;
+    /** The open chat's size was measured since it opened (a stored one may be from another look). */
+    private static boolean openMeasured;
+    private static float[] chatFrozen;
+
+    private static float[] chatOffset(String id, HudLayout.Placement p, int sw, int sh) {
+        float[] o = rawOffset(id, p, sw, sh);
+        {
             // Like vanilla, the chat ends 40 px above the screen bottom: room for the input field (and what other
             // mods put above it, e.g. tab bars) when the chat opens. A chat placed lower sits that much higher.
             float s = p.scale <= 0 ? 1 : p.scale;

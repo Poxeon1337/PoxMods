@@ -237,6 +237,22 @@ public final class Cobble {
 		}
 	}
 
+	/** Cobblemon's portrait of any Pokemon (battle tiles): species id, base scale and its posable state. */
+	public static void portraitOf(MatrixStack ms, Identifier id, float baseScale, Object state, float partialTicks) {
+		try {
+			ms.push();
+			try {
+				ms.translate(10.5 - 1, -12, 0);
+				statik("com.cobblemon.mod.common.api.gui.GuiUtilsKt", "drawPosablePortrait$default",
+					id, ms, 0f, baseScale, false, state, partialTicks, 0f, 0f, 0f, 0f, 0f, false, 0f, 0f, 0f, 0f, 126868, null);
+			} finally {
+				ms.pop();
+			}
+		} catch (Throwable t) {
+			fail(t);
+		}
+	}
+
 	static void fail(Throwable t) {
 		if (!broken) {
 			broken = true;

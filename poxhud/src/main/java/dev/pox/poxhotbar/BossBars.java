@@ -28,7 +28,7 @@ public final class BossBars {
 		return Config.bossBars && PoxHud.active();
 	}
 
-	static SkinProcessor.Params params() {
+	public static SkinProcessor.Params params() {
 		SkinProcessor.Params p = ScreenSkins.params(Config.activeStyleId());
 		return p != null ? p : ScreenSkins.params("poxui");
 	}
@@ -69,23 +69,23 @@ public final class BossBars {
 		return true;
 	}
 
-	static int scale(int c, float f) {
+	public static int scale(int c, float f) {
 		int a = c >>> 24, r = Math.min(255, Math.round((c >> 16 & 255) * f)), gg = Math.min(255, Math.round((c >> 8 & 255) * f)),
 			b = Math.min(255, Math.round((c & 255) * f));
 		return a << 24 | r << 16 | gg << 8 | b;
 	}
 
-	static int lighter(int c, float t) {
+	public static int lighter(int c, float t) {
 		int r = c >> 16 & 255, gg = c >> 8 & 255, b = c & 255;
 		return (c & 0xFF000000) | Math.round(r + (255 - r) * t) << 16 | Math.round(gg + (255 - gg) * t) << 8 | Math.round(b + (255 - b) * t);
 	}
 
-	static int opaque(int c, int a) {
+	public static int opaque(int c, int a) {
 		return (c & 0xFFFFFF) | a << 24;
 	}
 
 	/** Box with 1 px rounded corners, vertical gradient and a light-to-dark rim. */
-	static void rbox(DrawContext g, int x, int y, int w, int h, int top, int bottom, int rimLight, int rimDark) {
+	public static void rbox(DrawContext g, int x, int y, int w, int h, int top, int bottom, int rimLight, int rimDark) {
 		g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, top, bottom);
 		g.fill(x + 1, y, x + w - 1, y + 1, rimLight);
 		g.fill(x + 1, y + h - 1, x + w - 1, y + h, rimDark);
@@ -93,7 +93,7 @@ public final class BossBars {
 		g.fillGradient(x + w - 1, y + 1, x + w, y + h - 1, rimLight, rimDark);
 	}
 
-	static DynTex cap(SkinProcessor.Params p) {
+	public static DynTex cap(SkinProcessor.Params p) {
 		if (cap == null || capFor != p) {
 			if (cap != null) cap.close();
 			cap = new DynTex("bosscap");

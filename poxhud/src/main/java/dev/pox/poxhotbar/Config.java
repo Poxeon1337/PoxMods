@@ -82,7 +82,11 @@ public final class Config {
 	public static boolean clock24 = true;
 	// Cobblemon party tiles
 	public static boolean partyXp = true, partyTypes = true, partyHeld = true;
-	public static boolean bossBars = true;           // boss bars in the hotbar style
+	public static boolean bossBars = true;
+	// Cobblemon battle screen: 0 Cobblemon's own, 1 Duel, 2 Versus; details on mouse-over; battle log place / size (-1 = default)
+	public static int battleLayout = 1;
+	public static boolean battleHover = true;
+	public static int logX = -1, logY = -1, logW = -1, logH = -1;           // boss bars in the hotbar style
 	// style by place: "same" or a style id per place
 	public static boolean placeStyles = false;
 	public static String styleNether = "same", styleEnd = "same", styleNight = "same";
@@ -142,6 +146,7 @@ public final class Config {
 		effectsPanel = true; effectsHideVanilla = true; effectsWarn = true; ammoCount = true; totemMark = true;
 		saturation = true; foodPreview = true; clock = true; clock24 = true;
 		partyXp = true; partyTypes = true; partyHeld = true; bossBars = true;
+		battleLayout = 1; battleHover = true; logX = logY = logW = logH = -1;
 		placeStyles = false; styleNether = "same"; styleEnd = "same"; styleNight = "same";
 		colours.clear();
 		save();
@@ -211,6 +216,12 @@ public final class Config {
 		partyTypes = b(p, "partyTypes", partyTypes);
 		partyHeld = b(p, "partyHeld", partyHeld);
 		bossBars = b(p, "bossBars", bossBars);
+		battleLayout = i(p, "battleLayout", battleLayout, 0, 2);
+		battleHover = b(p, "battleHover", battleHover);
+		logX = i(p, "logX", logX, -1, 10000);
+		logY = i(p, "logY", logY, -1, 10000);
+		logW = i(p, "logW", logW, -1, 10000);
+		logH = i(p, "logH", logH, -1, 10000);
 		placeStyles = b(p, "placeStyles", placeStyles);
 		styleNether = p.getProperty("styleNether", styleNether).trim();
 		styleEnd = p.getProperty("styleEnd", styleEnd).trim();
@@ -285,6 +296,12 @@ public final class Config {
 		p.setProperty("partyTypes", String.valueOf(partyTypes));
 		p.setProperty("partyHeld", String.valueOf(partyHeld));
 		p.setProperty("bossBars", String.valueOf(bossBars));
+		p.setProperty("battleLayout", String.valueOf(battleLayout));
+		p.setProperty("battleHover", String.valueOf(battleHover));
+		p.setProperty("logX", String.valueOf(logX));
+		p.setProperty("logY", String.valueOf(logY));
+		p.setProperty("logW", String.valueOf(logW));
+		p.setProperty("logH", String.valueOf(logH));
 		p.setProperty("placeStyles", String.valueOf(placeStyles));
 		p.setProperty("styleNether", styleNether);
 		p.setProperty("styleEnd", styleEnd);

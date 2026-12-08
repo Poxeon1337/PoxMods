@@ -115,7 +115,7 @@ public final class PoxHud {
 	/** Entry from the mixin. */
 	public static void render(DrawContext g) {
 		MinecraftClient c = MinecraftClient.getInstance();
-		if (c.player == null) return;
+		if (c.player == null || dev.pox.poxhotbar.party.BattleHud.hidesHud()) return;
 		draw(g, c.player, g.getScaledWindowWidth() / 2, g.getScaledWindowHeight(), false);
 	}
 

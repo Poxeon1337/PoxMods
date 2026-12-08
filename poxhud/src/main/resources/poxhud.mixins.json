@@ -9,7 +9,10 @@
     "ScreenSkinMixin",
     "InGameHudPartyMixin",
     "BossBarHudAccessor",
-    "BossBarHudStyleMixin"
+    "BossBarHudStyleMixin",
+    "CobblemonBattleOverlayMixin",
+    "CobblemonMessagePaneMixin",
+    "CobblemonOptionTileMixin"
   ],
   "injectors": {
     "defaultRequire": 1
