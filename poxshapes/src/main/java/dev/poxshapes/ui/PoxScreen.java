@@ -2334,7 +2334,7 @@ public class PoxScreen extends Screen {
                     .tip("Show one block type clearly and dim the others. Block in hand: follows what you hold. Key: "
                             + PoxShapes.keyName(PoxShapes.FOCUS)), ROW);
             if (Settings.focusMode == 2) {
-                buttons(btn(Settings.focusBlock.isEmpty() ? "Choose block..." : "Block: " + shortId(Settings.focusBlock), Icon.SEARCH,
+                buttons(btn(Settings.focusBlock.isEmpty() ? "Choose block..." : (Focus.chosen() > 1 ? "Blocks: " + Focus.chosen() : "Block: " + shortId(Settings.focusBlock)), Icon.SEARCH,
                         "Pick the block type to focus on", () -> client.setScreen(new BlockPickerScreen(this, st -> {
                             Settings.focusBlock = net.minecraft.registry.Registries.BLOCK.getId(st.getBlock()).toString();
                             ShapeManager.markDirty();
@@ -2656,8 +2656,7 @@ public class PoxScreen extends Screen {
         final String name; final Supplier<String> value; final Object block;
         MatRow(String name, Supplier<String> value, Object block) { this.name = name; this.value = value; this.block = block; }
         boolean isFocus() {
-            return block instanceof net.minecraft.block.Block b && Focus.current != null && Settings.focusMode == 2
-                    && Focus.current.equals(net.minecraft.registry.Registries.BLOCK.getId(b).toString());
+            return block instanceof net.minecraft.block.Block b && Focus.has(b);
         }
         @Override public void render(DrawContext c, int mx, int my, boolean hover) {
             boolean f = isFocus();

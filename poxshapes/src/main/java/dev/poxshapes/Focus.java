@@ -27,7 +27,7 @@ public final class Focus {
             ItemStack st = mc.player.getMainHandStack();
             if (st != null && !st.isEmpty() && st.getItem() instanceof BlockItem bi) s = java.util.Set.of(Registries.BLOCK.getId(bi.getBlock()).toString());
         } else if (Settings.focusMode == 2 && Settings.focusBlock != null && !Settings.focusBlock.isEmpty()) {
-            s = java.util.Set.of(Settings.focusBlock);
+            s = new java.util.TreeSet<>(java.util.Arrays.asList(Settings.focusBlock.split(",")));   // one block or several
         } else if (Settings.focusMode == 3 && mc.player != null) {
             // "what can I build now": every block you carry (checked twice a second)
             if (ticks++ % 10 != 0 && current != null && current.startsWith("inv:")) return;
@@ -81,10 +81,43 @@ public final class Focus {
         ShapeManager.markDirty();
     }
 
+    /** True if the block is one of the chosen ones (focus on chosen blocks). */
+    public static boolean has(Block b) {
+        if (b == null || Settings.focusMode != 2 || Settings.focusBlock == null || Settings.focusBlock.isEmpty()) return false;
+        String id = Registries.BLOCK.getId(b).toString();
+        for (String s : Settings.focusBlock.split(",")) if (s.equals(id)) return true;
+        return false;
+    }
+
+    /** How many blocks are chosen (focus on chosen blocks), else 0. */
+    public static int chosen() {
+        return Settings.focusMode != 2 || Settings.focusBlock == null || Settings.focusBlock.isEmpty() ? 0 : Settings.focusBlock.split(",").length;
+    }
+
+    /** Adds a block to the chosen ones or takes it out again; with none left the focus goes off. */
+    public static void toggle(Block b) {
+        String id = Registries.BLOCK.getId(b).toString();
+        java.util.TreeSet<String> t = new java.util.TreeSet<>();
+        if (chosen() > 0) t.addAll(java.util.Arrays.asList(Settings.focusBlock.split(",")));
+        if (!t.remove(id)) t.add(id);
+        if (t.isEmpty()) { Settings.focusMode = 0; Stats.toast("Focus off"); }
+        else {
+            Settings.focusMode = 2;
+            Settings.focusBlock = String.join(",", t);
+            Stats.toast(t.size() == 1 ? "Focus: " + shown(t.first()) : "Focus: " + t.size() + " blocks");
+        }
+        ShapeManager.markDirty();
+    }
+
+    private static String shown(String id) {
+        try { return Registries.BLOCK.get(net.minecraft.util.Identifier.of(id)).getName().getString(); } catch (Exception e) { return id; }
+    }
+
     /** Name of the focused block for the HUD. */
     public static String name() {
         if (current == null) return null;
         if (Settings.focusMode == 3) return "what I carry (" + ids.size() + " blocks)";
+        if (ids.size() > 1) return shown(ids.iterator().next()) + " + " + (ids.size() - 1) + " more";
         try {
             return Registries.BLOCK.get(net.minecraft.util.Identifier.of(current)).getName().getString();
         } catch (Exception e) { return current; }

@@ -18,12 +18,15 @@ import static dev.poxshapes.ui.Widgets.*;
 
 /**
  * Material list of the selected shape: what is still needed, what you carry, what is in your chests and what you
- * still have to get. Click a row to focus on that block, "Swap" changes the block for this placed shape.
+ * still have to get. Click a row to focus on that block ("Select several": more than one), right click swaps the
+ * block for this placed shape; the field in the title bar filters the list by name.
  */
 public class MaterialScreen extends Screen {
     private final Screen parent;
     private final Shape shape;
-    private static boolean layerOnly, hideDone = true, useChests = true;
+    private static boolean layerOnly, hideDone = true, useChests = true, several;
+    private String filter = "";
+    private TextInput filterBox;
     private List<Materials.Row> rows = new ArrayList<>();
     private long rowsAt;
     private int px, py, pw, ph, ty, th;
@@ -47,13 +50,19 @@ public class MaterialScreen extends Screen {
         px = (width - pw) / 2;
         py = (height - ph) / 2;
         ty = py + 24 + 20 + 14;
-        th = ph - (ty - py) - 26;
+        th = ph - (ty - py) - 42;   // the list ends above the totals line
         buttons.clear();
         int by = py + 24 + 1, x = px + 6;
         buttons.add(toggle("Shown layers", () -> layerOnly, () -> layerOnly = !layerOnly, "Count only the layers shown in layer mode").at(x, by, 92, 18));
         buttons.add(toggle("Hide done", () -> hideDone, () -> hideDone = !hideDone, "Hide blocks that are finished").at(x + 96, by, 74, 18));
         buttons.add(toggle("Use chests", () -> useChests, () -> useChests = !useChests,
                 "\"To get\" also counts what is in your remembered chests").at(x + 174, by, 78, 18));
+        buttons.add(toggle("Select several", () -> several, () -> several = !several,
+                "On: every block you click is shown clearly, the others are dimmed (click again: take it out)").at(x + 256, by, Math.min(96, pw - 12 - 256), 18));
+        int fw = Math.min(150, pw / 3);
+        filterBox = new TextInput(() -> filter, v -> { filter = v; scroll = 0; }, 40).search(Icon.SEARCH, "Filter, e.g. glass");
+        filterBox.tip("Shows only blocks whose name has these words  [Ctrl+F]").at(px + pw - 6 - fw, py + 4, fw, 16);
+        buttons.add(filterBox);
         int bw = (pw - 12 - 3 * 4) / 4, bby = py + ph - 22;
         buttons.add(new Btn("Copy list", this::copy).icon(Icon.COPY).tipped("Copies the shopping list to the clipboard").at(px + 6, bby, bw, 18));
         buttons.add(new Btn("Save list", this::saveFile).icon(Icon.SAVE).tipped("Writes the shopping list to config/poxshapes/lists").at(px + 6 + (bw + 4), bby, bw, 18));
@@ -77,10 +86,19 @@ public class MaterialScreen extends Screen {
             rows = Materials.rows(shape, layerOnly);
             rowsAt = System.currentTimeMillis();
         }
-        if (!hideDone) return rows;
+        String[] words = filter.trim().toLowerCase(java.util.Locale.ROOT).split("\\s+");
+        if (!hideDone && filter.isBlank()) return rows;
         List<Materials.Row> l = new ArrayList<>();
-        for (Materials.Row r : rows) if (r.left > 0) l.add(r);
+        for (Materials.Row r : rows) if ((!hideDone || r.left > 0) && matches(r, words)) l.add(r);
         return l;
+    }
+
+    /** Every word of the filter is in the block's name or id ("glass" finds all stained glass and panes). */
+    public static boolean matches(Materials.Row r, String[] words) {
+        String n = (r.name == null ? "" : r.name).toLowerCase(java.util.Locale.ROOT);
+        String id = r.block instanceof Block b ? net.minecraft.registry.Registries.BLOCK.getId(b).getPath() : "";
+        for (String w : words) if (!w.isEmpty() && !n.contains(w) && !id.contains(w)) return false;
+        return true;
     }
 
     private void copy() {
@@ -115,7 +133,7 @@ public class MaterialScreen extends Screen {
         c.fill(px + 1, py, px + pw - 1, py + 1, a(ACCENT));
         Ui.icon(c, Icon.LIST, px + 7, py + 6, 13, WHITE, ACCENT);
         Ui.text(c, "Materials", px + 24, py + 8, WHITE);
-        Ui.text(c, Ui.fit(shape.name, pw - 120), px + 24 + Ui.width("Materials") + 8, py + 8, TEXT_DIM);
+        Ui.text(c, Ui.fit(shape.name, pw - 120 - filterBox.w), px + 24 + Ui.width("Materials") + 8, py + 8, TEXT_DIM);
         c.fill(px + 1, py + 23, px + pw - 1, py + 24, a(PANEL_BORDER));
         Object hover = null;
         String tip = null;
@@ -143,8 +161,7 @@ public class MaterialScreen extends Screen {
             Materials.Row r = l.get(k);
             int ry = ty + k * ROW_H - (int) scroll;
             if (ry + ROW_H < ty || ry > ty + th) continue;
-            boolean focused = r.block instanceof Block b && Settings.focusMode == 2 && Focus.current != null
-                    && Focus.current.equals(net.minecraft.registry.Registries.BLOCK.getId(b).toString());
+            boolean focused = r.block instanceof Block b && Focus.has(b);
             boolean hv = mx >= px + 6 && mx < px + pw - 6 && my >= ry && my < ry + ROW_H && my >= ty && my < ty + th;
             if (focused) c.fill(px + 6, ry, px + pw - 6, ry + ROW_H, a(SELECTED));
             else if (hv) c.fill(px + 6, ry, px + pw - 6, ry + ROW_H, a(ROW_HOVER));
@@ -166,12 +183,13 @@ public class MaterialScreen extends Screen {
             Ui.textRight(c, get == 0 ? (r.left == 0 ? "" : "✓") : Ui.num(get), cGet + 44, ry + 5, get == 0 ? GOOD : CONFLICT);
             if (hv) {
                 hover = "row" + k;
-                tip = "Click: focus on this block" + (canSwap ? "  ·  Right click: swap it for another block" : "")
+                tip = (several ? "Click: show this block clearly too (again: take it out)" : "Click: focus on this block") + (canSwap ? "  ·  Right click: swap it for another block" : "")
                         + (r.chests > 0 ? "  ·  in " + r.chests + (r.chests == 1 ? " chest" : " chests") : "");
             }
         }
         c.disableScissor();
-        if (l.isEmpty()) Ui.textCentered(c, rows.isEmpty() ? "This shape has no block list (only blueprints, trees ...)" : "Everything is done", px + pw / 2, ty + 20, TEXT_MUTED);
+        if (l.isEmpty()) Ui.textCentered(c, rows.isEmpty() ? "This shape has no block list (only blueprints, trees ...)"
+                : !filter.isBlank() ? "No block matches \"" + Ui.fit(filter.trim(), 120) + "\"" : "Everything is done", px + pw / 2, ty + 20, TEXT_MUTED);
         if (max > 0) {
             int bh = Math.max(10, th * th / (l.size() * ROW_H));
             int by = ty + (int) ((th - bh) * (scroll / max));
@@ -179,10 +197,11 @@ public class MaterialScreen extends Screen {
         }
         // totals
         int left = 0, get = 0;
-        for (Materials.Row r : rows) { left += r.left; get += useChests ? r.toGetAfterChests() : r.toGet(); }
+        boolean filtered = !filter.isBlank();
+        for (Materials.Row r : filtered ? l : rows) { left += r.left; get += useChests ? r.toGetAfterChests() : r.toGet(); }
         int sy = py + ph - 38;
         c.fill(px + 6, sy - 3, px + pw - 6, sy - 2, a(PANEL_BORDER));
-        Ui.text(c, tip != null ? Ui.fit(tip, pw - 14) : "Left " + Ui.num(left) + "  ·  to get " + Ui.num(get) + "  (" + Materials.stacks(get) + ")",
+        Ui.text(c, tip != null ? Ui.fit(tip, pw - 14) : (filtered ? l.size() + " of " + rows.size() + " blocks  \u00b7  " : Focus.chosen() > 1 ? Focus.chosen() + " blocks shown clearly  \u00b7  " : "") + "Left " + Ui.num(left) + "  ·  to get " + Ui.num(get) + "  (" + Materials.stacks(get) + ")",
                 px + 8, sy + 2, tip != null ? ACCENT_LIGHT : TEXT_DIM);
         if (hover != null && !hover.equals(lastHover)) Sounds.hover();
         lastHover = hover;
@@ -190,6 +209,7 @@ public class MaterialScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (!filterBox.over(mx, my)) filterBox.blur();
         for (W w : buttons) if (w.over(mx, my) && w.click(mx, my, button)) { rowsAt = 0; return true; }
         if (mx >= px + 6 && mx < px + pw - 6 && my >= ty && my < ty + th) {
             List<Materials.Row> l = visible();
@@ -208,8 +228,8 @@ public class MaterialScreen extends Screen {
                     return true;
                 }
                 if (r.block instanceof Block b) {
-                    boolean same = Settings.focusMode == 2 && Focus.current != null && Focus.current.equals(net.minecraft.registry.Registries.BLOCK.getId(b).toString());
-                    Focus.choose(same ? null : b);
+                    if (several) Focus.toggle(b);
+                    else Focus.choose(Focus.has(b) && Focus.chosen() == 1 ? null : b);
                     Sounds.click();
                 }
                 return true;
@@ -226,8 +246,14 @@ public class MaterialScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (filterBox.key(key, mods)) return true;
+        if (filterBox.focused()) return true;
         if (key == 256) { close(); return true; }
+        if (hasControlDown() && key == 70) { filterBox.focus(); return true; }   // Ctrl+F: filter
         if (hasControlDown() && key == 67) { copy(); return true; }
         return super.keyPressed(key, scan, mods);
     }
+
+    @Override
+    public boolean charTyped(char ch, int mods) { return filterBox.chr(ch) || super.charTyped(ch, mods); }
 }
