@@ -1,0 +1,36 @@
+{
+	"schemaVersion": 1,
+	"id": "poxhub",
+	"version": "${version}",
+	"name": "PoxHub",
+	"description": "One place for all your Pox mods: open each mod and its settings with one click, and see when a new version is out. Updates are downloaded on request and used after you restart Minecraft.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxhub/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxhub.PoxHub"
+		],
+		"modmenu": [
+			"dev.pox.poxhub.ModMenuEntry"
+		]
+	},
+	"accessWidener": "poxhub.accesswidener",
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": ">=1.21 <1.21.2",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	}
+}

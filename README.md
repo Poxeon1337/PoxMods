@@ -39,6 +39,7 @@ The file name of each jar says which Minecraft version and loader it is for.
 | PoxHud | Move and resize every HUD part, plus a to-do list (also places the HUD parts of the other Pox mods). | - |
 | PoxBattle | Battle simulator, team builder and Pokedex for Cobblemon, made for the Cobblemon Delta server. | Cobblemon |
 | PoxKeyAtlas | All your key bindings on a drawn keyboard and mouse: see conflicts, rebind on the spot, keystrokes HUD. | - |
+| PoxHub | One place for all your Pox mods: open them and their settings, see and download updates. | - |
 
 ## Data
 `data/poxbattle/` holds the ranked usage of the current Cobblemon Delta season (`usage-<rating>.json`), which PoxBattle

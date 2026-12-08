@@ -1,0 +1,9 @@
+base { archivesName = 'PoxHub' }
+
+jar {
+	from(rootProject.file("LICENSE"))
+}
+
+loom {
+	accessWidenerPath = file("src/main/resources/poxhub.accesswidener")
+}
