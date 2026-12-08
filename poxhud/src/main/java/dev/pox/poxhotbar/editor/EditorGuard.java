@@ -52,7 +52,12 @@ public final class EditorGuard {
 	private static boolean oldKeyAtlas() {
 		try {
 			ModContainer c = FabricLoader.getInstance().getModContainer("poxkeyatlas").orElse(null);
-			return c != null && c.getMetadata().getVersion().compareTo(Version.parse("1.8.0")) < 0;
+			if (c == null || c.getMetadata().getVersion().compareTo(Version.parse("1.8.0")) >= 0) return false;
+			// the version alone is not enough: this PoxKeyAtlas counts from 1.0.0 and has no editor of its own.
+			// Only a PoxKeyAtlas that really carries the old editor keeps it.
+			for (java.nio.file.Path root : c.getRootPaths())
+				if (java.nio.file.Files.exists(root.resolve("dev/pox/poxkeyatlas/hud/HudEditorScreen.class"))) return true;
+			return false;
 		} catch (Throwable t) {
 			return false;
 		}
