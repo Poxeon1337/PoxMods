@@ -3,7 +3,7 @@
 	"id": "poxjournal",
 	"version": "${version}",
 	"name": "PoxJournal",
-	"description": "A diary for every world and server that writes itself: deaths with place and cause, finds, new biomes and dimensions, Pokémon, builds, pictures, advancements and the play time per day on a timeline. Add notes, tags and build projects; search and filter, also in the Pox phone app. Fully client side.",
+	"description": "A diary for every world and server that writes itself: deaths with place and cause, finds, new biomes and dimensions, Pokémon, builds, pictures, advancements and the play time per day on a timeline. Add notes, tags and build projects; search and filter. Fully client side.",
 	"authors": [
 		"Poxeon"
 	],

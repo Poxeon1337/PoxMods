@@ -30,7 +30,7 @@ public class PoxHotbarClient implements ClientModInitializer {
 		dev.pox.poxhotbar.todo.TodoHud.declarePanel();
 		Effects.declarePanel();
 		Clock.declarePanel();
-		dev.pox.poxhotbar.todo.TodoStore.offerToOthers(); // the Pox phone shows and ticks the lists too
+		dev.pox.poxhotbar.todo.TodoStore.offerToOthers();
 		UiSettings.MOD_ID = "poxhotbar";
 		UiSettings.ICON_ATLAS = "/assets/poxhotbar/textures/gui/icons.png";
 		Config.load();

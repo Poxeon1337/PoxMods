@@ -176,7 +176,7 @@ public final class TodoStore {
 		}
 	}
 
-	/** 2.2.0: our own lists are offered to other readers too (the Pox phone shows and ticks them). */
+	/** 2.2.0: our own lists are offered to other readers too. */
 	public static final String TASKS_ID = "poxhud";
 
 	public static void offerToOthers() {

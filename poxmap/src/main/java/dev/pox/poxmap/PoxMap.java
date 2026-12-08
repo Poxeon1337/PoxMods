@@ -126,7 +126,7 @@ public final class PoxMap implements ClientModInitializer {
 		lastWorld = null;
 	}
 
-	/** Guide to the focused waypoint (phone "Go"): distance and an arrow above the hotbar, off on arrival. */
+	/** Guide to the focused waypoint: distance and an arrow above the hotbar, off on arrival. */
 	private static void guide(MinecraftClient mc) {
 		Waypoints.Waypoint f = Waypoints.focus;
 		if (f == null || mc.player == null || mc.world == null || mc.player.age % 5 != 0) return;

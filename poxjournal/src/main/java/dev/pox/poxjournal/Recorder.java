@@ -212,7 +212,7 @@ public final class Recorder {
 				if (!c.pictures) return;
 				e.kind = Kind.PICTURE.name();
 				e.file = ev.data("file");
-				e.title = "poxphoto".equals(ev.source()) ? "Picture from the phone" : "Screenshot";
+				e.title = "poxphoto".equals(ev.source()) ? "Picture" : "Screenshot";
 				e.detail = e.file == null ? "" : e.file;
 			}
 			case PoxEvents.WAYPOINT -> {

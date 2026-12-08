@@ -18,7 +18,7 @@ import dev.pox.poxjournal.core.PoxEvents;
 /**
  * PoxJournal: a diary per world / server that writes itself. Deaths (place and cause), finds, new biomes and
  * dimensions, Pokémon, builds, pictures, advancements and the play time per day go onto a timeline; the player adds
- * notes, tags and build projects. Searchable, filterable, also in the Pox phone.
+ * notes, tags and build projects. Searchable, filterable.
  */
 public final class PoxJournal implements ClientModInitializer {
 	public static final String MOD_ID = "poxjournal";

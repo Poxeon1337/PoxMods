@@ -659,7 +659,7 @@ public final class Pages {
 		float cy = yy + title.size() * lh;
 		if (pic) {
 			float pxx = x + tx + 4, pyy = cy + 4, pw = photoW, ph = photoH;
-			String cap = e.local().format(DateTimeFormatter.ofPattern("HH:mm")) + (e.title.startsWith("Picture") ? ", from the phone" : "");
+			String cap = e.local().format(DateTimeFormatter.ofPattern("HH:mm"));
 			p.ops.add((g, th, hv) -> photo(g, th, a.photo(e), pxx, pyy, pw, ph, cap));
 			p.hits.add(new Hit(pxx, pyy, pw, ph + 10, () -> a.lightbox(e), "Look at it"));
 			cy += photoH + 16;
@@ -1360,7 +1360,7 @@ public final class Pages {
 		toggle(a, "Pokémon new in the party", () -> c.pokemon, v -> c.pokemon = v);
 		toggle(a, "Builds", () -> c.builds, v -> c.builds = v);
 		stepper(a, "    from", () -> c.buildBlocks + " blocks", d -> c.buildBlocks = Math.max(50, Math.min(1000, c.buildBlocks + d * 50)));
-		toggle(a, "Pictures (F2 and the phone)", () -> c.pictures, v -> c.pictures = v);
+		toggle(a, "Pictures (F2)", () -> c.pictures, v -> c.pictures = v);
 		toggle(a, "Waypoints you make", () -> c.waypoints, v -> c.waypoints = v);
 		toggle(a, "Play time per day", () -> c.playtime, v -> c.playtime = v);
 		toggle(a, "Bosses met and beaten", () -> c.bosses, v -> c.bosses = v);
