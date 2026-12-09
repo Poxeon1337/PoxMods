@@ -239,16 +239,6 @@ public class SettingsScreen extends KScreen {
 			colB.add(sw("EXP bar on every tile", "Thin experience bar below the HP bar.\nOff: only on the first Pokemon", () -> Config.partyXp, v -> Config.partyXp = v));
 			colB.add(sw("Type colours", "Small marks in the colours of the\nPokemon's types on the portrait", () -> Config.partyTypes, v -> Config.partyTypes = v));
 			colB.add(sw("Held item", "The held item in the corner of the portrait", () -> Config.partyHeld, v -> Config.partyHeld = v));
-			colB.add("Cobblemon battle");
-			colB.add(new Choice("Battle screen", new String[] {"Cobblemon", "Duel", "Versus"}, () -> Config.battleLayout, v -> {
-				Config.battleLayout = v;
-				Config.save();
-			}).desc("Battle screen in the hotbar style.\nDuel: foe top right, you bottom left,\ncommands bottom right.\nVersus: both on a banner at the top,\ncommands in a row at the bottom.\nCobblemon: its own look"));
-			colB.add(sw("Details on mouse-over", "Form, ability, HP, moves, speed and\nitem when the mouse is over a Pokemon", () -> Config.battleHover, v -> Config.battleHover = v));
-			colB.add(new Comp[] {new Button("Reset battle log", () -> {
-				Config.logX = Config.logY = Config.logW = Config.logH = -1;
-				Config.save();
-			}).withIcon(Icon.RESET).tip("Reset battle log\nBack to its first place and size.\nMove it by its title, size it by the\nbottom right corner, scroll it with the wheel")});
 		}
 		colB.add("Stats");
 		colB.add(sw("Armour & food numbers", "Armour and hunger as x/20 below the slots", () -> Config.statNumbers, v -> Config.statNumbers = v));

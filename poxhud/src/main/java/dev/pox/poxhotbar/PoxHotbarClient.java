@@ -30,7 +30,7 @@ public class PoxHotbarClient implements ClientModInitializer {
 		dev.pox.poxhotbar.todo.TodoHud.declarePanel();
 		Effects.declarePanel();
 		Clock.declarePanel();
-		dev.pox.poxhotbar.todo.TodoStore.offerToOthers();
+		dev.pox.poxhotbar.todo.TodoStore.offerToOthers(); 
 		UiSettings.MOD_ID = "poxhotbar";
 		UiSettings.ICON_ATLAS = "/assets/poxhotbar/textures/gui/icons.png";
 		Config.load();
@@ -84,16 +84,6 @@ public class PoxHotbarClient implements ClientModInitializer {
 		// to-do list (lists per server, item goals, lists of other Pox mods)
 		net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((g, t) ->
 			dev.pox.poxhotbar.core.PoxHud.draw(g, dev.pox.poxhotbar.todo.TodoHud.PART, "To-do list", () -> dev.pox.poxhotbar.todo.TodoHud.render(g)));
-		// Cobblemon battle screen in the hotbar style: the log takes clicks / wheel first, details panel after drawing
-		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-			if (!screen.getClass().getName().equals("com.cobblemon.mod.common.client.gui.battle.BattleGUI")) return;
-			net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((sc, mx, my, b) ->
-				!dev.pox.poxhotbar.party.BattleHud.mouseClicked(sc, mx, my, b));
-			net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseScroll(screen).register((sc, mx, my, hh, v) ->
-				!dev.pox.poxhotbar.party.BattleHud.mouseScrolled(mx, my, v));
-			net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.afterRender(screen).register((sc, g, mx, my, d) ->
-				dev.pox.poxhotbar.party.BattleHud.afterScreen(g, mx, my));
-		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			PoxHud.tick(client);
 			Durability.tick(client);

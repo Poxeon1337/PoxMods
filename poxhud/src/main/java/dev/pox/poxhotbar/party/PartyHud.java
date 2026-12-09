@@ -97,7 +97,7 @@ public final class PartyHud {
 
 	// ------------------------------------------------------------------ drawing
 	public static void render(DrawContext g, RenderTickCounter tick) {
-		if (!on() || !visible() || BattleHud.hidesHud()) return;
+		if (!on() || !visible()) return;
 		Cobble.Party party = Cobble.party();
 		if (party == null) return;
 		dev.pox.poxhotbar.core.PoxHud.draw(g, "poxhotbar:party", "Pokemon party", () -> draw(g, party, tick.getTickDelta(true)));
