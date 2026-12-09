@@ -9,6 +9,18 @@
 	const {State} = require('./sim/state');
 	const {PRNG} = require('./sim/prng');
 	const Cobblemon = require('./sim/cobblemon/cobblemon').Cobblemon;
+	// Mega Stones of forms ("Delta Lopunnite" for Lopunny-Delta): Cobblemon's engine compares the stone's Pokemon with
+	// the base species ("Lopunny"), so such a Pokemon could never Mega Evolve here, and Lopunny-Delta would have
+	// Mega Evolved with the plain Lopunnite. The stone decides, by the exact name, as on the Delta server.
+	try {
+		const {BattleActions} = require('./sim/battle-actions');
+		const megaBefore = BattleActions.prototype.canMegaEvo;
+		BattleActions.prototype.canMegaEvo = function (pokemon) {
+			const item = pokemon.getItem(), sp = pokemon.baseSpecies;
+			if (item && item.megaStone && item.megaEvolves) return item.megaEvolves === sp.name && item.megaStone !== sp.name ? item.megaStone : null;
+			return megaBefore.call(this, pokemon);
+		};
+	} catch (e) { /* an engine built differently: its own rule stays */ }
 	const toID = Dex.toID;
 
 	const battles = new Map();
@@ -315,11 +327,40 @@
 
 	// --- teams ---------------------------------------------------------------------------------------------------
 
+	// A team may name a form that only exists during a battle (picked in the Pokedex): the battle starts with the
+	// Pokemon it comes from, as in the game. A Bond form becomes its Pokemon with the Bond ability (it changes when
+	// the ability's condition is met), a Mega its Pokemon holding the Mega Stone (it Mega Evolves with its first move).
+	function startForm(p) {
+		const sp = D().species.get(p.species);
+		if (!sp || !sp.exists) return;
+		const first = x => Array.isArray(x) ? x[0] : x;
+		const own = (species, ability) => Object.values(species.abilities || {}).some(a => toID(a) === toID(ability));
+		const bondOf = species => { const a = Object.values(species.abilities || {}); return a.length === 1 && / Bond$/.test(a[0]) && !/^(Battle|Parental) Bond$/.test(a[0]) ? a[0] : ''; };
+		if (sp.battleOnly && bondOf(sp) && !/Ash/.test(sp.forme || '')) {
+			const from = D().species.get(first(sp.battleOnly));
+			if (from.exists) { p.species = from.name; p.ability = bondOf(sp); if (toID(p.name) === sp.id || !p.name) p.name = from.name; }
+			return;
+		}
+		if (/-Bond$/.test(sp.name) && bondOf(sp)) { p.ability = bondOf(sp); return; }   // the Pokemon a Bond form comes from has only that ability
+		const stone = sp.requiredItem && D().items.get(sp.requiredItem);
+		if (sp.isMega && stone && stone.exists) {
+			const from = D().species.get((stone.megaStone === sp.name && stone.megaEvolves) || first(sp.battleOnly) || sp.changesFrom || sp.baseSpecies);
+			if (from.exists && from.id !== sp.id) {
+				p.species = from.name; p.item = stone.name;
+				if (toID(p.name) === sp.id || !p.name) p.name = from.name;
+				if (!own(from, p.ability)) p.ability = from.abilities['0'] || '';
+			}
+			return;
+		}
+		if (!p.ability && sp.abilities && sp.abilities['0']) p.ability = sp.abilities['0'];
+	}
+
 	// Showdown team text -> sets ready for Cobblemon's Showdown (needs uuid and PP info per move).
 	function prepTeam(text, level) {
 		const sets = Teams.import(text) || [];
 		let n = 0;
 		for (const p of sets) {
+			startForm(p);
 			p.uuid = 'pb' + (n++) + '-' + Math.floor(Math.random() * 1e9);
 			if (level) p.level = level; else if (!p.level) p.level = 100;
 			p.movesInfo = p.moves.map(m => {
