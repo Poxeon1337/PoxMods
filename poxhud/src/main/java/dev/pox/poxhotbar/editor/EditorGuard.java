@@ -53,8 +53,8 @@ public final class EditorGuard {
 		try {
 			ModContainer c = FabricLoader.getInstance().getModContainer("poxkeyatlas").orElse(null);
 			if (c == null || c.getMetadata().getVersion().compareTo(Version.parse("1.8.0")) >= 0) return false;
-			// the version alone is not enough: this PoxKeyAtlas counts from 1.0.0 and has no editor of its own.
-			// Only a PoxKeyAtlas that really carries the old editor keeps it.
+			// the version alone is not enough: other builds of PoxKeyAtlas count from 1.0.0 again and have no editor.
+			// Only a PoxKeyAtlas that really carries its old editor keeps it.
 			for (java.nio.file.Path root : c.getRootPaths())
 				if (java.nio.file.Files.exists(root.resolve("dev/pox/poxkeyatlas/hud/HudEditorScreen.class"))) return true;
 			return false;

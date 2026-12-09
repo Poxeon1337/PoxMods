@@ -331,6 +331,8 @@ public class SettingsScreen extends KScreen {
 			v -> (int) Math.round(v) + " s", "How long a card stays");
 		cy = sw(x, cy, w, "Animations", () -> c.animations, v -> c.animations = v,
 			"Cards move up calmly and fade (off: they jump to their place)", false);
+		cy = sw(x, cy, w, "Ignore other chat mods", () -> c.ignoreOtherChatMods, v -> c.ignoreOtherChatMods = v,
+			"Other mods can't move or animate PoxChat's panel and cards\n(e.g. new lines sliding in). Off: their effects apply.", false);
 		cy = sw(x, cy, w, "Brighten dark colours", () -> c.brighten, v -> c.brighten = v,
 			"Names and texts in very dark colours are lifted so they read well on the dark chat (new lines)", false);
 		cy += 2;

@@ -37,6 +37,8 @@ public final class Config {
 	public boolean panelStyle = true;
 	/** The closed chat shows new messages as cards, newest at the bottom (off: vanilla lines). */
 	public boolean cards = true;
+	/** PoxChat's panel and cards stay where they are, whatever other chat mods move (animations, offsets). */
+	public boolean ignoreOtherChatMods = true;
 	public int maxCards = 5;
 	public int cardSeconds = 10;
 	/** Command buttons in the panel's side bar (owner: none by default, made by the player). */

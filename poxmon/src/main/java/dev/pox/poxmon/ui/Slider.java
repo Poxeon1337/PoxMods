@@ -81,6 +81,7 @@ public class Slider extends Comp {
 		if (onRelease != null) onRelease.run();
 	}
 
+	// owner 2026-12-09: the mouse wheel never changes a slider (it scrolls the page)
 
 	@Override
 	public boolean interactive() {

@@ -67,8 +67,45 @@ public final class ChatPanel {
 	 * Draws the chat (called at the start of ChatHud.render).
 	 * @return true if PoxChat drew it (the vanilla drawing is skipped)
 	 */
+	// ------------------------------------------------------------------ guard against other chat mods' shifts
+
+	/** The chat's place as PoxHud ("Move HUD") leaves it, before other mods' wraps (see ChatGuardMixin). */
+	private static Matrix4f hudBase, screenBase;
+
+	public static void guard(DrawContext ctx, Runnable body) {
+		Matrix4f before = hudBase;
+		hudBase = new Matrix4f(ctx.getMatrices().peek().getPositionMatrix());
+		try {
+			body.run();
+		} finally {
+			hudBase = before;
+		}
+	}
+
+	public static void guardScreen(DrawContext ctx, Runnable body) {
+		Matrix4f before = screenBase;
+		screenBase = new Matrix4f(ctx.getMatrices().peek().getPositionMatrix());
+		try {
+			body.run();
+		} finally {
+			screenBase = before;
+		}
+	}
+
+	/** Undoes what other mods moved between the guard and PoxChat's drawing (their own push / pop stays theirs). */
+	private static void unshift(DrawContext ctx, Matrix4f base) {
+		if (base == null || !Config.get().ignoreOtherChatMods) return;
+		ctx.getMatrices().peek().getPositionMatrix().set(base);
+	}
+
+	public static void unshiftScreen(DrawContext ctx) {
+		if (openActive()) unshift(ctx, screenBase);
+	}
+
 	public static boolean renderHud(ChatHud hud, DrawContext ctx, int tick, int mouseX, int mouseY, boolean focused) {
 		ChatHudAccess a = (ChatHudAccess) hud;
+		boolean ours = editor() ? focused && Config.get().panelStyle : focused ? openActive() : Config.get().cards;
+		if (ours) unshift(ctx, hudBase);
 		if (editor()) {
 			// HUD editor ("Move HUD"): the panel as a preview, so it is placed as it will look; no own clicks,
 			// the input field stays as the editor has it

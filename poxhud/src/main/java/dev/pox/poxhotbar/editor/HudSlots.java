@@ -306,6 +306,9 @@ public final class HudSlots {
             chatFrozen = keep ? o.clone() : null;
             return o;
         }
+        // owner: a moved HUD part stays where it was put - its own size changes (a panel growing, a mod drawing more
+        // for a moment) never push it around. Worked out once per placement and screen size (when its size on this
+        // screen is known, so it is on screen), again only in "Move HUD".
         boolean editing = net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof HudEditorScreen;
         String key = p.x + "/" + p.y + "/" + p.scale + "/" + p.refW + "/" + p.refH + "/" + p.fx + "/" + p.fy + "/" + sw + "x" + sh;
         float[] frozen = FROZEN.get(id);

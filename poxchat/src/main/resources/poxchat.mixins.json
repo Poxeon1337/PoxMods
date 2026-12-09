@@ -6,6 +6,9 @@
   "client": [
     "ChatHudAccess",
     "ChatHudMixin",
+    "ChatGuardMixin",
+    "ChatScreenGuardMixin",
+    "ScreenGuardMixin",
     "ChatScreenMixin",
     "ChatScreenAccess"
   ],

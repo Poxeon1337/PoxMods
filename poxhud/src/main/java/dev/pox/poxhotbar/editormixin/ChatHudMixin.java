@@ -11,7 +11,8 @@ import org.spongepowered.asm.mixin.Mixin;
  * The chat as a movable element. Mouse positions on the chat (hovering and clicking links, the message indicators) are turned back into the chat's
  * own coordinates, so they still hit the right line after the chat was moved or resized in "Move HUD".
  */
-@Mixin(ChatHud.class)
+// priority 5000: the outermost wrap, so the chat's move is the same for every mod inside (PoxChat's guard sits at 4000)
+@Mixin(value = ChatHud.class, priority = 5000)
 public abstract class ChatHudMixin {
     /** The chat is one movable element, also when the open chat screen draws it (outside InGameHud). */
     @WrapMethod(method = "render")
