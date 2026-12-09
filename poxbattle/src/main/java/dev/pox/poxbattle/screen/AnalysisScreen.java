@@ -81,7 +81,7 @@ public class AnalysisScreen extends PbScreen {
 		check.emptyText = result == null ? state : "No Pokemon in the team";
 		List<ListView.Row> crows = new ArrayList<>();
 		if (result != null && !result.mine.isEmpty()) {
-			List<Checklist.Item> items = Checklist.of(team, result, d);
+			List<Checklist.Item> items = Checklist.of(team, result, d, rules.level);
 			int need = 0, needOk = 0;
 			String group = "";
 			for (Checklist.Item it : items) {
@@ -277,7 +277,7 @@ public class AnalysisScreen extends PbScreen {
 	public String benchChecklist() {
 		if (result == null) return state;
 		StringBuilder b = new StringBuilder();
-		for (Checklist.Item it : Checklist.of(team, result, Data.get())) b.append(it.ok() ? " +" : " -").append(it.name()).append(it.note().isEmpty() ? "" : " " + it.note());
+		for (Checklist.Item it : Checklist.of(team, result, Data.get(), rules.level)) b.append(it.ok() ? " +" : " -").append(it.name()).append(it.note().isEmpty() ? "" : " " + it.note());
 		return b.toString();
 	}
 

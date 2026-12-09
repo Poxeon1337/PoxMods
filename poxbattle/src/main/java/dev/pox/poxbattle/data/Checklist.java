@@ -22,9 +22,19 @@ public final class Checklist {
 	public record Item(String group, String name, boolean ok, String note, String tip) {}
 
 	/** HP x Defense (or Sp. Def) at level 100 with the set's EVs, nature and item, from which a Pokemon counts as a wall. */
-	static final int WALL = 115000;
+	static final int WALL100 = 115000;
 	/** Attack or Sp. Atk at level 100 with item and ability, from which a Pokemon counts as a wall breaker. */
-	static final int BREAKER = 400, CLEANER = 300;
+	static final int BREAKER100 = 400, CLEANER100 = 300;
+
+	/** A level-100 limit of Attack, Sp. Atk ... at another level (the same Pokemon reaches both). */
+	static int statAt(int at100, int lv) { return Math.round((at100 - 5) * lv / 100f) + 5; }
+
+	/** The wall limit at another level: the HP and the Defense of a Pokemon that just reaches it at level 100 (400 x 287.5). */
+	static int wallAt(int lv) {
+		if (lv == 100) return WALL100;
+		double hp = 290 * lv / 100.0 + lv + 10, def = 282.5 * lv / 100.0 + 5;
+		return (int) Math.round(hp * def / 1000) * 1000;
+	}
 
 	private static final Set<String> HAZARDS = Set.of("stealthrock", "spikes", "toxicspikes", "stickyweb", "stoneaxe", "ceaselessedge");
 	private static final Set<String> ROCKS = Set.of("stealthrock", "stoneaxe");
@@ -56,7 +66,12 @@ public final class Checklist {
 		return i < 0 || m.res == null || m.res.vs == null || i >= m.res.vs.size() ? 1 : m.res.vs.get(i);
 	}
 
-	public static List<Item> of(List<TeamSet> team, Analysis.Result r, Data d) {
+	public static List<Item> of(List<TeamSet> team, Analysis.Result r, Data d) { return of(team, r, d, 100); }
+
+	/** level: the level of the rules in use (Ranked: 50); all numbers and limits are for that level. */
+	public static List<Item> of(List<TeamSet> team, Analysis.Result r, Data d, int level) {
+		final int lv = level > 0 ? level : 100;
+		final int WALL = wallAt(lv), BREAKER = statAt(BREAKER100, lv), CLEANER = statAt(CLEANER100, lv);
 		List<Mon> mons = new ArrayList<>();
 		int n = 0;
 		for (TeamSet t : team) {
@@ -70,7 +85,7 @@ public final class Checklist {
 			m.item = Data.toId(t.item);
 			m.scarf = m.item.equals("choicescarf");
 			m.baseSpe = m.sp.stats().getOrDefault("spe", 0);
-			int[] st = t.stats(m.sp, 100);
+			int[] st = t.stats(m.sp, lv);
 			double def = st[2], spd = st[4], atk = st[1], spa = st[3];
 			if (m.item.equals("eviolite")) { def *= 1.5; spd *= 1.5; }
 			if (m.item.equals("assaultvest")) spd *= 1.5;
@@ -108,11 +123,11 @@ public final class Checklist {
 			names(mons, m -> keepsItem(m, d), m -> m.item.isEmpty() ? "no item" : m.ability.equals("stickyhold") ? "Sticky Hold" : m.set.item));
 		add(out, NEEDS, "Electric immunity", "Ground type, Volt Absorb, Lightning Rod, Motor Drive ...", names(mons, m -> vs(m, r, "Electric") == 0, m -> ""));
 		add(out, NEEDS, "Ground immunity", "Flying type, Levitate, Air Balloon, Earth Eater ...", names(mons, m -> vs(m, r, "Ground") == 0, m -> ""));
-		add(out, NEEDS, "Physical wall", "HP x Defense at level 100 of " + String.format(Locale.ROOT, "%,d", WALL) + " or more with this set (Eviolite counts).",
+		add(out, NEEDS, "Physical wall", "HP x Defense at level " + lv + " of " + String.format(Locale.ROOT, "%,d", WALL) + " or more with this set (Eviolite counts).",
 			names(mons, m -> m.physBulk >= WALL, m -> k(m.physBulk)));
-		add(out, NEEDS, "Special wall", "HP x Sp. Def at level 100 of " + String.format(Locale.ROOT, "%,d", WALL) + " or more with this set (Assault Vest, Eviolite count).",
+		add(out, NEEDS, "Special wall", "HP x Sp. Def at level " + lv + " of " + String.format(Locale.ROOT, "%,d", WALL) + " or more with this set (Assault Vest, Eviolite count).",
 			names(mons, m -> m.specBulk >= WALL, m -> k(m.specBulk)));
-		add(out, NEEDS, "Wall breaker", "Attack or Sp. Atk at level 100 of " + BREAKER + " or more with item and ability (Choice Band / Specs, Life Orb, Huge Power).",
+		add(out, NEEDS, "Wall breaker", "Attack or Sp. Atk at level " + lv + " of " + BREAKER + " or more with item and ability (Choice Band / Specs, Life Orb, Huge Power).",
 			names(mons, m -> m.power >= BREAKER, m -> String.valueOf(m.power)));
 		add(out, NEEDS, "Set-up sweeper", "A boosting move (Swords Dance, Dragon Dance, Nasty Plot, Calm Mind ...) and at least two attacks.",
 			who(mons, m -> has(m, SWEEP) && m.damaging >= 2, d, SWEEP));
