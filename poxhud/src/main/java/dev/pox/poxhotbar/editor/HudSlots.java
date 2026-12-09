@@ -306,9 +306,24 @@ public final class HudSlots {
             chatFrozen = keep ? o.clone() : null;
             return o;
         }
-        return rawOffset(id, p, sw, sh);
+        boolean editing = net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof HudEditorScreen;
+        String key = p.x + "/" + p.y + "/" + p.scale + "/" + p.refW + "/" + p.refH + "/" + p.fx + "/" + p.fy + "/" + sw + "x" + sh;
+        float[] frozen = FROZEN.get(id);
+        if (!editing && frozen != null && key.equals(FROZEN_KEY.get(id))) return frozen.clone();
+        float[] o = rawOffset(id, p, sw, sh);
+        Element el = ELEMENTS.get(id);
+        if (!editing && el != null && el.known) {
+            FROZEN.put(id, o.clone());
+            FROZEN_KEY.put(id, key);
+        } else {
+            FROZEN.remove(id);
+            FROZEN_KEY.remove(id);
+        }
+        return o;
     }
 
+    private static final Map<String, float[]> FROZEN = new HashMap<>();
+    private static final Map<String, String> FROZEN_KEY = new HashMap<>();
     private static String chatKey;
     /** The open chat's size was measured since it opened (a stored one may be from another look). */
     private static boolean openMeasured;

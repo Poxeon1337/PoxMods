@@ -81,13 +81,6 @@ public class Slider extends Comp {
 		if (onRelease != null) onRelease.run();
 	}
 
-	@Override
-	public boolean scroll(double mx, double my, double amount) {
-		double s = step > 0 ? step : (max - min) / 50.0;
-		set.accept(Math.max(min, Math.min(max, get.getAsDouble() + Math.signum(amount) * s)));
-		if (onRelease != null) onRelease.run();
-		return true;
-	}
 
 	@Override
 	public boolean interactive() {
