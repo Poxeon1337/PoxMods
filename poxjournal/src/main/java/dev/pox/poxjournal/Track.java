@@ -128,8 +128,17 @@ public final class Track {
 	/** Name of the world the player is in: dimension and spawn point (worlds on one server differ by spawn). */
 	public static String worldKey(ClientWorld w) {
 		var s = w.getSpawnPos();
-		return w.getRegistryKey().getValue() + " " + s.getX() + " " + s.getY() + " " + s.getZ();
+		// asked every tick: the text is made again only when the world or its spawn point changed
+		if (w == keyWorld.get() && s.equals(keySpawn)) return keyText;
+		keyWorld = new java.lang.ref.WeakReference<>(w);
+		keySpawn = s.toImmutable();
+		keyText = w.getRegistryKey().getValue() + " " + s.getX() + " " + s.getY() + " " + s.getZ();
+		return keyText;
 	}
+
+	private static java.lang.ref.WeakReference<ClientWorld> keyWorld = new java.lang.ref.WeakReference<>(null);
+	private static net.minecraft.util.math.BlockPos keySpawn;
+	private static String keyText;
 
 	/** The world the player is in now becomes the one whose days are counted. */
 	public static void countHere() {

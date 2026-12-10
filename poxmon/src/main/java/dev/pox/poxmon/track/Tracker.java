@@ -116,8 +116,9 @@ public final class Tracker {
 		}
 		lastBattle = b;
 		if (++ticks % 20 != 0) return;
-		List<Mon> all = Cobble.all();
-		evTick(all);
+		// 1.10.3: only the party becomes snapshots; the PC is checked by UUID (snapshots only for new arrivals)
+		evTick(Cobble.party());
+		List<Object> all = Cobble.allRaw();
 		if (known == null) {
 			// wait until the PC sent at login stops growing
 			if (all.size() == lastCount) stable++;
@@ -125,14 +126,15 @@ public final class Tracker {
 			lastCount = all.size();
 			if (stable >= 3) {
 				known = new HashSet<>();
-				for (Mon m : all) if (m.uuid != null) known.add(m.uuid);
+				for (Object p : all) if (R.call(p, "getUuid") instanceof java.util.UUID u) known.add(u);
 			}
 			return;
 		}
-		for (Mon m : all) {
-			if (m.uuid == null || known.contains(m.uuid)) continue;
-			known.add(m.uuid);
-			arrived(m);
+		for (Object p : all) {
+			if (!(R.call(p, "getUuid") instanceof java.util.UUID u) || known.contains(u)) continue;
+			known.add(u);
+			Mon m = Mon.of(p);
+			if (m != null) arrived(m);
 		}
 	}
 
@@ -189,6 +191,9 @@ public final class Tracker {
 
 	// ------------------------------------------------------------------ drawing
 
+	private static Mon hudLead;
+	private static long hudLeadAt;
+
 	public static void hud(DrawContext g) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc.options.hudHidden || mc.player == null) return;
@@ -196,12 +201,13 @@ public final class Tracker {
 		Config c = Config.get();
 		if (c.counterPanel) PoxHud.draw(g, P_COUNT, "PoxMon shiny counter", () -> counterPanel(g, sw - 166, sh - 110));
 		if (c.evPanel) {
-			Mon lead = null;
-			for (Mon m : Cobble.party()) {
-				lead = m;
-				break;
+			// 1.10.3: the lead's snapshot is made twice a second, not every frame (and only for the lead)
+			long now = System.currentTimeMillis();
+			if (now - hudLeadAt > 500) {
+				hudLeadAt = now;
+				hudLead = Mon.of(Cobble.leadRaw());
 			}
-			Mon l = lead;
+			Mon l = hudLead;
 			if (l != null && (l.evTotal() > 0 && l.evTotal() < 510 || System.currentTimeMillis() - evGainAt < 15000))
 				PoxHud.draw(g, P_EV, "PoxMon EVs", () -> evPanel(g, l, 6, sh - 140));
 		}

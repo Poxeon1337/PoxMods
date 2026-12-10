@@ -36,6 +36,8 @@ public final class Sorter {
 	private static List<Slot> retryRegion;
 	private static int retrySync;
 	private static long retryAt;
+	/** titles of containers that turned out to hold more per slot than the client knows (this game session) */
+	private static final java.util.Set<String> bigScreens = new java.util.HashSet<>();
 
 	public static float progress() {
 		if (careful != null) return careful.progress;
@@ -85,7 +87,7 @@ public final class Sorter {
 			region.sort(Comparator.comparingInt(s -> s.getIndex() < 9 ? s.getIndex() + 100 : s.getIndex()));
 		} else {
 			for (Slot s : h.slots) if (s.inventory == ref.inventory) region.add(s);
-			if (!Slots.isStorage(h)) {
+			if (!Slots.isVanillaStorage(h)) {
 				// screens of other mods: their slots can all share one inventory object (wrappers), the player's
 				// inventory included. The player's 36 slots come last in every container screen: never sort them
 				// together with the container (and never sort through a wrapper at all when clicked there).
@@ -104,7 +106,8 @@ public final class Sorter {
 		}
 		retried = false;
 		retryRegion = null;
-		if (!Slots.isStorage(h) && !(ref.inventory instanceof PlayerInventory)) {
+		boolean known = !(ref.inventory instanceof PlayerInventory) && bigScreens.contains(screen.getTitle().getString());
+		if (known || !Slots.isVanillaStorage(h) && !(ref.inventory instanceof PlayerInventory) && h.slots.size() - 36 <= 54) {
 			// screens of other mods (backpacks with own slot sizes ...): the client cannot predict the clicks,
 			// so sort slowly with swaps only and wait for the server after every click
 			startCareful(h, region);
@@ -260,11 +263,31 @@ public final class Sorter {
 		return rank;
 	}
 
-	// ------------------------------------------------------------------ careful sorting (swaps, server confirmed)
+	// ------------------------------------------------------------------ careful sorting (server confirmed)
+
+	/*
+	 * Containers whose slots hold more than the client knows (server backpacks with 128 per slot ...): the client
+	 * cuts every stack it is sent down to 64, so it neither sees the real amounts nor predicts any click right.
+	 * Each click therefore waits for the server, and the moves are planned from the item kinds only (what is in
+	 * which slot is always right, only the amounts are not). The real amount of a stack shows on the cursor.
+	 *  1. merge: the last stack of a kind is dropped onto the first stack of that kind that is not known to be full
+	 *     (the server fills it up to its real size). Something left on the cursor = that slot is full; the rest goes
+	 *     back. In the end every kind has full stacks and at most one partial one.
+	 *  2. move: the kinds are put into place by swapping whole stacks, only ever onto another kind or an empty slot
+	 *     (dropped onto the same kind a stack would merge instead of swap).
+	 *  3. the partial stack of a kind goes to the end of its block: a full stack is dropped onto it (fills it) and
+	 *     the rest goes where the full stack was.
+	 */
+	private static final int MERGE = 0, MOVE = 1, FIX = 2, READ = 3;
 
 	private static final class Careful {
 		List<Slot> cells;
-		int syncId, phase, from, to, steps, lastBad = -1, sameBad;
+		boolean[] full;
+		int[] real; // real amount of a stack where known (seen on the cursor), else -1
+		int syncId, steps, picked, dstBefore;
+		int kind, src, dst, opIndex = -1; // opIndex -1 = no move running; clicks: src, dst, src (if cursor)
+		String lastPlan = "";
+		int samePlan, factor = 1;
 		long clickAt, changedAt;
 		int seenRev;
 		boolean clicked;
@@ -276,45 +299,23 @@ public final class Sorter {
 	private static void startCareful(ScreenHandler h, List<Slot> region) {
 		Careful c = new Careful();
 		c.cells = region;
+		c.full = new boolean[region.size()];
+		c.real = new int[region.size()];
+		java.util.Arrays.fill(c.real, -1);
+		for (int i = 0; i < region.size(); i++) {
+			ItemStack st = region.get(i).getStack();
+			c.full[i] = !st.isEmpty() && st.getMaxCount() <= 1;
+		}
 		c.syncId = h.syncId;
-		c.phase = 0;
 		c.seenRev = h.getRevision();
 		c.changedAt = System.currentTimeMillis();
 		careful = c;
 	}
 
-	/** Where every stack should be: same order as the normal sorting, bigger stacks first, empty slots last. */
-	private static ItemStack[] wanted(List<Slot> cells) {
-		int n = cells.size();
-		List<ItemStack> types = new ArrayList<>();
-		int[] type = new int[n], count = new int[n];
-		List<ItemStack> stacks = new ArrayList<>();
-		for (int c = 0; c < n; c++) {
-			ItemStack st = cells.get(c).getStack();
-			type[c] = -1;
-			if (st.isEmpty()) continue;
-			int t = -1;
-			for (int k = 0; k < types.size(); k++) if (ItemStack.areItemsAndComponentsEqual(types.get(k), st)) t = k;
-			if (t < 0) {
-				t = types.size();
-				types.add(st.copyWithCount(1));
-			}
-			type[c] = t;
-			count[c] = st.getCount();
-			stacks.add(st);
-		}
-		int[] rank = rank(types, type, count);
-		List<Integer> idx = new ArrayList<>();
-		for (int c = 0; c < n; c++) if (type[c] >= 0) idx.add(c);
-		idx.sort(Comparator.<Integer>comparingInt(c -> rank[type[c]]).thenComparingInt(c -> -count[c]).thenComparingInt(c -> c));
-		ItemStack[] out = new ItemStack[n];
-		for (int i = 0; i < n; i++) out[i] = i < idx.size() ? cells.get(idx.get(i)).getStack().copy() : ItemStack.EMPTY;
-		return out;
-	}
-
-	private static boolean same(ItemStack a, ItemStack b) {
-		if (a.isEmpty() || b.isEmpty()) return a.isEmpty() && b.isEmpty();
-		return a.getCount() == b.getCount() && ItemStack.areItemsAndComponentsEqual(a, b);
+	private static int ping(MinecraftClient mc) {
+		if (mc.getNetworkHandler() == null || mc.player == null) return 0;
+		net.minecraft.client.network.PlayerListEntry e = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+		return e == null ? 0 : Math.min(1000, Math.max(0, e.getLatency()));
 	}
 
 	private static void stopCareful(MinecraftClient mc, String msg) {
@@ -322,13 +323,114 @@ public final class Sorter {
 		careful = null;
 		if (c == null || mc.player == null || mc.interactionManager == null) return;
 		ScreenHandler h = mc.player.currentScreenHandler;
-		if (h != null && h.syncId == c.syncId && !h.getCursorStack().isEmpty()) {
-			// never leave anything on the cursor: back into the slot it came from, else any empty slot
-			Slot back = c.from >= 0 && c.from < c.cells.size() && !c.cells.get(c.from).hasStack() ? c.cells.get(c.from) : null;
-			if (back == null) for (Slot sl : c.cells) if (!sl.hasStack()) { back = sl; break; }
-			if (back != null) mc.interactionManager.clickSlot(h.syncId, back.id, 0, SlotActionType.PICKUP, mc.player);
-		}
+		if (h != null && h.syncId == c.syncId && !h.getCursorStack().isEmpty()) putDown(mc, h, c);
 		if (msg != null) mc.player.sendMessage(Text.literal("PoxInventory: " + msg), true);
+	}
+
+	/** Never leave anything on the cursor: into the slot the move took it from if empty, else any empty slot. */
+	private static boolean putDown(MinecraftClient mc, ScreenHandler h, Careful c) {
+		Slot back = c.opIndex >= 0 && !c.cells.get(c.src).hasStack() ? c.cells.get(c.src) : null;
+		if (back == null) for (Slot sl : c.cells) if (!sl.hasStack()) { back = sl; break; }
+		if (back == null) return false;
+		mc.interactionManager.clickSlot(h.syncId, back.id, 0, SlotActionType.PICKUP, mc.player);
+		c.clicked = true;
+		c.clickAt = System.currentTimeMillis();
+		return true;
+	}
+
+	/** Plans the next move into c.kind / c.src / c.dst; false when everything is in place. */
+	private static boolean planCareful(Careful c) {
+		int n = c.cells.size();
+		List<ItemStack> types = new ArrayList<>();
+		int[] type = new int[n], weight = new int[n];
+		for (int i = 0; i < n; i++) {
+			ItemStack st = c.cells.get(i).getStack();
+			type[i] = -1;
+			if (st.isEmpty()) {
+				c.full[i] = false;
+				c.real[i] = -1;
+				continue;
+			}
+			int t = -1;
+			for (int k = 0; k < types.size(); k++) if (ItemStack.areItemsAndComponentsEqual(types.get(k), st)) { t = k; break; }
+			if (t < 0) {
+				t = types.size();
+				types.add(st.copyWithCount(1));
+			}
+			type[i] = t;
+			// the amount for the "Amount" order: full stacks count with the real slot size (seen on the cursor)
+			weight[i] = st.getMaxCount() <= 1 ? 1 : c.full[i] ? st.getMaxCount() * c.factor
+				: c.real[i] >= 0 ? c.real[i] : st.getCount();
+		}
+		int nt = types.size();
+
+		// 1. merge
+		for (int t = 0; t < nt; t++) {
+			if (types.get(t).getMaxCount() <= 1) continue;
+			int target = -1, src = -1;
+			for (int i = 0; i < n; i++) {
+				if (type[i] != t) continue;
+				if (target < 0) {
+					if (!c.full[i]) target = i;
+				} else src = i;
+			}
+			if (target >= 0 && src >= 0) return plan(c, MERGE, src, target);
+		}
+
+		// the "Amount" order needs the real amounts: a partial stack that shows a full normal stack may hold more
+		if (activeOrder == 3) {
+			for (int i = 0; i < n; i++) {
+				ItemStack st = c.cells.get(i).getStack();
+				if (type[i] >= 0 && !c.full[i] && c.real[i] < 0 && st.getMaxCount() > 1 && st.getCount() >= st.getMaxCount())
+					return plan(c, READ, i, i);
+			}
+		}
+
+		// 2. kinds into place (order of the normal sorting, empty slots last)
+		int[] rank = rank(types, type, weight);
+		int[] stacksOf = new int[nt];
+		for (int i = 0; i < n; i++) if (type[i] >= 0) stacksOf[type[i]]++;
+		Integer[] byRank = new Integer[nt];
+		for (int t = 0; t < nt; t++) byRank[t] = t;
+		java.util.Arrays.sort(byRank, Comparator.comparingInt(t -> rank[t]));
+		int[] want = new int[n];
+		java.util.Arrays.fill(want, -1);
+		int[] blockStart = new int[nt], blockEnd = new int[nt];
+		int p = 0;
+		for (int r = 0; r < nt; r++) {
+			int t = byRank[r];
+			blockStart[t] = p;
+			for (int k = 0; k < stacksOf[t]; k++) want[p++] = t;
+			blockEnd[t] = p - 1;
+		}
+		int done = 0;
+		for (int i = 0; i < n; i++) if (type[i] == want[i]) done++;
+		c.progress = 0.2f + 0.75f * done / Math.max(1, n);
+		for (int i = 0; i < n; i++) {
+			if (type[i] == want[i] || want[i] < 0) continue;
+			int src = -1;
+			for (int j = i + 1; j < n; j++) {
+				if (type[j] != want[i] || want[j] == type[j]) continue; // never take a stack that is already in place
+				if (src < 0 || c.full[j] && !c.full[src]) src = j; // full stacks first, the partial one last
+			}
+			if (src < 0) return false; // cannot happen: the stacks add up
+			return plan(c, MOVE, src, i);
+		}
+
+		// 3. the partial stack at the end of its block
+		for (int t = 0; t < nt; t++) {
+			int q = blockEnd[t];
+			if (!c.full[q]) continue;
+			for (int a = blockStart[t]; a < q; a++) if (!c.full[a]) return plan(c, FIX, q, a);
+		}
+		return false;
+	}
+
+	private static boolean plan(Careful c, int kind, int src, int dst) {
+		c.kind = kind;
+		c.src = src;
+		c.dst = dst;
+		return true;
 	}
 
 	private static void pumpCareful(MinecraftClient mc) {
@@ -343,62 +445,74 @@ public final class Sorter {
 			c.seenRev = h.getRevision();
 			c.changedAt = now;
 		}
-		// after a click: wait for the server (no slot updates for a moment), at least the click delay
+		// after a click: wait for the server (no slot updates for a moment), at least the click delay and the ping
 		if (c.clicked) {
-			if (now - c.clickAt < Math.max(60, Config.sortDelay) || now - c.changedAt < 120) {
+			if (now - c.clickAt < Math.max(Math.max(60, Config.sortDelay), ping(mc) * 3 / 2 + 40) || now - c.changedAt < 120) {
 				if (now - c.clickAt < 3000) return;
 			}
 			c.clicked = false;
 		}
-		int n = c.cells.size();
-		if (c.phase == 0) {
-			if (!h.getCursorStack().isEmpty()) { // something is left on the cursor: put it down first
-				stopCareful(mc, "sorting stopped (item on the cursor)");
+		ItemStack cur = h.getCursorStack();
+		boolean cursor = !cur.isEmpty();
+		if (cursor && cur.getMaxCount() > 1) { // the real amount: the server's slot size
+			int f = (cur.getCount() + cur.getMaxCount() - 1) / cur.getMaxCount();
+			if (f > c.factor) c.factor = Integer.highestOneBit(f - 1) << 1;
+		}
+		if (c.opIndex == 1 && !cursor) c.opIndex = -1; // the stack was not picked up: plan again
+		else if (c.opIndex == 1) {
+			c.picked = cur.getCount(); // the real amount of the picked stack
+			ItemStack d = c.cells.get(c.dst).getStack(); // and of the stack it goes onto, where known
+			c.dstBefore = c.real[c.dst] >= 0 ? c.real[c.dst] : d.isEmpty() ? 0 : d.getCount() < d.getMaxCount() ? d.getCount() : -1;
+		}
+		else if (c.opIndex == 2) { // what the server did with the drop
+			int left = cursor ? cur.getCount() : -1;
+			if (c.kind == READ) {
+				c.real[c.src] = cursor ? -1 : c.picked;
+			} else if (c.kind == MOVE) {
+				boolean f = c.full[c.src];
+				c.full[c.src] = c.full[c.dst];
+				c.full[c.dst] = f;
+				c.real[c.dst] = c.picked;
+				c.real[c.src] = left;
+			} else { // MERGE / FIX: something left on the cursor = the slot dropped on is full now
+				int before = c.dstBefore;
+				c.full[c.dst] = cursor || c.full[c.dst];
+				c.real[c.dst] = cursor ? -1 : before >= 0 && c.kind == MERGE ? before + c.picked : -1;
+				c.full[c.src] = false;
+				c.real[c.src] = left;
+			}
+		}
+		if (c.opIndex == 2 && !cursor || c.opIndex >= 3) c.opIndex = -1;
+		if (c.opIndex < 0) {
+			if (cursor) { // something is left on the cursor: put it down first
+				if (!putDown(mc, h, c)) stopCareful(mc, "sorting stopped (item on the cursor)");
 				return;
 			}
-			ItemStack[] want = wanted(c.cells);
-			int bad = -1;
-			for (int i = 0; i < n; i++) if (!same(c.cells.get(i).getStack(), want[i])) { bad = i; break; }
-			if (bad < 0) {
+			if (!planCareful(c)) {
 				careful = null; // done
 				return;
 			}
-			c.progress = bad / (float) n;
-			if (bad == c.lastBad && ++c.sameBad > 3) { // the server does not take this swap
-				stopCareful(mc, "sorting stopped (the container refused a move)");
+			String key = c.kind + ":" + c.src + ">" + c.dst;
+			if (key.equals(c.lastPlan)) {
+				if (++c.samePlan > 2) { // the server does not take this move
+					stopCareful(mc, "sorting stopped (the container refused a move)");
+					return;
+				}
+			} else {
+				c.lastPlan = key;
+				c.samePlan = 0;
+			}
+			if (++c.steps > c.cells.size() * 8) {
+				stopCareful(mc, "sorting stopped");
 				return;
 			}
-			if (bad != c.lastBad) {
-				c.lastBad = bad;
-				c.sameBad = 0;
-			}
-			int src = -1;
-			for (int j = bad + 1; j < n; j++) if (same(c.cells.get(j).getStack(), want[bad])) { src = j; break; }
-			if (src < 0 || ++c.steps > n * 4) {
-				stopCareful(mc, src < 0 ? "sorting stopped" : null);
-				return;
-			}
-			c.from = src;
-			c.to = bad;
-			click(mc, h, c, c.from);
-			c.phase = 1;
-		} else if (c.phase == 1) {
-			if (h.getCursorStack().isEmpty()) { // the server did not give us the stack: start over
-				c.phase = 0;
-				return;
-			}
-			click(mc, h, c, c.to);
-			c.phase = 2;
-		} else {
-			if (!h.getCursorStack().isEmpty()) click(mc, h, c, c.from); // what was in the target goes where the stack was
-			c.phase = 0;
+			c.opIndex = 0;
 		}
-	}
-
-	private static void click(MinecraftClient mc, ScreenHandler h, Careful c, int cell) {
+		int cell = c.opIndex == 1 ? c.dst : c.src;
+		c.opIndex++;
 		mc.interactionManager.clickSlot(h.syncId, c.cells.get(cell).id, 0, SlotActionType.PICKUP, mc.player);
 		c.clicked = true;
-		c.clickAt = System.currentTimeMillis();
+		c.clickAt = now;
 	}
 
 	/** Sends due clicks. Called every client tick and every frame of the open screen. */
@@ -412,7 +526,10 @@ public final class Sorter {
 			retryRegion = null;
 			MinecraftClient mc = MinecraftClient.getInstance();
 			ScreenHandler h = mc.player == null ? null : mc.player.currentScreenHandler;
-			if (h != null && h.syncId == retrySync && h.getCursorStack().isEmpty()) start(h, r);
+			if (h != null && h.syncId == retrySync && h.getCursorStack().isEmpty()) {
+				if (mc.currentScreen != null) bigScreens.add(mc.currentScreen.getTitle().getString());
+				startCareful(h, r); // larger slots than the client knew: the careful way
+			}
 		}
 		if (steps == null) return;
 		MinecraftClient mc = MinecraftClient.getInstance();
@@ -433,9 +550,11 @@ public final class Sorter {
 				boolean larger = st.expType() >= 0 && !a.isEmpty() && a.getCount() > st.expCount()
 					&& ItemStack.areItemsAndComponentsEqual(a, typeStacks.get(st.expType()));
 				List<Slot> region = cells;
-				abort(!larger || retried);
-				if (larger && !retried) {
-					// the container holds more per slot than the client knew: sort again, now with the larger size
+				boolean container = !(slot.inventory instanceof PlayerInventory);
+				abort(!(larger || container) || retried);
+				if ((larger || container) && !retried) {
+					// the container holds more per slot than the client knows (it cuts the stacks down to 64):
+					// sort again the careful way
 					retried = true;
 					retryRegion = region;
 					retrySync = syncId;

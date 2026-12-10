@@ -1,5 +1,7 @@
 package dev.pox.inventory;
 
+import net.minecraft.client.MinecraftClient;
+
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.screen.GenericContainerScreenHandler;
@@ -59,7 +61,45 @@ public final class Slots {
 	}
 
 	/** Chests, barrels, ender chests, shulker boxes and other 9-wide storage menus. */
-	public static boolean isStorage(ScreenHandler h) {
+	/** Chests, barrels, shulker boxes of the game itself. */
+	public static boolean isVanillaStorage(ScreenHandler h) {
 		return h instanceof GenericContainerScreenHandler || h instanceof ShulkerBoxScreenHandler;
+	}
+
+	/**
+	 * Storage of the game or of other mods (bigger chests like ruby / sapphire / opal chests, backpacks ...): a screen
+	 * with at least 9 plain container slots in front of the player's 36, and no crafting, smelting, trading ... screen.
+	 */
+	public static boolean isStorage(ScreenHandler h) {
+		if (h == null) return false;
+		if (isVanillaStorage(h)) return true;
+		if (h instanceof net.minecraft.screen.PlayerScreenHandler || h instanceof net.minecraft.screen.AbstractRecipeScreenHandler<?, ?>
+			|| h instanceof net.minecraft.screen.MerchantScreenHandler || h instanceof net.minecraft.screen.ForgingScreenHandler
+			|| h instanceof net.minecraft.screen.BrewingStandScreenHandler || h instanceof net.minecraft.screen.EnchantmentScreenHandler
+			|| h instanceof net.minecraft.screen.BeaconScreenHandler || h instanceof net.minecraft.screen.HorseScreenHandler
+			|| h instanceof net.minecraft.screen.CrafterScreenHandler || h instanceof net.minecraft.screen.LecternScreenHandler)
+			return false;
+		int n = h.slots.size();
+		if (n < 36 + 9) return false;
+		for (int i = 0; i < n - 36; i++) {
+			Slot sl = h.slots.get(i);
+			if (sl.inventory instanceof PlayerInventory || sl instanceof net.minecraft.screen.slot.CraftingResultSlot
+				|| sl instanceof net.minecraft.screen.slot.FurnaceOutputSlot || sl instanceof net.minecraft.screen.slot.TradeOutputSlot)
+				return false;
+		}
+		return true;
+	}
+
+	/**
+	 * A slot of the player (inventory, hotbar). In screens of other mods all slots may share one wrapper inventory:
+	 * there the last 36 slots are the player's (every container screen puts them last).
+	 */
+	public static boolean isPlayerSlot(Slot slot) {
+		if (slot == null) return false;
+		if (slot.inventory instanceof PlayerInventory) return true;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		ScreenHandler h = mc.player == null ? null : mc.player.currentScreenHandler;
+		if (h == null || isVanillaStorage(h) || !isStorage(h)) return false;
+		return slot.id >= h.slots.size() - 36;
 	}
 }

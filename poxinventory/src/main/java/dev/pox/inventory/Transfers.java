@@ -90,7 +90,7 @@ public final class Transfers {
 	}
 
 	static boolean isPlayer(Slot s) {
-		return s.inventory instanceof PlayerInventory;
+		return Slots.isPlayerSlot(s);
 	}
 
 	// ------------------------------------------------------------------ store matching

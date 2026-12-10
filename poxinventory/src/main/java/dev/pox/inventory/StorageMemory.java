@@ -290,7 +290,8 @@ public final class StorageMemory {
 		} else {
 			e.dim = String.valueOf(mc.world.getRegistryKey().getValue());
 			e.pos = pos.asLong();
-			if (state.getBlock() instanceof ChestBlock && isDoubleChest(state.get(ChestBlock.CHEST_TYPE))
+			// double chests, also of other mods (ruby / sapphire ... chests with the same block states)
+			if (state.contains(ChestBlock.CHEST_TYPE) && state.contains(ChestBlock.FACING) && isDoubleChest(state.get(ChestBlock.CHEST_TYPE))
 				&& screen.getScreenHandler().slots.size() >= 54 + 36) {
 				e.partner = BlockPos.offset(pos.asLong(), ChestBlock.getFacing(state));
 			}
@@ -331,7 +332,7 @@ public final class StorageMemory {
 		List<ItemStack> stacks = new ArrayList<>();
 		int slots = 0;
 		for (Slot slot : s.handler.slots) {
-			if (slot.inventory instanceof PlayerInventory) continue;
+			if (Slots.isPlayerSlot(slot)) continue;
 			slots++;
 			ItemStack st = slot.getStack();
 			sig = sig * 31 + (st.isEmpty() ? 0 : st.getItem().hashCode() * 7 + st.getCount() + st.getName().getString().hashCode());

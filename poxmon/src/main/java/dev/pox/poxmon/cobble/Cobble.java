@@ -36,6 +36,13 @@ public final class Cobble {
 		return out;
 	}
 
+	/** 1.10.3: the first Pokemon of the party (no snapshot), null without one. */
+	public static Object leadRaw() {
+		Object slots = R.call(R.call(storage(), "getParty"), "getSlots");
+		if (slots instanceof List<?> l) for (Object p : l) if (p != null) return p;
+		return null;
+	}
+
 	/** Every PC Pokemon the client knows (Cobblemon sends the player's whole PC when joining). */
 	public static List<Mon> pc() {
 		List<Mon> out = new ArrayList<>();
@@ -65,6 +72,26 @@ public final class Cobble {
 		if (!(pcs instanceof Map<?, ?> map) || map.isEmpty()) return 0;
 		Object boxes = R.call(map.values().iterator().next(), "getBoxes");
 		return boxes instanceof List<?> l ? l.size() : 0;
+	}
+
+	/**
+	 * 1.10.3: the Pokemon objects of party + PC without making snapshots (Mon.of reads every value by reflection,
+	 * too much to do for a whole PC every second). Use Mon.of on the few that are needed.
+	 */
+	public static List<Object> allRaw() {
+		List<Object> out = new ArrayList<>();
+		Object slots = R.call(R.call(storage(), "getParty"), "getSlots");
+		if (slots instanceof List<?> l) for (Object p : l) if (p != null) out.add(p);
+		Object pcs = R.call(storage(), "getPcStores");
+		if (pcs instanceof Map<?, ?> map) for (Object pc : map.values()) {
+			Object boxes = R.call(pc, "getBoxes");
+			if (boxes instanceof List<?> bl) for (Object box : bl) {
+				Object sl = R.call(box, "getSlots");
+				if (sl instanceof List<?> l2) for (Object p : l2) if (p != null) out.add(p);
+			}
+			break; // the player's own PC
+		}
+		return out;
 	}
 
 	/** Party + PC. */

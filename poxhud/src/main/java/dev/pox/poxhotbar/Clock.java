@@ -35,13 +35,27 @@ public final class Clock {
 		return v < 10 ? "0" + v : String.valueOf(v);
 	}
 
+	private static long madeAt = -1;
+	private static boolean madeSecs, madeDate, made24;
+	private static String timeText = "", dateText = "";
+
 	public static void renderHud(DrawContext g) {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (!Config.clock || mc.player == null || mc.options.hudHidden) return;
-		LocalDateTime now = LocalDateTime.now();
 		PoxPanel.Builder p = PoxPanel.begin(PART, 60);
-		String t = time(now, p.shown("seconds"));
-		String d = p.shown("date") ? DATE.format(now) : "";
+		boolean secs = p.shown("seconds"), date = p.shown("date");
+		// texts change once a second at most: made then, not every frame (formatting the date was the clock's main cost)
+		long second = System.currentTimeMillis() / 1000;
+		if (second != madeAt || secs != madeSecs || date != madeDate || Config.clock24 != made24) {
+			LocalDateTime now = LocalDateTime.now();
+			timeText = time(now, secs);
+			dateText = date ? DATE.format(now) : "";
+			madeAt = second;
+			madeSecs = secs;
+			madeDate = date;
+			made24 = Config.clock24;
+		}
+		String t = timeText, d = dateText;
 		var tr = mc.textRenderer;
 		int iw0 = p.inner();
 		if (!d.isEmpty() && tr.getWidth(t) + 6 + tr.getWidth(d) <= iw0) {

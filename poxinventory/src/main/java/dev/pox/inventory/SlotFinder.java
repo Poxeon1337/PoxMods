@@ -84,14 +84,14 @@ public final class SlotFinder {
 		if (!active() || !Slots.isStorage(s.getScreenHandler())) return;
 		int ox = Slots.left(s), oy = Slots.top(s);
 		boolean any = false;
-		for (Slot slot : s.getScreenHandler().slots) if (!(slot.inventory instanceof PlayerInventory) && level(slot.getStack()) > 0) { any = true; break; }
+		for (Slot slot : s.getScreenHandler().slots) if (!Slots.isPlayerSlot(slot) && level(slot.getStack()) > 0) { any = true; break; }
 		if (!any) return;
 		float pulse = 0.5f + 0.5f * (float) Math.sin(System.currentTimeMillis() / 160.0);
 		int a = (int) (150 + 105 * pulse);
 		g.getMatrices().push();
 		g.getMatrices().translate(0, 0, 330);
 		for (Slot slot : s.getScreenHandler().slots) {
-			if (!slot.isEnabled() || slot.inventory instanceof PlayerInventory) continue;
+			if (!slot.isEnabled() || Slots.isPlayerSlot(slot)) continue;
 			int x = ox + slot.x, y = oy + slot.y;
 			int lv = level(slot.getStack());
 			if (lv == 0) {

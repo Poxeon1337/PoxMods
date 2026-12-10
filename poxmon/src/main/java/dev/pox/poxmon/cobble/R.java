@@ -21,25 +21,33 @@ public final class R {
 	private static final Map<String, Field> FIELDS = new HashMap<>();
 	private static final Set<String> WARNED = new HashSet<>();
 
+	/** 1.10.3: no-argument methods per class (no key string built on every call; PoxMon calls these many times a tick). */
+	private static final ClassValue<Map<String, Method>> NOARG = new ClassValue<>() {
+		@Override
+		protected Map<String, Method> computeValue(Class<?> type) {
+			return new HashMap<>();
+		}
+	};
+
 	/** Calls a public no-argument method (also inherited ones). */
 	public static Object call(Object o, String name) {
 		if (o == null) return null;
-		String key = o.getClass().getName() + "#" + name;
+		Map<String, Method> byName = NOARG.get(o.getClass());
 		try {
-			Method m = METHODS.get(key);
+			Method m = byName.get(name);
 			if (m == null) {
-				if (METHODS.containsKey(key)) return null;
+				if (byName.containsKey(name)) return null;
 				m = find(o.getClass(), name, 0);
 				if (m != null) m.setAccessible(true);
-				METHODS.put(key, m);
+				byName.put(name, m);
 				if (m == null) {
-					warn(key);
+					warn(o.getClass().getName() + "#" + name);
 					return null;
 				}
 			}
 			return m.invoke(o);
 		} catch (Throwable t) {
-			warn(key + " " + t);
+			warn(o.getClass().getName() + "#" + name + " " + t);
 			return null;
 		}
 	}

@@ -14,6 +14,7 @@ import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.WorldChunk;
 
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -31,6 +32,12 @@ public final class Capture {
 	/** Full detail: section parts (chunk key, section index, quarter) still to read for the cave layer. */
 	private static final ArrayDeque<long[]> sections = new ArrayDeque<>();
 	private static final Set<Long> queued = new HashSet<>();
+	/** 1.9.8: section parts already waiting (no second copy of the same job). */
+	private static final Set<SecKey> sectionsQueued = new HashSet<>();
+	/** 1.9.8: block fingerprint of each section part when it was last read (unchanged parts are not read again). */
+	private static final Map<SecKey, Integer> lastPrint = new HashMap<>();
+
+	private record SecKey(long chunk, int section, int part) {}
 	private static final Map<Block, Short> ids = new IdentityHashMap<>();
 	private static MapStore idsFor;
 	private static int tickCount;
@@ -41,6 +48,8 @@ public final class Capture {
 		queue.clear();
 		sections.clear();
 		queued.clear();
+		sectionsQueued.clear();
+		lastPrint.clear();
 		ids.clear();
 		idsFor = null;
 		stateIds.clear();
@@ -50,6 +59,10 @@ public final class Capture {
 	public static void enqueue(int cx, int cz) {
 		long k = ChunkPos.toLong(cx, cz);
 		if (queued.add(k)) queue.add(k);
+	}
+
+	private static void addSection(long k, int si, int part) {
+		if (sectionsQueued.add(new SecKey(k, si, part))) sections.add(new long[] {k, si, part});
 	}
 
 	/** All chunks the client has around the player (after the map changed, e.g. world found by spawn point). */
@@ -91,8 +104,9 @@ public final class Capture {
 			queued.remove(k);
 			try {
 				if (!ceiling && surface(w, chunk, store, r, cx, cz)) store.changed(cx, cz);
+				// 1.9.8: a part waits only once; unchanged parts are skipped by their fingerprint (see unchanged)
 				if (full) for (int si = 0; si < chunk.getSectionArray().length; si++)
-					if (!chunk.getSectionArray()[si].isEmpty()) for (int part = 0; part < 4; part++) sections.add(new long[] {k, si, part});
+					if (!chunk.getSectionArray()[si].isEmpty()) for (int part = 0; part < 4; part++) addSection(k, si, part);
 				chunksDone++;
 			} catch (Exception e) {
 				PoxMap.LOG.debug("[PoxMap] chunk " + cx + "," + cz + " skipped: " + e);
@@ -103,19 +117,48 @@ public final class Capture {
 		long fstart = System.nanoTime();
 		while (full && !sections.isEmpty() && System.nanoTime() - fstart < fullBudget) {
 			long[] job = sections.poll();
+			sectionsQueued.remove(new SecKey(job[0], (int) job[1], (int) job[2]));
 			int cx = ChunkPos.getPackedX(job[0]), cz = ChunkPos.getPackedZ(job[0]);
 			WorldChunk chunk = w.getChunkManager().getWorldChunk(cx, cz);
 			if (chunk == null) continue;
 			Region r = store.regionForWrite(cx >> 5, cz >> 5);
-			if (r == null) { sections.add(job); break; }
+			if (r == null) { addSection(job[0], (int) job[1], (int) job[2]); break; }
+			SecKey key = new SecKey(job[0], (int) job[1], (int) job[2]);
+			if (unchanged(chunk, key)) continue;
 			try {
-				if (fullSection(mc, w, chunk, store, r, cx, cz, (int) job[1], (int) job[2], ceiling)) store.changed(cx, cz);
+				if (fullSection(mc, w, chunk, store, r, cx, cz, (int) job[1], (int) job[2], ceiling, key)) store.changed(cx, cz);
 			} catch (Exception e) {
 				PoxMap.LOG.debug("[PoxMap] section skipped: " + e);
 			}
 		}
-		if (!full) sections.clear();
+		if (!full) {
+			sections.clear();
+			sectionsQueued.clear();
+			lastPrint.clear();
+		}
 		nanosSpent += System.nanoTime() - start;
+	}
+
+	/**
+	 * 1.9.8: true when the blocks of this section part are the same as when it was last read (the regular re-read
+	 * round the player, or a chunk the client loads again): nothing to do. The fingerprint is cheap next to the read
+	 * itself (no neighbour lookups). Forgotten for all parts when too many are remembered.
+	 */
+	private static boolean unchanged(WorldChunk chunk, SecKey key) {
+		Integer old = lastPrint.get(key);
+		if (old == null) return false;   // never read: the read itself remembers the fingerprint (no extra pass)
+		ChunkSection sec = chunk.getSectionArray()[key.section()];
+		int h = 1;
+		for (int ly = 0; ly < 4; ly++) for (int lz = 0; lz < 16; lz++) for (int lx = 0; lx < 16; lx++)
+			h = h * 31 + System.identityHashCode(sec.getBlockState(lx, key.part() * 4 + ly, lz));
+		if (old == h) return true;
+		lastPrint.remove(key);
+		return false;
+	}
+
+	private static void remember(SecKey key, int print) {
+		if (lastPrint.size() > 400_000) lastPrint.clear();
+		lastPrint.put(key, print);
 	}
 
 	static short blockId(MapStore store, Block b) {
@@ -443,7 +486,7 @@ public final class Capture {
 	 * never waits long.
 	 */
 	private static boolean fullSection(MinecraftClient mc, ClientWorld w, WorldChunk chunk, MapStore store, Region region, int cx, int cz,
-			int si, int part, boolean ceiling) {
+			int si, int part, boolean ceiling, SecKey key) {
 		ChunkSection[] secs = chunk.getSectionArray();
 		int bottomSec = chunk.getBottomSectionCoord();
 		ChunkSection sec = secs[si];
@@ -452,13 +495,16 @@ public final class Capture {
 		java.util.List<int[]> found = new java.util.ArrayList<>();
 		MapChunk data;
 		synchronized (region) { data = region.getOrCreate(cx & 31, cz & 31); }
+		int print = 1;   // 1.9.8: fingerprint of the part, same order as unchanged()
 		for (int ly = 0; ly < 4; ly++) for (int lz = 0; lz < 16; lz++) for (int lx = 0; lx < 16; lx++) {
 			BlockState st = sec.getBlockState(lx, part * 4 + ly, lz);
+			print = print * 31 + System.identityHashCode(st);
 			if (!visible(st) || CaveScan.seeThrough(st)) continue;
 			int y = y0 + ly, i = (lz << 4) | lx;
 			if (!ceiling && data.height[i] != MapChunk.NONE && y >= data.height[i]) continue;   // the surface shows that
 			if (open(w, secs, bottomSec, cx, cz, lx, y, lz, pos)) found.add(new int[] {lx, y, lz});
 		}
+		remember(key, print);
 		boolean changed = false;
 		synchronized (region) {
 			for (int k = data.caveCount - 1; k >= 0; k--) {

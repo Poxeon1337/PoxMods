@@ -20,6 +20,22 @@ public final class PoxWorld {
 	public static String key() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc.world == null) return null;
+		// 3.16.1: the same for as long as the client world and the server entry stay (mods ask every tick)
+		// (weak: a world that was left must not stay in memory)
+		if (keyCached != null && mc.world == keyWorld.get() && mc.getCurrentServerEntry() == keyServer.get()) return keyCached;
+		String k = compute(mc);
+		if (!"unknown".equals(k)) {
+			keyWorld = new java.lang.ref.WeakReference<>(mc.world);
+			keyServer = new java.lang.ref.WeakReference<>(mc.getCurrentServerEntry());
+			keyCached = k;
+		}
+		return k;
+	}
+
+	private static java.lang.ref.WeakReference<Object> keyWorld = new java.lang.ref.WeakReference<>(null), keyServer = keyWorld;
+	private static String keyCached;
+
+	private static String compute(MinecraftClient mc) {
 		try {
 			if (mc.isIntegratedServerRunning() && mc.getServer() != null) {
 				Path root = mc.getServer().getSavePath(WorldSavePath.ROOT).toAbsolutePath().normalize();
