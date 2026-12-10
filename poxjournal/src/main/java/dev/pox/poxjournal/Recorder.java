@@ -146,10 +146,8 @@ public final class Recorder {
 	}
 
 	private static boolean isFlower(String itemId) {
-		Identifier i = Identifier.tryParse(itemId);
-		if (i == null) return false;
 		try {
-			return new ItemStack(Registries.ITEM.get(i)).isIn(net.minecraft.registry.tag.ItemTags.FLOWERS);
+			return dev.pox.poxjournal.book.BookScreen.pressable(itemId);
 		} catch (Throwable t) {
 			return false;
 		}

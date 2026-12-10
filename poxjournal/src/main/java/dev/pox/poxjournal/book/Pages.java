@@ -75,6 +75,8 @@ public final class Pages {
 		/** Ops that change look under the mouse, with their hit (index into hits). */
 		final List<int[]> hoverOps = new ArrayList<>();
 		public String number = "";
+		/** How far down the page is written (page units; 0 = not known, take it as full). Pressed flowers go below. */
+		public float used;
 	}
 
 	public static final class Spread {
@@ -164,7 +166,13 @@ public final class Pages {
 		return onRight ? rightX() : leftX();
 	}
 
+	/** Notes how far down the current page is written. */
+	private void mark() {
+		if (cur != null) page().used = Math.max(page().used, y);
+	}
+
 	private void newSpread(String label, String key, LocalDate day) {
+		mark();
 		cur = new Spread();
 		cur.label = label;
 		cur.key = key;
@@ -182,6 +190,7 @@ public final class Pages {
 
 	/** Room for h more units on this page? Else the next page (and the next spread when needed). */
 	private boolean room(float h, String contLabel, LocalDate day, String key) {
+		mark();
 		if (y + h <= H - bottom) return true;
 		if (!onRight) {
 			onRight = true;
@@ -213,6 +222,7 @@ public final class Pages {
 			stats(a);
 		}
 		settings(a);
+		mark();
 		return spreads;
 	}
 
@@ -621,11 +631,28 @@ public final class Pages {
 			h += actionLines(acts, small, tw) * 10 + 4;
 		}
 		h += 4;
-		room(h, cont, day, "day:" + day);
+		// an entry opened at the foot of a page stays on its page: when it would no longer fit but its closed line
+		// still does, it opens upwards as a slip of paper over the lines above (the next entries go to the next page)
+		float closedH = title.size() * lh + (pic ? photoH + 16 : 0) + 4;
+		boolean lift = open && y + h > H - bottom && y + closedH <= H - bottom && h <= H - bottom - top;
+		if (!lift) room(h, cont, day, "day:" + day);
 		Page p = page();
-		float x = px(), yy = y;
+		float x = px(), yy = lift ? H - bottom - h : y;
 		float bh = h;
-		y += h;
+		if (lift) {
+			boolean onR = onRight;
+			float cyy = yy;
+			// the slip: the page's own paper, a thin edge and a soft shadow, so it reads as lying on top
+			p.ops.add((g, th, hv) -> {
+				Quad.hshade(g, x - 7, cyy - 9, innerW() + 14, 6, 0x00000000, 0x33000000);
+				Quad.rect(g, th.tex(onR ? "page_right" : "page_left"), x - 6, cyy - 4, innerW() + 12, bh + 2, (x - 6) / W, (cyy - 4) / H,
+					(x + innerW() + 6) / W, (cyy - 2 + bh) / H, 0xFFFFFFFF);
+				g.fill((int) (x - 6), (int) (cyy - 4), (int) (x + innerW() + 6), (int) (cyy - 3), Quad.alpha(th.faded(), 0.45f));
+			});
+			// nothing under the slip can be clicked
+			p.hits.add(new Hit(x - 6, cyy - 4, innerW() + 12, bh + 2, () -> {}, null));
+			y = H - bottom;
+		} else y += h;
 		// background of an opened entry, time, symbol, title
 		String time = e.local().format(DateTimeFormatter.ofPattern("HH:mm"));
 		int col = ink(e.kind());

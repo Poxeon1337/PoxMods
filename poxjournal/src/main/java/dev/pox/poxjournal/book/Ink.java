@@ -56,7 +56,18 @@ public final class Ink {
 		m.translate(x, y, 0);
 		if (scale != 1f) m.scale(scale, scale, 1);
 		g.drawText(tr(), text(s, st), 0, 0, color, false);
+		// the handwriting has very thin strokes: drawn a second time a hair to the side, the pen line gets fuller
+		// and reads better (the width does not change)
+		if (isHand(st)) {
+			m.translate(0.38f, 0.12f, 0);
+			g.drawText(tr(), text(s, st), 0, 0, color, false);
+		}
 		m.pop();
+	}
+
+	private static boolean isHand(Style st) {
+		var f = st.getFont();
+		return f != null && "poxjournal".equals(f.getNamespace()) && "hand".equals(f.getPath());
 	}
 
 	public static void underline(DrawContext g, float x, float y, float w, int color) {

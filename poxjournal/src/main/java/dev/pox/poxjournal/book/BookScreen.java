@@ -1266,20 +1266,70 @@ public class BookScreen extends Screen implements Pages.Actions {
 		return sp.key + "#" + nth + (left ? ":L" : ":R");
 	}
 
-	/** First flowers of the day, dried and flat between the pages (in the lower outer corner). */
+	/** A picked flower that lies flat when pressed (no leaves, saplings or blocks that draw as cubes). */
+	public static boolean pressable(String itemId) {
+		net.minecraft.util.Identifier id = net.minecraft.util.Identifier.tryParse(itemId);
+		if (id == null || !net.minecraft.registry.Registries.ITEM.containsId(id)) return false;
+		net.minecraft.item.ItemStack st = new net.minecraft.item.ItemStack(net.minecraft.registry.Registries.ITEM.get(id));
+		return st.isIn(net.minecraft.registry.tag.ItemTags.SMALL_FLOWERS) || st.isIn(net.minecraft.registry.tag.ItemTags.TALL_FLOWERS);
+	}
+
+	/**
+	 * First flowers of the day, dried and flat between the pages: in the free space under the writing (the page with
+	 * the most room first), never over the entries; when both pages are full, small in the outer margin.
+	 */
 	private void pressedFlowers(DrawContext g, Pages.Spread sp, boolean left) {
-		int n = sp.flowers.size();
+		List<String> fl = new ArrayList<>();
+		for (String f : sp.flowers) if (pressable(f)) fl.add(f);
+		if (fl.isEmpty()) return;
+		float bottomY = pages.H - pages.bottom - 2;
+		float freeL = bottomY - Math.max(pages.top, sp.left.used) - 4, freeR = bottomY - Math.max(pages.top, sp.right.used) - 4;
+		float big = 24;
+		int per = (int) (pages.innerW() / (big + 4));
+		// which flower goes where: first onto the page with more room, then the other, the rest into the margins
+		int onR = freeR >= big ? Math.min(per, fl.size()) : 0, onL = 0;
+		if (freeL >= big) onL = Math.min(per, fl.size() - onR);
+		if (freeL > freeR && freeL >= big) {
+			onL = Math.min(per, fl.size());
+			onR = freeR >= big ? Math.min(per, fl.size() - onL) : 0;
+		}
 		var m = g.getMatrices();
-		for (int i = 0; i < n; i++) {
-			if ((i % 2 == 0) != left) continue;
-			net.minecraft.util.Identifier id = net.minecraft.util.Identifier.tryParse(sp.flowers.get(i));
-			if (id == null) continue;
-			net.minecraft.item.ItemStack st = new net.minecraft.item.ItemStack(net.minecraft.registry.Registries.ITEM.get(id));
-			java.util.Random r = new java.util.Random(sp.flowers.get(i).hashCode() + (sp.day == null ? 0 : sp.day.toEpochDay()));
-			int slot = i / 2;
-			float size = 22 + r.nextFloat() * 6;
-			float fx = left ? pages.outer - 6 + slot * 14 : pages.W - pages.outer - size + 6 - slot * 14;
-			float fy = pages.H - pages.bottom - size - 8 - slot * 6;
+		for (int i = 0; i < fl.size(); i++) {
+			String f = fl.get(i);
+			java.util.Random r = new java.util.Random(f.hashCode() + (sp.day == null ? 0 : sp.day.toEpochDay()));
+			boolean leftFirst = freeL > freeR;
+			int idx;
+			boolean onLeft;
+			boolean margin = false;
+			if (leftFirst ? i < onL : i >= onR && i < onR + onL) {
+				onLeft = true;
+				idx = leftFirst ? i : i - onR;
+			} else if (leftFirst ? i < onL + onR : i < onR) {
+				onLeft = false;
+				idx = leftFirst ? i - onL : i;
+			} else {
+				int k = i - onL - onR;
+				onLeft = k % 2 == 0;
+				idx = k / 2;
+				margin = true;
+			}
+			if (onLeft != left) continue;
+			float size, fx, fy;
+			if (!margin) {
+				float free = onLeft ? freeL : freeR;
+				size = Math.min(big + r.nextFloat() * 4, free);
+				// from the outer side inwards, low in the free space
+				float x0 = left ? pages.outer : pages.W - pages.outer - size;
+				fx = left ? x0 + idx * (big + 4) : x0 - idx * (big + 4);
+				fy = bottomY - size - r.nextFloat() * Math.max(0, Math.min(10, free - size));
+			} else {
+				// the outer margin, beside the writing, above the corner label
+				size = Math.max(10, Math.min(18, pages.outer - 3));
+				fx = left ? 1.5f : pages.W - 1.5f - size;
+				fy = bottomY - 30 - size - idx * (size + 6);
+				if (fy < pages.top) continue;
+			}
+			net.minecraft.item.ItemStack st = new net.minecraft.item.ItemStack(net.minecraft.registry.Registries.ITEM.get(net.minecraft.util.Identifier.tryParse(f)));
 			g.draw();
 			m.push();
 			m.translate(fx + size / 2, fy + size / 2, 0);
