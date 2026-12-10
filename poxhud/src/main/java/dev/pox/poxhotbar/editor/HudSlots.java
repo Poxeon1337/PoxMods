@@ -36,6 +36,8 @@ public final class HudSlots {
         /** Area as the game/mod draws it, without our changes. */
         public float nx, ny, nw, nh;
         public boolean known;
+        /** Screen size the area was measured on (0 = unknown). */
+        int mw, mh;
         long lastFrame = -10;
 
         Element(String id, String name, String group, boolean vanilla, Fallback fallback) {
@@ -53,10 +55,15 @@ public final class HudSlots {
 
         /** Native area; falls back to the last saved or a typical place. */
         public float[] nativeRect(int sw, int sh) {
-            if (known) {
+            if (known && (mw <= 0 || (mw == sw && mh == sh))) {
                 return new float[]{nx, ny, nw, nh};
             }
             HudLayout.Seen s = HudLayout.get().seen.get(id);
+            if (known) {
+                // measured on another screen size (the first frames after a resolution change): where it will be
+                s = new HudLayout.Seen();
+                s.x = nx; s.y = ny; s.w = nw; s.h = nh; s.screenW = mw; s.screenH = mh;
+            }
             if (s != null && s.screenW > 0 && s.screenH > 0) {
                 // keep it where it was relative to the nearest screen edge
                 float cx = s.x + s.w / 2f, cy = s.y + s.h / 2f;
@@ -258,6 +265,8 @@ public final class HudSlots {
             el.nw = Math.max(1, b[2] - b[0]);
             el.nh = Math.max(1, b[3] - b[1]);
             el.known = true;
+            el.mw = screenW;
+            el.mh = screenH;
             el.lastFrame = frame;
             HudLayout.Seen s = HudLayout.get().seen.computeIfAbsent(el.id, k -> new HudLayout.Seen());
             s.x = el.nx;
@@ -300,7 +309,9 @@ public final class HudSlots {
             float[] o = chatOffset(id, p, sw, sh);
             // the open chat is kept once its size on this screen is known (first frame measures it)
             if (!openChat()) openMeasured = false;
-            boolean known = !openChat() || openMeasured;
+            Element ce = ELEMENTS.get(id);
+            boolean sized = ce == null || !ce.known || (ce.mw == sw && ce.mh == sh); // not yet measured after a resize
+            boolean known = (!openChat() || openMeasured) && sized;
             boolean keep = !editing && known;
             chatKey = keep ? key : null;
             chatFrozen = keep ? o.clone() : null;
@@ -315,7 +326,7 @@ public final class HudSlots {
         if (!editing && frozen != null && key.equals(FROZEN_KEY.get(id))) return frozen.clone();
         float[] o = rawOffset(id, p, sw, sh);
         Element el = ELEMENTS.get(id);
-        if (!editing && el != null && el.known) {
+        if (!editing && el != null && el.known && el.mw == sw && el.mh == sh) {
             FROZEN.put(id, o.clone());
             FROZEN_KEY.put(id, key);
         } else {
@@ -337,7 +348,7 @@ public final class HudSlots {
         {
             // Like vanilla, the chat ends 40 px above the screen bottom: room for the input field (and what other
             // mods put above it, e.g. tab bars) when the chat opens. A chat placed lower sits that much higher.
-            float s = p.scale <= 0 ? 1 : p.scale;
+            float s = scaleOf(o, p);
             HudLayout.Seen open = HudLayout.get().seen.get(OPEN_CHAT);
             if (open != null && open.screenH > 0 && open.w > 0 && open.h > 0) {
                 // keep the whole open chat on the screen (it is anchored to the bottom like the chat)
@@ -370,19 +381,23 @@ public final class HudSlots {
             // some keys) must not push the whole element around (it jumped while a key was spammed / held).
             float fx = Math.max(0, Math.min(Math.max(0, sw - p.fw), p.fx));
             float fy = Math.max(0, Math.min(Math.max(0, sh - p.fh), p.fy));
-            return new float[]{Math.round(p.x + fx - p.fx), Math.round(p.y + fy - p.fy)};
+            return new float[]{Math.round(p.x + fx - p.fx), Math.round(p.y + fy - p.fy), s};
         }
         Element el = ELEMENTS.get(id);
         float[] n = el == null || sw <= 0 || sh <= 0 ? null : el.nativeRect(sw, sh);
         if (n == null) {
-            return new float[]{p.x, p.y};
+            return new float[]{p.x, p.y, s};
         }
-        float w = stamped ? p.fw : n[2] * s, h = stamped ? p.fh : n[3] * s;
+        // owner 2026-12-10: on a smaller screen (window or GUI scale changed) the layout shrinks as a whole, so the
+        // parts keep their look and never pile up; on a bigger one they keep their size
+        float k = fit(p, sw, sh);
+        float w = stamped ? p.fw * k : n[2] * s, h = stamped ? p.fh * k : n[3] * s;
         float fx, fy;
         if (stamped) {
-            // other screen size: keep the distance to the nearest edge (or the centre)
-            fx = anchored(p.fx, p.fw, p.refW, sw);
-            fy = anchored(p.fy, p.fh, p.refH, sh);
+            // other screen size: keep the distance to the nearest edge (or the centre) of the (shrunk) layout
+            fx = anchored(p.fx * k, p.fw * k, Math.round(p.refW * k), sw);
+            fy = anchored(p.fy * k, p.fh * k, Math.round(p.refH * k), sh);
+            s *= k;
         } else {
             fx = p.x + n[0] * s;
             fy = p.y + n[1] * s;
@@ -390,7 +405,26 @@ public final class HudSlots {
         // never (partly) outside the screen, e.g. after the window got smaller
         fx = Math.max(0, Math.min(Math.max(0, sw - w), fx));
         fy = Math.max(0, Math.min(Math.max(0, sh - h), fy));
-        return new float[]{Math.round(fx - n[0] * s), Math.round(fy - n[1] * s)};
+        return new float[]{Math.round(fx - n[0] * s), Math.round(fy - n[1] * s), s};
+    }
+
+    /** Shrink of an element's layout on a screen smaller than the one it was placed on (1 = none). */
+    public static float fit(HudLayout.Placement p, int sw, int sh) {
+        if (p.refW <= 0 || p.refH <= 0 || p.fw <= 0 || p.fh <= 0 || sw <= 0 || sh <= 0) return 1;
+        return Math.min(1f, Math.min(sw / (float) p.refW, sh / (float) p.refH));
+    }
+
+    /** Effective scale of an offset (third value), else the placement's own scale. */
+    public static float scaleOf(float[] o, HudLayout.Placement p) {
+        if (o != null && o.length > 2 && o[2] > 0) return o[2];
+        return p == null || p.scale <= 0 ? 1 : p.scale;
+    }
+
+    /** Before the editor changes an element shrunk by {@link #fit}: the shrink becomes its own scale on this screen. */
+    public static void bakeFit(HudLayout.Placement p, int sw, int sh) {
+        float k = fit(p, sw, sh);
+        if (k >= 1) return;
+        p.scale = Math.round(Math.max(0.1f, (p.scale <= 0 ? 1 : p.scale) * k) * 100f) / 100f;
     }
 
     private static float anchored(float pos, float size, int ref, int now) {
@@ -438,7 +472,8 @@ public final class HudSlots {
                 float[] o = offset(id, p, ctx.getScaledWindowWidth(), ctx.getScaledWindowHeight());
                 USED.put(id, o);
                 ms.translate(o[0], o[1], 0f);
-                ms.scale(p.scale, p.scale, 1f);
+                float es = scaleOf(o, p);
+                ms.scale(es, es, 1f);
             }
         }
         STACK.push(id);
@@ -475,7 +510,8 @@ public final class HudSlots {
             ms.peek().getPositionMatrix().set(base);
         }
         ms.translate(o[0], o[1], 0f);
-        ms.scale(p.scale, p.scale, 1f);
+        float es = scaleOf(o, p);
+        ms.scale(es, es, 1f);
         patchedEntry = ms.peek();
         patch = new Matrix4f(patchedEntry.getPositionMatrix());
     }
@@ -521,7 +557,7 @@ public final class HudSlots {
         if (p == null || o == null) {
             return null;
         }
-        float s = p.scale <= 0 ? 1 : p.scale;
+        float s = scaleOf(o, p);
         return new int[]{Math.round(o[0] + x1 * s), Math.round(o[1] + y1 * s), Math.round(o[0] + x2 * s), Math.round(o[1] + y2 * s)};
     }
 
@@ -694,7 +730,7 @@ public final class HudSlots {
                 float[] o = USED.get(id);
                 ox = o != null ? o[0] : p.x;
                 oy = o != null ? o[1] : p.y;
-                s = p.scale <= 0 ? 1 : p.scale;
+                s = scaleOf(o, p);
             }
         }
         float bsx = 1, bsy = 1, btx = 0, bty = 0;
@@ -730,7 +766,7 @@ public final class HudSlots {
         HudLayout.Placement p = HudLayout.get().placement("chat");
         if (p == null || p.isDefault() || (p.hidden && !editorOpen)) return null;
         float[] o = offset("chat", p, sw, sh);
-        return new float[]{o[0], o[1], p.scale <= 0 ? 1 : p.scale};
+        return new float[]{o[0], o[1], scaleOf(o, p)};
     }
 
     // ------------------------------------------------------------------ HUDs drawn from other mods' mixins

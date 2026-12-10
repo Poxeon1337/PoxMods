@@ -184,8 +184,8 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         float[] n = e.nativeRect(width, height);
         if (n == null) return null;
         HudLayout.Placement p = layout.placement(e.id);
-        float s = p == null ? 1 : p.scale;
         float[] o = p == null ? new float[]{0, 0} : HudSlots.offset(e.id, p, width, height);
+        float s = p == null ? 1 : HudSlots.scaleOf(o, p);
         return new float[]{o[0] + n[0] * s, o[1] + n[1] * s, n[2] * s, n[3] * s};
     }
 
@@ -284,6 +284,7 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         float[] n = e.nativeRect(width, height);
         if (n == null) return;
         HudLayout.Placement p = layout.edit(e.id);
+        HudSlots.bakeFit(p, width, height);
         p.x = Math.round(x - n[0] * p.scale);
         p.y = Math.round(y - n[1] * p.scale);
         HudSlots.stamp(e.id, p, width, height);
@@ -294,6 +295,7 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         float[] r = finalRect(e);
         if (n == null || r == null) return;
         HudLayout.Placement p = layout.edit(e.id);
+        HudSlots.bakeFit(p, width, height);
         float cx = r[0] + r[2] / 2f, cy = r[1] + r[3] / 2f;
         float s = Math.round(Math.max(MIN_SCALE, Math.min(MAX_SCALE, p.scale + delta)) * 100f) / 100f;
         p.scale = s;
