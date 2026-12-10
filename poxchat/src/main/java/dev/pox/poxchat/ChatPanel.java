@@ -421,9 +421,9 @@ public final class ChatPanel {
 		TextFieldWidget field = ((ChatScreenAccess) screen).poxchat$field();
 		int dir = 0;
 		if (c.arrowTabs && !ctrl && field != null && field.getText().isEmpty()) {
-			// owner: left goes down the tab list, right goes up
-			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT) dir = 1;
-			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT) dir = -1;
+			// owner: left goes up the tab list, right goes down
+			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT) dir = -1;
+			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT) dir = 1;
 		}
 		if (c.ctrlArrowTabs && ctrl) {
 			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_UP) dir = -1;
@@ -435,7 +435,9 @@ public final class ChatPanel {
 		if (dir == 0) return false;
 		List<String> names = new ArrayList<>();
 		names.add(ChatTab.ALL);
-		for (ChatTab t : ChatLogic.allTabs()) names.add(t.name);
+		// same order as the side bar: channels first, private partners at the end
+		for (ChatTab t : ChatLogic.allTabs()) if (!t.partnerTab) names.add(t.name);
+		for (ChatTab t : ChatLogic.allTabs()) if (t.partnerTab) names.add(t.name);
 		int i = Math.max(0, names.indexOf(ChatLogic.activeTabName()));
 		ChatLogic.select(names.get(Math.floorMod(i + dir, names.size())));
 		return true;

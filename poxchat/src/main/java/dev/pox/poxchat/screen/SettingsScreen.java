@@ -139,7 +139,7 @@ public class SettingsScreen extends KScreen {
 			if (t != null) t.enabled = v;
 		}, "Switch the selected tab off without deleting it", true);
 		cy = sw(x, cy, w, "Left / Right switch tabs", () -> c.arrowTabs, v -> c.arrowTabs = v,
-			"While the input field is empty, arrow left goes to the tab below, arrow right to the tab above", false);
+			"While the input field is empty, arrow left goes to the tab above, arrow right to the tab below", false);
 		cy = sw(x, cy, w, "Ctrl + Up / Down switch tabs", () -> c.ctrlArrowTabs, v -> c.ctrlArrowTabs = v,
 			"Ctrl with arrow up / down goes to the previous / next tab (arrow up alone stays the sent-message history)", false);
 		cy = sw(x, cy, w, "Closed chat shows the open tab", () -> c.closedChatShowsTab, v -> c.closedChatShowsTab = v,
