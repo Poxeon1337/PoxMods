@@ -35,6 +35,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -152,6 +153,19 @@ public class BookScreen extends Screen implements Pages.Actions {
 				try {
 					int i = indexOf(hash > 0 ? lp.substring(0, hash) : lp, hash > 0 ? Integer.parseInt(lp.substring(hash + 1)) : 0);
 					if (i >= 0) cur = i;
+				} catch (Exception ignored) {
+				}
+			}
+			// the place the book was closed at, offered for a while ("continue reading")
+			if (!toSettings && !c.rememberPage && Store.loaded() && !Store.data().lastPage.isEmpty()) {
+				String lp = Store.data().lastPage;
+				int hash = lp.lastIndexOf('#');
+				try {
+					int i = indexOf(hash > 0 ? lp.substring(0, hash) : lp, hash > 0 ? Integer.parseInt(lp.substring(hash + 1)) : 0);
+					if (i > 0 && i != cur) {
+						continueIdx = i;
+						continueAt = Anim.now();
+					}
 				} catch (Exception ignored) {
 				}
 			}
@@ -280,6 +294,8 @@ public class BookScreen extends Screen implements Pages.Actions {
 		// the candle stays under a picture that is looked at big
 		if (lightbox == null) drawCandle(g, now);
 		drawMemory(g, mx, my);
+		drawContinue(g, mx, my);
+		drawPreview(g, mx, my);
 		drawUndo(g, mx, my);
 		drawToolbar(g, mx, my);
 		if (flash != null && Anim.now() - flashAt < 2200) {
@@ -721,6 +737,12 @@ public class BookScreen extends Screen implements Pages.Actions {
 		if (slip == null) {
 			hoverLeft = hitAt(sp.left, mx, my, lx, pt);
 			hoverRight = hitAt(sp.right, mx, my, rx, pt);
+		}
+		Pages.Hit hp = hoverLeft >= 0 ? sp.left.hits.get(hoverLeft) : hoverRight >= 0 ? sp.right.hits.get(hoverRight) : null;
+		Entry pic = hp == null ? null : hp.picture();
+		if (pic != previewEntry) {
+			previewEntry = pic;
+			previewSince = System.currentTimeMillis();
 		}
 		drawPage(g, sp, true, lx, pt);
 		drawPage(g, sp, false, rx, pt);
@@ -1485,7 +1507,9 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	/** Keys of the left tabs, top to bottom. */
 	private List<String> leftTabs() {
-		List<String> l = new ArrayList<>(List.of("find", "settings", "places", "album"));
+		List<String> l = new ArrayList<>(List.of("find", "settings", "places"));
+		if (Pages.anyPinned()) l.add("pinned");
+		l.add("album");
 		if (dev.pox.poxjournal.Cobble.LOADED) l.add("pokemon");
 		l.add("stats");
 		l.add("draw");
@@ -1497,6 +1521,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			case "find" -> query.isBlank() ? "Find…" : "Find: " + Ink.trim(query, theme.small(), 40);
 			case "settings" -> spreads.get(cur).settings ? "Today" : "Settings";
 			case "places" -> "Places";
+			case "pinned" -> "Pinned";
 			case "album" -> "Album";
 			case "pokemon" -> "Pokémon";
 			case "stats" -> "Numbers";
@@ -1609,8 +1634,38 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	// ------------------------------------------------------------------ turning pages
 
+	/** Where the reader came from before jumping (Backspace / the mouse's back button goes there again). */
+	private final java.util.ArrayDeque<String> history = new java.util.ArrayDeque<>();
+	private boolean goingBack;
+
+	private void goBack() {
+		while (!history.isEmpty()) {
+			String k = history.pop();
+			int hash = k.lastIndexOf('#');
+			int i = indexOf(k.substring(0, hash), Integer.parseInt(k.substring(hash + 1)));
+			if (i >= 0 && i != cur) {
+				goingBack = true;
+				startTurn(i);
+				goingBack = false;
+				return;
+			}
+		}
+		note("Nothing to go back to");
+	}
+
+	/** The first day in the book (Home). */
+	private int firstDayIndex() {
+		for (int i = 0; i < spreads.size(); i++) if (spreads.get(i).key.startsWith("day:")) return i;
+		return 0;
+	}
+
 	private void startTurn(int to) {
 		if (to < 0 || to >= spreads.size() || to == cur) return;
+		// a jump (not one page on) is remembered for going back
+		if (!goingBack && Math.abs(to - cur) > 1 && cur < spreads.size()) {
+			history.push(bookmarkKey(cur));
+			while (history.size() > 30) history.removeLast();
+		}
 		ribbonAnimAt = -1;
 		Config c = Config.get();
 		if (!animPages() || state != State.OPEN) {
@@ -2018,6 +2073,11 @@ public class BookScreen extends Screen implements Pages.Actions {
 	public boolean mouseClicked(double mx, double my, int button) {
 		if (lightbox != null) return clickLightbox(mx, my);
 		if (slip != null) return slip.click(mx, my, button);
+		if (button == 3 && state == State.OPEN) {
+			goBack();
+			return true;
+		}
+		if (state == State.OPEN && clickContinue(mx, my)) return true;
 		// the light in the hand: drag it somewhere else, right click puts it back to its place
 		if (state == State.OPEN && overLight(mx, my)) {
 			if (button == 1) {
@@ -2126,12 +2186,21 @@ public class BookScreen extends Screen implements Pages.Actions {
 			if (clickToolbar(mx, my)) return true;
 		}
 		int hl = hitAt(sp.left, mx, my, lx, pt), hr = hitAt(sp.right, mx, my, rx, pt);
-		if (hl >= 0 && button == 0) {
-			sp.left.hits.get(hl).action().run();
-			return true;
-		}
-		if (hr >= 0 && button == 0) {
-			sp.right.hits.get(hr).action().run();
+		if ((hl >= 0 || hr >= 0) && button == 0) {
+			Pages.Hit h = hl >= 0 ? sp.left.hits.get(hl) : sp.right.hits.get(hr);
+			long nowMs = System.currentTimeMillis();
+			// a double click: the first click's opening is taken back, then the double click's own thing (copy the place)
+			if (lastDbl != null && nowMs - lastClickAt < 350 && Math.hypot(mx - lastClickX, my - lastClickY) < 5) {
+				h.action().run();
+				lastDbl.run();
+				lastDbl = null;
+				return true;
+			}
+			h.action().run();
+			lastDbl = h.dbl();
+			lastClickAt = nowMs;
+			lastClickX = mx;
+			lastClickY = my;
 			return true;
 		}
 		// lower corners turn the page
@@ -2405,7 +2474,8 @@ public class BookScreen extends Screen implements Pages.Actions {
 			switch (key) {
 				case GLFW.GLFW_KEY_RIGHT, GLFW.GLFW_KEY_PAGE_DOWN -> startTurn(cur + 1);
 				case GLFW.GLFW_KEY_LEFT, GLFW.GLFW_KEY_PAGE_UP -> startTurn(cur - 1);
-				case GLFW.GLFW_KEY_HOME -> startTurn(0);
+				case GLFW.GLFW_KEY_HOME -> startTurn(firstDayIndex());
+				case GLFW.GLFW_KEY_BACKSPACE -> goBack();
 				case GLFW.GLFW_KEY_END -> startTurn(todayIndex());
 				case GLFW.GLFW_KEY_N -> noteNextTick = true;
 				case GLFW.GLFW_KEY_F -> findNextTick = true;
@@ -2452,6 +2522,19 @@ public class BookScreen extends Screen implements Pages.Actions {
 		}
 		if (state == State.CLOSING) return;
 		finishClose();
+	}
+
+	/** Bench: the screen middle of a page's hit with that tip (the n-th), or null. */
+	float[] benchHit(boolean left, String tip, int nth) {
+		Pages.Spread sp = spreads.get(cur);
+		Pages.Page p = left ? sp.left : sp.right;
+		float px = left ? leftPageX(openSpine) : rightPageX(openSpine), py = pageTop();
+		for (Pages.Hit h : p.hits) {
+			if (!tip.equals(h.tip())) continue;
+			if (nth-- > 0) continue;
+			return new float[] {px + (h.x() + h.w() / 2) * s, py + (h.y() + h.h() / 2) * s};
+		}
+		return null;
 	}
 
 	/** Bench: a point in the right page's lower corner. */
@@ -2791,6 +2874,151 @@ public class BookScreen extends Screen implements Pages.Actions {
 		q.onYes = go;
 		q.init();
 		slip = q;
+	}
+
+	/** Opened hour groups of "First …" finds (kept while the game runs). */
+	private static final Set<String> openGroups = new HashSet<>();
+
+	@Override
+	public boolean groupOpen(String key) {
+		return openGroups.contains(key);
+	}
+
+	@Override
+	public void toggleGroup(String key) {
+		if (!openGroups.remove(key)) openGroups.add(key);
+		sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.6f);
+		relayout = true;
+	}
+
+	@Override
+	public void showOnMap(Entry e) {
+		if (!dev.pox.poxjournal.core.PoxMapMarks.show(e.dim, e.x, e.y, e.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(e.dim));
+	}
+
+	@Override
+	public void toggleFirsts() {
+		Config c = Config.get();
+		c.hideFirsts = !c.hideFirsts;
+		c.save();
+		sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.6f);
+		relayout = true;
+	}
+
+	@Override
+	public void copy(String text, String what) {
+		client.keyboard.setClipboard(text);
+		note(what + " is in the clipboard: " + text);
+	}
+
+	// ------------------------------------------------------------------ double clicks, "continue reading", picture preview
+
+	private Runnable lastDbl;
+	private long lastClickAt;
+	private double lastClickX, lastClickY;
+
+	private int continueIdx = -1;
+	private long continueAt;
+
+	private Rect continueRect() {
+		var it = theme.italic();
+		String t = continueText();
+		int w = Ink.width(t, it);
+		return new Rect(width / 2f - w / 2f, pageTop() - 14 * Math.max(1, s * 0.8f), w, 11);
+	}
+
+	private String continueText() {
+		return continueIdx >= 0 && continueIdx < spreads.size() ? "continue reading: " + spreads.get(continueIdx).label + " ›" : "";
+	}
+
+	private void drawContinue(DrawContext g, int mx, int my) {
+		if (continueIdx < 0 || state != State.OPEN && state != State.TURNING) return;
+		long age = Anim.now() - continueAt;
+		if (age > 12000 || cur == continueIdx || continueIdx >= spreads.size()) {
+			continueIdx = -1;
+			return;
+		}
+		float a = Math.min(1, Math.min(age / 400f, (12000 - age) / 600f));
+		Rect r = continueRect();
+		boolean hv = r.over(mx, my);
+		var it = theme.italic();
+		int col = hv ? 0xFFFFE6B0 : 0xFFE8D8B4;
+		Ink.draw(g, continueText(), it, r.x, r.y, Quad.alpha(col, a));
+		Ink.underline(g, r.x, r.y + 10, r.w, Quad.alpha(col, a * 0.5f));
+	}
+
+	private boolean clickContinue(double mx, double my) {
+		if (continueIdx < 0 || !continueRect().over(mx, my)) return false;
+		int to = continueIdx;
+		continueIdx = -1;
+		startTurn(to);
+		return true;
+	}
+
+	private Entry previewEntry;
+	private long previewSince;
+
+	/** A picture glued in, shown bigger beside the mouse while it rests on it. */
+	private void drawPreview(DrawContext g, int mx, int my) {
+		long rest = System.currentTimeMillis() - previewSince;
+		if (previewEntry == null || state != State.OPEN || slip != null || lightbox != null || rest < 300) return;
+		Identifier img = Photos.full(previewEntry.file);
+		if (img == null) img = Photos.get(previewEntry.file);
+		if (img == null) return;
+		float asp = Photos.aspect(previewEntry.file);
+		float w = Math.min(width * 0.38f, 260), h = w / asp;
+		if (h > height * 0.5f) {
+			h = height * 0.5f;
+			w = h * asp;
+		}
+		float x = mx + 14, y = my - h - 10;
+		if (x + w + 6 > width) x = mx - w - 14;
+		if (y < 4) y = my + 16;
+		var m = g.getMatrices();
+		m.push();
+		m.translate(0, 0, 450);
+		float a = Math.min(1, (rest - 300) / 200f);
+		g.fill((int) (x - 4), (int) (y - 4), (int) (x + w + 4), (int) (y + h + 4), Quad.alpha(0xFFF4ECD8, a));
+		Quad.rect(g, img, x, y, w, h, Quad.alpha(0xFFFFFFFF, a));
+		m.pop();
+	}
+
+	@Override
+	public void backups() {
+		List<String> list = Store.backups();
+		if (list.isEmpty()) return;
+		Slip m = new Slip("Older copies", "the journal is copied once a day - choose one to bring back", null, null);
+		m.options = new ArrayList<>();
+		m.optionActions = new ArrayList<>();
+		for (String b : list) {
+			String day = b.length() >= 10 ? b.substring(0, 10) : b;
+			String label;
+			try {
+				LocalDate d = LocalDate.parse(day);
+				label = Pages.weekday(d) + ", " + Pages.ordinal(d.getDayOfMonth()) + " " + Pages.month(d) + (b.endsWith("-before") ? " (before bringing one back)" : "");
+			} catch (Exception ex) {
+				label = b;
+			}
+			int n = Store.backupEntries(b);
+			if (n >= 0) label += " · " + n + " entries";
+			String lab = label;
+			m.options.add(label);
+			m.optionActions.add(() -> {
+				Slip q = new Slip("Bring this copy back?", lab + " - the journal as it is now is kept as a copy too.", null, null);
+				q.yes = "bring it back";
+				q.no = "keep it as it is";
+				q.onYes = () -> {
+					if (Store.restore(b)) {
+						relayout = true;
+						note("The copy is back");
+					} else note("The copy could not be read");
+				};
+				q.init();
+				slip = q;
+			});
+		}
+		m.init();
+		slip = m;
 	}
 
 	@Override

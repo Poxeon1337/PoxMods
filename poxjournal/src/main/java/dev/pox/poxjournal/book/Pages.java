@@ -16,6 +16,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -63,7 +65,12 @@ public final class Pages {
 	}
 
 	/** Clickable area on a page. */
-	public record Hit(float x, float y, float w, float h, Runnable action, String tip) {
+	/** Clickable area on a page; dbl: what a double click does (null: nothing more), picture: shown big on hover. */
+	public record Hit(float x, float y, float w, float h, Runnable action, String tip, Runnable dbl, Entry picture) {
+		public Hit(float x, float y, float w, float h, Runnable action, String tip) {
+			this(x, y, w, h, action, tip, null, null);
+		}
+
 		boolean over(double px, double py) {
 			return px >= x && py >= y && px < x + w && py < y + h;
 		}
@@ -136,6 +143,17 @@ public final class Pages {
 		void export();
 		/** The shelf with the other books. */
 		void shelf();
+		/** Choose a daily copy of the journal to bring back. */
+		void backups();
+		/** An hour's "First …" finds shown one by one (open) or as one line. */
+		boolean groupOpen(String key);
+		void toggleGroup(String key);
+		/** Opens the map at the entry's place. */
+		void showOnMap(Entry e);
+		/** Show or hide the "First …" finds in all days. */
+		void toggleFirsts();
+		/** Copies text to the clipboard with a short note. */
+		void copy(String text, String what);
 	}
 
 	// ------------------------------------------------------------------ building
@@ -217,6 +235,7 @@ public final class Pages {
 		else {
 			days(a, kinds, pinnedOnly);
 			places(a);
+			pinned(a);
 			album(a);
 			if (dev.pox.poxjournal.Cobble.LOADED) pokemon(a);
 			stats(a);
@@ -344,10 +363,147 @@ public final class Pages {
 				page().ops.add((g, th, hv) -> Ink.draw(g, s0, it, cx, yy, th.faded()));
 				y += 14;
 			}
-			for (Entry e : es) entry(a, e, cont, day);
+			dayEntries(a, es, cont, day);
 			if (day.equals(today)) writeLine(a, cont, day);
 			if (info != null && c.travel) dayMap(day, info, Store.of(day), cont);
 		}
+	}
+
+	/** A plain "First …" find: one of many on a long day (not rare, nothing added by the player). */
+	static boolean isFirst(Entry e) {
+		return e.kind() == Kind.FIND && !e.manual && e.title.startsWith("First ") && !e.pinned && e.note.isEmpty() && e.stickers.isEmpty()
+			&& e.tags.isEmpty();
+	}
+
+	private static final String[] PARTS = {"Night", "Morning", "Afternoon", "Evening"};
+
+	/**
+	 * The entries of a day: an hour's plain "First …" finds (three or more) as one line that opens, hidden when the
+	 * player chose so; on long days (8 hours and more) a small head for night, morning, afternoon and evening.
+	 */
+	private void dayEntries(Actions a, List<Entry> es, String cont, LocalDate day) {
+		Config c = Config.get();
+		int firsts = 0;
+		for (Entry e : es) if (isFirst(e)) firsts++;
+		if (firsts > 0) firstsLink(a, firsts, c.hideFirsts, cont, day);
+		boolean parts = Store.played(day) >= 8 * 3600;
+		int part = -1;
+		for (int i = 0; i < es.size(); ) {
+			Entry e = es.get(i);
+			if (isFirst(e) && c.hideFirsts) {
+				i++;
+				continue;
+			}
+			// the part of the day only above something that is shown
+			if (parts && !e.pinned) {
+				int pt = e.local().getHour() / 6;
+				if (pt != part) {
+					part = pt;
+					partHead(PARTS[pt], cont, day);
+				}
+			}
+			if (isFirst(e)) {
+				// the run of firsts in this hour (and this part of the day)
+				int hour = e.local().getHour();
+				int j = i;
+				List<Entry> run = new ArrayList<>();
+				while (j < es.size() && isFirst(es.get(j)) && es.get(j).local().getHour() == hour) run.add(es.get(j++));
+				if (run.size() >= 3) {
+					String key = day + ":" + hour + ":" + run.get(0).id;
+					firstGroup(a, key, run, cont, day);
+					if (a.groupOpen(key)) for (Entry r : run) entry(a, r, cont, day);
+					i = j;
+					continue;
+				}
+			}
+			entry(a, e, cont, day);
+			i++;
+		}
+	}
+
+	/** "34 first finds · hide them" under the day's head. */
+	private void firstsLink(Actions a, int n, boolean hidden, String cont, LocalDate day) {
+		room(12, cont, day, "day:" + day);
+		Page p = page();
+		Style it = theme.italic();
+		float x = px(), yy = y - 2;
+		y += 11;
+		String t = hidden ? n + (n == 1 ? " first find hidden · show" : " first finds hidden · show them") : "hide the " + n + " “first” finds";
+		float w = Ink.width(t, it);
+		float tx = x + innerW() - w;
+		int hi = p.hits.size();
+		p.hits.add(new Hit(tx - 2, yy - 1, w + 4, 11, a::toggleFirsts, hidden ? "Show the “First …” finds again" : "Hide the “First …” finds in every day"));
+		p.ops.add((g, th, hv) -> {
+			Ink.draw(g, t, it, tx, yy, hv ? th.redInk() : th.faded());
+			Ink.underline(g, tx, yy + 9.5f, w, Quad.alpha(hv ? th.redInk() : th.faded(), 0.45f));
+		});
+		p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+	}
+
+	/** A small head for a part of a long day. */
+	private void partHead(String name, String cont, LocalDate day) {
+		// never alone at the foot of a page: room for the head and a few lines under it
+		room(15 + 36, cont, day, "day:" + day);
+		Page p = page();
+		Style it = theme.italic();
+		float x = px(), yy = y + 3;
+		y += 15;
+		float w = innerW();
+		p.ops.add((g, th, hv) -> {
+			float tw = Ink.width(name, it);
+			Ink.draw(g, name, it, x + w / 2 - tw / 2, yy, th.faded());
+			Ink.underline(g, x + 8, yy + 4.5f, w / 2 - tw / 2 - 14, Quad.alpha(th.faded(), 0.4f));
+			Ink.underline(g, x + w / 2 + tw / 2 + 6, yy + 4.5f, w / 2 - tw / 2 - 14, Quad.alpha(th.faded(), 0.4f));
+		});
+	}
+
+	/** An hour's "First …" finds as one line: how many, and what (opens to show them one by one). */
+	private void firstGroup(Actions a, String key, List<Entry> run, String cont, LocalDate day) {
+		boolean open = a.groupOpen(key);
+		boolean pix = theme == Theme.PIXEL;
+		Style body = theme.body(), small = theme.small();
+		int tx = pix ? 42 : 36, tw = innerW() - tx;
+		// what was found, by its last word (Stained Glass ×5, Fence ×3, ...)
+		Map<String, Integer> what = new LinkedHashMap<>();
+		for (Entry e : run) {
+			String n = e.title.substring("First ".length());
+			what.merge(n, 1, Integer::sum);
+		}
+		StringBuilder sb = new StringBuilder();
+		for (var w0 : what.entrySet()) {
+			if (sb.length() > 0) sb.append(", ");
+			sb.append(w0.getKey());
+		}
+		List<String> names = Ink.wrap(sb.toString(), small, tw);
+		if (names.size() > 2) {
+			names = new ArrayList<>(names.subList(0, 2));
+			names.set(1, Ink.trim(names.get(1) + " …", small, tw));
+		}
+		String title = run.size() + " new things" + (open ? "" : "");
+		float h = 10 + (open ? 0 : names.size() * 9) + 4;
+		room(h, cont, day, "day:" + day);
+		Page p = page();
+		float x = px(), yy = y;
+		y += h;
+		String time = run.get(0).local().format(DateTimeFormatter.ofPattern("HH:mm"));
+		int col = ink(Kind.FIND);
+		List<String> fNames = names;
+		int hi = p.hits.size();
+		p.hits.add(new Hit(x - 4, yy - 2, innerW() + 8, h - 2, () -> a.toggleGroup(key), open ? "Fold them up again" : "Show them one by one"));
+		p.ops.add((g, th, hv) -> {
+			Ink.draw(g, time, small, x, yy + (pix ? 0 : 1), th.faded());
+			symbol(g, th, "find", x + tx - (pix ? 10 : 11), yy, 8, col);
+			Ink.draw(g, title, body, x + tx, yy, hv ? th.redInk() : th.ink());
+			String mark = open ? "‹" : "›";
+			Ink.draw(g, mark, body, x + tx + Ink.width(title, body) + 4, yy, th.faded());
+			if (open) return;
+			float ly = yy + 10;
+			for (String l : fNames) {
+				Ink.draw(g, l, small, x + tx, ly, th.faded());
+				ly += 9;
+			}
+		});
+		p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
 	}
 
 	public static String weekKey(LocalDate d) {
@@ -625,6 +781,7 @@ public final class Pages {
 			acts.add(new String[] {"sticker", "stk"});
 			if (e.hasPos()) acts.add(new String[] {"copy place", "copy"});
 			if (e.hasPos() && PoxWaypoints.available()) acts.add(new String[] {"mark on map", "map"});
+			if (e.hasPos() && dev.pox.poxjournal.core.PoxMapMarks.canShow()) acts.add(new String[] {"show on map", "show"});
 			if (pic) acts.add(new String[] {"look at it", "pic"});
 			if (e.open) acts.add(new String[] {"finish the build", "fin"});
 			acts.add(new String[] {"tear out", "tear"});
@@ -658,7 +815,8 @@ public final class Pages {
 		int col = ink(e.kind());
 		final List<String> fDetail = detailL, fNote = noteL, fLost = lostL;
 		int rowHit = p.hits.size();
-		p.hits.add(new Hit(x - 4, yy - 2, innerW() + 8, title.size() * lh + 2, () -> a.toggle(e), open ? "Close" : "Open"));
+		Runnable copyPlace = e.hasPos() ? () -> a.copy(e.x + " " + e.y + " " + e.z, "The place") : null;
+		p.hits.add(new Hit(x - 4, yy - 2, innerW() + 8, title.size() * lh + 2, () -> a.toggle(e), open ? "Close" : "Open", copyPlace, null));
 		p.ops.add((g, th, hv) -> {
 			if (open) {
 				var m = g.getMatrices();
@@ -688,7 +846,7 @@ public final class Pages {
 			float pxx = x + tx + 4, pyy = cy + 4, pw = photoW, ph = photoH;
 			String cap = e.local().format(DateTimeFormatter.ofPattern("HH:mm"));
 			p.ops.add((g, th, hv) -> photo(g, th, a.photo(e), pxx, pyy, pw, ph, cap));
-			p.hits.add(new Hit(pxx, pyy, pw, ph + 10, () -> a.lightbox(e), "Look at it"));
+			p.hits.add(new Hit(pxx, pyy, pw, ph + 10, () -> a.lightbox(e), "Look at it", null, e));
 			cy += photoH + 16;
 		}
 		if (!open) return;
@@ -763,6 +921,7 @@ public final class Pages {
 				case "pin" -> () -> a.pin(e);
 				case "copy" -> () -> a.copy(e);
 				case "map" -> () -> a.waypoint(e);
+				case "show" -> () -> a.showOnMap(e);
 				case "pic" -> () -> a.openPicture(e);
 				case "fin" -> () -> a.finish(e);
 				default -> () -> a.tearOut(e);
@@ -1033,6 +1192,42 @@ public final class Pages {
 			float yy = y, cx = px();
 			Style it = theme.italic();
 			page().ops.add((g, th, hv) -> Ink.draw(g, "No places yet.", it, cx, yy, th.faded()));
+		}
+	}
+
+	/** Whether any entry is pinned (then the book has a "Pinned" section). */
+	public static boolean anyPinned() {
+		if (!Store.loaded()) return false;
+		for (Entry e : Store.data().entries) if (e.pinned) return true;
+		return false;
+	}
+
+	/** Every pinned entry in one place, newest first, with its day: a click turns to it. */
+	private void pinned(Actions a) {
+		if (!anyPinned()) return;
+		List<Entry> list = new ArrayList<>();
+		for (Entry e : Store.data().entries) if (e.pinned) list.add(e);
+		list.sort((x, z) -> Long.compare(z.time, x.time));
+		sectionHead("Pinned", "pinned", "Pinned", list.size() + (list.size() == 1 ? " pinned entry" : " pinned entries") + " - a click turns to its day");
+		Style body = theme.body(), small = theme.small();
+		for (Entry e : list) {
+			room(11, "Pinned (continued)", null, "pinned");
+			Page p = page();
+			float x = px(), yy = y;
+			y += 11;
+			int col = ink(e.kind());
+			String when = e.day().getDayOfMonth() + " " + month(e.day()).substring(0, 3);
+			float ww = Ink.width(when, small);
+			int tw = (int) (innerW() - 16 - ww);
+			String shown0 = Ink.trim(e.title, body, tw);
+			int hi = p.hits.size();
+			p.hits.add(new Hit(x - 2, yy - 1, innerW() + 4, 11, () -> a.jump(e), shown0.equals(e.title) ? "Turn to its day" : e.title));
+			p.ops.add((g, th, hv) -> {
+				symbol(g, th, symbol(e.kind()), x, yy, 8, col);
+				Ink.draw(g, shown0, body, x + 11, yy, hv ? th.redInk() : th.ink());
+				Ink.draw(g, when, small, x + innerW() - ww, yy + 1, th.faded());
+			});
+			p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
 		}
 	}
 
@@ -1420,6 +1615,8 @@ public final class Pages {
 		stepper(a, "Size of the writing", () -> c.writing == 0 ? "normal" : c.writing == 1 ? "bigger" : "biggest",
 			d -> c.writing = Math.max(0, Math.min(2, c.writing + d)));
 		toggle(a, "Stronger ink", () -> c.strongInk, v -> c.strongInk = v);
+		toggle(a, "A look back when you leave a world", () -> c.recap, v -> c.recap = v);
+		if (dev.pox.poxjournal.core.PoxMapMarks.canShow()) toggle(a, "Today's entries as marks on the map", () -> c.mapMarks, v -> c.mapMarks = v);
 		toggle(a, "A light in the dark", () -> c.candle, v -> c.candle = v);
 		if (c.candle) link(a, "the light: " + Lights.get(c.light).name() + (c.neutralLight ? " (neutral light)" : ""), a::pickLight);
 		toggle(a, "\"On this day\" when the book opens", () -> c.onThisDay, v -> c.onThisDay = v);
@@ -1436,6 +1633,7 @@ public final class Pages {
 		toggle(a, "Ask before tearing a page out", () -> c.confirmDelete, v -> c.confirmDelete = v);
 		link(a, "open the folder with all journals", a::openFolder);
 		link(a, "write the book out (HTML and PDF)", a::export);
+		if (!Store.backups().isEmpty()) link(a, "bring back an older copy (one a day, " + Store.BACKUPS + " kept)", a::backups);
 		if (c.shelf && Store.books().size() > 1) link(a, "the shelf with the other books", a::shelf);
 		room(18, null, null, "settings");
 		float yy = y + 6, cx = px();

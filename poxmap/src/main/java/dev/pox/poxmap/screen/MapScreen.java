@@ -834,7 +834,48 @@ public class MapScreen extends KScreen {
 
 	/** Waypoint marks and the player on the map. */
 	protected void drawWaypoints(DrawContext g, MapView v, MinecraftClient mc, int mx, int my) {
+		drawModMarks(g, v, mc, mx, my);
 		v.drawMarkers(g, mc, mx, my);
+	}
+
+	/**
+	 * Marks other Pox mods give: a small dot in their colour,
+	 * the text of the one under the mouse.
+	 */
+	protected void drawModMarks(DrawContext g, MapView v, MinecraftClient mc, int mx, int my) {
+		if (mc.world == null) return;
+		java.util.List<dev.pox.poxmap.core.PoxMapMarks.Mark> marks = dev.pox.poxmap.core.PoxMapMarks.marks(mc.world.getRegistryKey().getValue().toString());
+		if (marks.isEmpty()) return;
+		dev.pox.poxmap.core.PoxMapMarks.Mark hover = null;
+		double hp0 = 0, hp1 = 0, best = 7 * 7;
+		for (dev.pox.poxmap.core.PoxMapMarks.Mark mk : marks) {
+			double[] p = v.project(mk.x() + 0.5, mk.y(), mk.z() + 0.5);
+			if (!Float.isNaN(v.clipX0) && (p[0] < v.clipX0 || p[0] > v.clipX1)) continue;
+			if (p[0] < v.x || p[0] > v.x + v.w || p[1] < v.y || p[1] > v.y + v.h) continue;
+			drawModMark(g, (float) p[0], (float) p[1], 0xFF000000 | mk.rgb());
+			double d = (p[0] - mx) * (p[0] - mx) + (p[1] - my) * (p[1] - my);
+			if (d < best) {
+				best = d;
+				hover = mk;
+				hp0 = p[0];
+				hp1 = p[1];
+			}
+		}
+		if (hover != null && hover.label() != null && !hover.label().isEmpty()) drawModMarkLabel(g, hover.label(), (float) hp0, (float) hp1);
+	}
+
+	protected void drawModMark(DrawContext g, float px, float py, int argb) {
+		int x = Math.round(px), y = Math.round(py);
+		Gfx.fill(g, x - 3, y - 3, 6, 6, 0xFF101114);
+		Gfx.fill(g, x - 2, y - 2, 4, 4, argb);
+	}
+
+	protected void drawModMarkLabel(DrawContext g, String text, float px, float py) {
+		String t = Gfx.trim(text, 200);
+		int tw = Gfx.width(t) + 8;
+		int lx = Math.round(px) - tw / 2, ly = Math.round(py) - 18;
+		Gfx.box(g, lx, ly, tw, 12, Theme.PANEL, Theme.PANEL_BORDER);
+		Gfx.text(g, t, lx + 4, ly + 2, Theme.TEXT);
 	}
 
 	/** The waypoint mark under the mouse. */

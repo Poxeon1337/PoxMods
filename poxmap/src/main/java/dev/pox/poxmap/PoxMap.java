@@ -70,6 +70,14 @@ public final class PoxMap implements ClientModInitializer {
 			if (dev.pox.poxmap.core.PoxEvents.DEATH.equals(e.type()) && e.hasPos()) died(e.dimension(), e.x(), e.y(), e.z());
 		});
 		dev.pox.poxmap.core.PoxWaypoints.register(Waypoints::addFromMod);
+		// other mods can open the map at a place (e.g. a diary entry)
+		dev.pox.poxmap.core.PoxMapMarks.registerViewer((dim, x, y, z) -> {
+			MinecraftClient mc = MinecraftClient.getInstance();
+			if (mc.world == null || !dim.equals(mc.world.getRegistryKey().getValue().toString())) return false;
+			mc.setScreen(MapScreen.open(mc.currentScreen));
+			MapScreen.centerOn(x + 0.5, y, z + 0.5);
+			return true;
+		});
 		WorldRenderEvents.START.register(ctx -> {
 			float m11 = ctx.projectionMatrix().m11();
 			if (m11 > 0) lastFov = Math.toDegrees(2 * Math.atan(1 / m11));

@@ -74,6 +74,12 @@ public final class Config {
 	public boolean bookSounds = true;
 	/** Open the book where it was closed. */
 	public boolean rememberPage = false;
+	/** "First …" finds are not shown in the days (one click on a day's head line). */
+	public boolean hideFirsts = false;
+	/** The day's entries as ink marks on the map (needs a map mod that shows marks; off unless switched on). */
+	public boolean mapMarks = false;
+	/** A short look back at the session after leaving a world. */
+	public boolean recap = true;
 	/** Size of the writing: 0 normal, 1 bigger, 2 biggest. */
 	public int writing = 0;
 	/** Darker ink, lighter paper. */

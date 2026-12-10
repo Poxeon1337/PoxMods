@@ -25,33 +25,58 @@ public final class PoxJournal implements ClientModInitializer {
 	public static final Logger LOG = LoggerFactory.getLogger("PoxJournal");
 	public static final int COLOR = 0xF59E0B;
 
-	public static KeyBinding openKey;
+	public static KeyBinding openKey, noteKey;
 
 	@Override
 	public void onInitializeClient() {
 		Config.load();
 		openKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxjournal.open", InputUtil.Type.KEYSYM,
 			GLFW.GLFW_KEY_J, "key.categories.poxjournal"));
+		// a quick note without the book: no key at first (set one in Controls), nothing taken from other mods
+		noteKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxjournal.note", InputUtil.Type.KEYSYM,
+			InputUtil.UNKNOWN_KEY.getCode(), "key.categories.poxjournal"));
 		ClientTickEvents.END_CLIENT_TICK.register(PoxJournal::tick);
+		dev.pox.poxjournal.book.Recap.register();
 		PoxEvents.listen(Recorder::event);
 		HudRenderCallback.EVENT.register((g, t) -> {
 			Hint.render(g);
 			Hint.renderLost(g);
 		});
-		ClientPlayConnectionEvents.JOIN.register((h, sender, mc) -> Track.joined());
+		ClientPlayConnectionEvents.JOIN.register((h, sender, mc) -> {
+			Track.joined();
+			dev.pox.poxjournal.book.Recap.joined();
+		});
 		net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
 			if (world.isClient) Track.hit(entity);
 			return net.minecraft.util.ActionResult.PASS;
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> mc.execute(() -> {
+			dev.pox.poxjournal.book.Recap.leaving();
 			Store.unload();
 			Builds.reset();
 		}));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Store.save());
+		// today's entries as marks on a map mod's map (setting, off unless switched on)
+		dev.pox.poxjournal.core.PoxMapMarks.source(MOD_ID, PoxJournal::mapMarks);
+	}
+
+	private static java.util.List<dev.pox.poxjournal.core.PoxMapMarks.Mark> mapMarks(String dim) {
+		java.util.List<dev.pox.poxjournal.core.PoxMapMarks.Mark> out = new java.util.ArrayList<>();
+		if (!Config.get().mapMarks || !Store.loaded() || Store.readingOther()) return out;
+		for (Entry e : Store.of(java.time.LocalDate.now())) {
+			if (!e.hasPos() || !dim.equals(e.dim)) continue;
+			String t = e.local().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) + "  " + e.title;
+			out.add(new dev.pox.poxjournal.core.PoxMapMarks.Mark(e.dim, e.x, e.y, e.z, dev.pox.poxjournal.book.Pages.ink(e.kind()) & 0xFFFFFF, t));
+		}
+		return out;
 	}
 
 	private static void tick(MinecraftClient mc) {
 		Recorder.tick(mc);
+		dev.pox.poxjournal.book.Recap.tick();
+		while (noteKey.wasPressed()) {
+			if (mc.currentScreen == null && Store.loaded()) mc.setScreen(new dev.pox.poxjournal.book.QuickNote());
+		}
 		while (openKey.wasPressed()) {
 			if (mc.currentScreen != null) continue;
 			// right after a picture: the book opens at it, ready for a caption

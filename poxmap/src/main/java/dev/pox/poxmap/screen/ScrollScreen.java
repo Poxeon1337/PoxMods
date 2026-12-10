@@ -433,7 +433,25 @@ public class ScrollScreen extends MapScreen {
 	}
 
 	@Override
+	protected void drawModMark(DrawContext g, float px, float py, int argb) {
+		// a drop of ink in the mark's colour
+		Look lk = look();
+		Quad.rect(g, lk.tex("pin"), px - 2.5f, py - 2.5f, 5, 5, argb);
+	}
+
+	@Override
+	protected void drawModMarkLabel(DrawContext g, String text, float px, float py) {
+		Look lk = look();
+		Style hand = lk.hand();
+		String name = Ink.trim(text, hand, 160);
+		float w = Ink.width(name, hand) + 12, h = 13;
+		Quad.rect(g, lk.tex("note_0"), px - w / 2, py - h - 6, w, h, 0xFFFFFFFF);
+		Ink.draw(g, name, hand, px - w / 2 + 6, py - h - 3, lk.ink());
+	}
+
+	@Override
 	protected void drawWaypoints(DrawContext g, MapView v, MinecraftClient mc, int mx, int my) {
+		drawModMarks(g, v, mc, mx, my);
 		Look lk = look();
 		notes.clear();
 		String dim = mc.world.getRegistryKey().getValue().toString();

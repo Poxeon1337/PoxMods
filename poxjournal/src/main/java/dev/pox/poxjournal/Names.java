@@ -43,9 +43,35 @@ public final class Names {
 
 	/** "Benny was slain by Zombie" -> "Slain by Zombie" (the player's own name in front is left out). */
 	public static String deathTitle(String message, String player) {
-		String m = message == null ? "" : message.trim();
-		if (player != null && !player.isEmpty() && m.startsWith(player + " ")) m = m.substring(player.length() + 1);
+		String m = clean(message);
+		// everything a server puts before the name (ranks, tags, icons) goes, then the name itself
+		if (player != null && !player.isEmpty()) {
+			int at = m.indexOf(player + " ");
+			if (at >= 0 && at <= 40) m = m.substring(at + player.length() + 1);
+		}
+		m = m.trim();
 		if (m.isEmpty()) return "Died";
 		return m.substring(0, 1).toUpperCase(Locale.ROOT) + m.substring(1);
+	}
+
+	/**
+	 * Text without what servers add for looks: colour codes, the icon and badge letters of server fonts (private use
+	 * characters) and the spaces left over.
+	 */
+	public static String clean(String s) {
+		if (s == null) return "";
+		StringBuilder b = new StringBuilder();
+		for (int i = 0; i < s.length(); ) {
+			int cp = s.codePointAt(i);
+			i += Character.charCount(cp);
+			if (cp == '\u00A7') {
+				if (i < s.length()) i++; // the code letter after it
+				continue;
+			}
+			int type = Character.getType(cp);
+			if (type == Character.PRIVATE_USE || type == Character.UNASSIGNED || type == Character.SURROGATE || type == Character.CONTROL && cp != '\n') continue;
+			b.appendCodePoint(cp);
+		}
+		return b.toString().replaceAll("[\\s\\u00A0]+", " ").replaceAll("^[^\\p{L}\\p{N}]+", "").trim();
 	}
 }

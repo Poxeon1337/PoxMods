@@ -67,6 +67,15 @@ public final class Builds {
 			site.cx = pos.getX();
 			site.cz = pos.getZ();
 			site.sy = pos.getY();
+			// a build already written down here today (before a rejoin) goes on counting, no second line
+			Entry old = nearBuild(dim, pos.getX(), pos.getZ(), today, null);
+			if (old != null) {
+				site.entry = old;
+				site.count = old.blocks;
+				site.cx = old.x;
+				site.cz = old.z;
+				site.sy = old.y;
+			}
 			SITES.add(site);
 		}
 		// the middle follows the blocks slowly
@@ -82,7 +91,7 @@ public final class Builds {
 			e.x = (int) Math.round(site.cx);
 			e.y = (int) Math.round(site.sy);
 			e.z = (int) Math.round(site.cz);
-			e.title = "Build near " + e.x + " " + e.z;
+			e.title = name(dim, e.x, e.y, e.z, mc);
 			e.blocks = site.count;
 			e.detail = e.blocks + " blocks placed today";
 			site.entry = Store.add(e);
@@ -93,6 +102,88 @@ public final class Builds {
 			site.entry.detail = site.count + " blocks placed today";
 			Store.changed();
 		}
+	}
+
+	/** An automatic build of that day in that dimension within RADIUS, or null. */
+	static Entry nearBuild(String dim, int x, int z, LocalDate day, Entry not) {
+		if (!Store.loaded()) return null;
+		for (Entry e : Store.of(day)) {
+			if (e == not || e.kind() != Kind.BUILD || e.manual || !dim.equals(e.dim)) continue;
+			double dx = e.x - x, dz = e.z - z;
+			if (dx * dx + dz * dz <= RADIUS * RADIUS) return e;
+		}
+		return null;
+	}
+
+	/** A name for a build: after the player's waypoint close by, else after the biome, else the place. */
+	static String name(String dim, int x, int y, int z, MinecraftClient mc) {
+		String wp = waypointNear(Store.data(), dim, x, z);
+		if (wp != null) return "Build at " + wp;
+		try {
+			if (mc != null && mc.world != null) {
+				var key = mc.world.getBiome(new BlockPos(x, y, z)).getKey();
+				if (key.isPresent()) return "Build in " + Names.biome(key.get().getValue().toString());
+			}
+		} catch (Exception ignored) {
+		}
+		return "Build near " + x + " " + z;
+	}
+
+	/** The name of the nearest waypoint the journal knows within 96 blocks, or null. */
+	static String waypointNear(Store.Data d, String dim, int x, int z) {
+		String best = null;
+		double bestD = 96 * 96;
+		for (Entry e : d.entries) {
+			if (e.kind() != Kind.PLACE || !e.title.startsWith("Waypoint: ") || !e.hasPos() || !dim.equals(e.dim)) continue;
+			double dx = e.x - x, dz = e.z - z, dd = dx * dx + dz * dz;
+			if (dd < bestD) {
+				bestD = dd;
+				best = e.title.substring("Waypoint: ".length()).trim();
+			}
+		}
+		return best == null || best.isEmpty() ? null : best;
+	}
+
+	private static final java.util.regex.Pattern AUTO_NAME = java.util.regex.Pattern.compile("^Build near -?\\d+ -?\\d+$");
+
+	/**
+	 * Old journals: automatic builds of a day close together (written twice after a rejoin) become one, and builds
+	 * only named by their place get the name of a waypoint close by. Not touched: builds with a note, pin, sticker
+	 * or tag. True when something changed.
+	 */
+	public static boolean tidy(Store.Data d) {
+		boolean changed = false;
+		List<Entry> builds = new ArrayList<>();
+		for (Entry e : d.entries) if (e.kind() == Kind.BUILD && !e.manual && e.hasPos()) builds.add(e);
+		builds.sort((a, b) -> Long.compare(a.time, b.time));
+		List<Entry> gone = new ArrayList<>();
+		for (int i = 0; i < builds.size(); i++) {
+			Entry a = builds.get(i);
+			if (gone.contains(a)) continue;
+			for (int j = i + 1; j < builds.size(); j++) {
+				Entry b = builds.get(j);
+				if (gone.contains(b) || !a.day().equals(b.day()) || !a.dim.equals(b.dim)) continue;
+				double dx = a.x - b.x, dz = a.z - b.z;
+				if (dx * dx + dz * dz > RADIUS * RADIUS) continue;
+				if (!b.note.isEmpty() || b.pinned || !b.stickers.isEmpty() || !b.tags.isEmpty()) continue;
+				a.blocks += b.blocks;
+				a.detail = a.blocks + " blocks placed today";
+				gone.add(b);
+			}
+		}
+		if (!gone.isEmpty()) {
+			d.entries.removeAll(gone);
+			changed = true;
+		}
+		for (Entry e : d.entries) {
+			if (e.kind() != Kind.BUILD || e.manual || !e.hasPos() || !AUTO_NAME.matcher(e.title).matches()) continue;
+			String wp = waypointNear(d, e.dim, e.x, e.z);
+			if (wp != null) {
+				e.title = "Build at " + wp;
+				changed = true;
+			}
+		}
+		return changed;
 	}
 
 	/** Twice a second: nothing yet (sites live in memory for the day). */

@@ -245,7 +245,84 @@ public final class Store {
 		revision++;
 	}
 
+	// ------------------------------------------------------------------ copies (one a day, the last 14 kept)
+
+	public static final int BACKUPS = 14;
+
+	static Path backupFolder(String k) {
+		return folder().resolve("backups").resolve(k);
+	}
+
+	/** Once a day, before the journal is read: a copy of the file as it was. */
+	private static void backup(String k) {
+		Path f = folder().resolve(k + ".json");
+		if (!Files.exists(f)) return;
+		try {
+			Path dir = backupFolder(k);
+			Files.createDirectories(dir);
+			Path t = dir.resolve(LocalDate.now() + ".json");
+			if (!Files.exists(t)) Files.copy(f, t);
+			prune(dir);
+		} catch (Exception e) {
+			PoxJournal.LOG.warn("PoxJournal: could not keep a copy of " + f, e);
+		}
+	}
+
+	private static void prune(Path dir) throws java.io.IOException {
+		List<Path> all = new ArrayList<>();
+		try (var l = Files.list(dir)) {
+			l.filter(p -> p.getFileName().toString().endsWith(".json")).forEach(all::add);
+		}
+		all.sort((a, b) -> b.getFileName().toString().compareTo(a.getFileName().toString()));
+		for (int i = BACKUPS; i < all.size(); i++) Files.deleteIfExists(all.get(i));
+	}
+
+	/** The copies of this journal, newest first (file names without ".json", e.g. "2026-12-09"). */
+	public static List<String> backups() {
+		List<String> out = new ArrayList<>();
+		if (key == null) return out;
+		try (var l = Files.list(backupFolder(key))) {
+			l.map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".json")).forEach(n -> out.add(n.substring(0, n.length() - 5)));
+		} catch (Exception ignored) {
+		}
+		out.sort(java.util.Comparator.reverseOrder());
+		return out;
+	}
+
+	/** How many entries a copy holds (-1 when it cannot be read). */
+	public static int backupEntries(String name) {
+		try {
+			Data d = GSON.fromJson(Files.readString(backupFolder(key).resolve(name + ".json")), Data.class);
+			return d == null || d.entries == null ? -1 : d.entries.size();
+		} catch (Exception e) {
+			return -1;
+		}
+	}
+
+	/** Brings a copy back; the journal as it is now is kept as a copy first ("<today>-before"). */
+	public static boolean restore(String name) {
+		if (data == null || key == null) return false;
+		try {
+			Path src = backupFolder(key).resolve(name + ".json");
+			Data d = GSON.fromJson(Files.readString(src), Data.class);
+			if (d == null) return false;
+			save();
+			Path dir = backupFolder(key);
+			Files.createDirectories(dir);
+			Path cur = folder().resolve(key + ".json");
+			if (Files.exists(cur)) Files.copy(cur, dir.resolve(LocalDate.now() + "-before.json"), StandardCopyOption.REPLACE_EXISTING);
+			data = fix(d);
+			revision++;
+			save();
+			return true;
+		} catch (Exception e) {
+			PoxJournal.LOG.warn("PoxJournal: could not bring back the copy " + name, e);
+			return false;
+		}
+	}
+
 	private static Data load(String k) {
+		backup(k);
 		Path f = folder().resolve(k + ".json");
 		try {
 			if (Files.exists(f)) {
@@ -299,6 +376,14 @@ public final class Store {
 			d.nextId = Math.max(d.nextId, e.id + 1);
 		}
 		Mons.joinOld(d);
+		Builds.tidy(d);
+		// deaths written before the journal cleaned them: no server icons, badges or own name in front
+		String me = null;
+		try {
+			me = net.minecraft.client.MinecraftClient.getInstance().getSession().getUsername();
+		} catch (Throwable ignored) {
+		}
+		for (Entry e : d.entries) if (e.kind() == Kind.DEATH && !e.manual) e.title = Names.deathTitle(e.title, me);
 		return d;
 	}
 
