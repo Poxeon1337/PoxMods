@@ -18,6 +18,11 @@ public final class Cobble {
 	private static final Map<String, Method> METHODS = new HashMap<>();
 	private static Object client;
 
+	/** The Pokémon pages are in the book (with Cobblemon; the test bench can ask for them without). */
+	public static boolean dex() {
+		return LOADED || Boolean.getBoolean("poxjournal.benchDex");
+	}
+
 	public static boolean isPokemon(Object o) {
 		if (o == null || !LOADED) return false;
 		for (Class<?> k = o.getClass(); k != null; k = k.getSuperclass()) if (k.getName().equals(ENTITY)) return true;

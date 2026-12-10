@@ -119,10 +119,51 @@ public final class ChatPanel {
 			drawPanel(hud, ctx, mouseX, mouseY, false);
 			return true;
 		}
+		if (Config.get().hudTabs && !a.poxchat$chatHidden()) drawHudTabs(hud, ctx);
 		if (!Config.get().cards) return false;
 		lastCards = 0;
 		if (!a.poxchat$chatHidden()) drawCards(hud, ctx, tick);
 		return true;
+	}
+
+	/** Tabs on the HUD while the chat is closed (user idea): the open tab and tabs with new lines, above the chat. */
+	private static void drawHudTabs(ChatHud hud, DrawContext ctx) {
+		Config c = Config.get();
+		if (!c.tabs) return;
+		ChatHudAccess a = (ChatHudAccess) hud;
+		float f = (float) hud.getChatScale();
+		int k = MathHelper.ceil(hud.getWidth() / f);
+		int m = MathHelper.floor((ctx.getScaledWindowHeight() - 40) / f);
+		int lh = a.poxchat$lineHeight();
+		String active = ChatLogic.activeTabName();
+		List<String[]> chips = new ArrayList<>();
+		List<ChatTab> tabs = new ArrayList<>(ChatLogic.allTabs());
+		int allNew = ChatLogic.unread(ChatTab.ALL);
+		if (!c.hudTabsOnlyNew || active.equals(ChatTab.ALL)) chips.add(new String[] {ChatTab.ALL, active.equals(ChatTab.ALL) ? "" : "" + allNew});
+		for (ChatTab t : tabs) {
+			boolean on = t.name.equals(active);
+			if (c.hudTabsOnlyNew && !on && t.unread == 0) continue;
+			chips.add(new String[] {t.name, on || t.unread == 0 ? "" : t.unread > 99 ? "99+" : "" + t.unread});
+		}
+		if (chips.isEmpty() || c.hudTabsOnlyNew && chips.size() == 1 && chips.get(0)[0].equals(active)) return;
+		ctx.getMatrices().push();
+		ctx.getMatrices().scale(f, f, 1);
+		ctx.getMatrices().translate(4, 0, 50);
+		int y = m + 3, x = -4; // in the room of the input field, under the cards / lines
+		for (String[] ch : chips) {
+			boolean on = ch[0].equals(active);
+			String count = ch[1].equals("0") ? "" : ch[1];
+			int w = 4 + 11 + Gfx.width(ch[0]) + (count.isEmpty() ? 0 : 3 + Gfx.width(count)) + 4;
+			if (x + w > k + 8) break;
+			ctx.fill(x, y, x + w, y + 11, on ? SELECTED : fade(PANEL, c.cardOpacity / 100f));
+			ChatTab t = ChatLogic.tab(ch[0]);
+			Icon icon = ch[0].equals(ChatTab.ALL) ? Icon.LIST : t != null && !t.partnerTab ? iconFor(t) : Icon.USER;
+			Gfx.icon(ctx, icon, x + 3, y + 1, 9, on ? WHITE : DIM, ACCENT);
+			ctx.drawText(Gfx.font(), ch[0], x + 15, y + 2, on ? WHITE : TEXT, false);
+			if (!count.isEmpty()) ctx.drawText(Gfx.font(), count, x + 15 + Gfx.width(ch[0]) + 3, y + 2, 0xFF34D399, false);
+			x += w + 2;
+		}
+		ctx.getMatrices().pop();
 	}
 
 	// ------------------------------------------------------------------ open chat: panel with side bar
@@ -362,13 +403,41 @@ public final class ChatPanel {
 	}
 
 	/** Keys while the search field has the focus: Enter / Esc / arrows go back to the input field instead. */
-	public static boolean allowKey(ChatScreen screen, int key) {
-		if (search == null || !search.isFocused()) return true;
+	public static boolean allowKey(ChatScreen screen, int key, int scancode) {
+		if (search == null || !search.isFocused()) return !switchTabByKey(screen, key, scancode);
 		if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER || key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE
 			|| key == org.lwjgl.glfw.GLFW.GLFW_KEY_UP || key == org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN || key == org.lwjgl.glfw.GLFW.GLFW_KEY_TAB) {
 			focusInput(screen);
 			return false;
 		}
+		return true;
+	}
+
+	/** Left / Right (input empty) and Ctrl + Up / Down go to the previous / next tab, each switchable in the settings. */
+	private static boolean switchTabByKey(ChatScreen screen, int key, int scancode) {
+		Config c = Config.get();
+		if (!c.tabs) return false;
+		boolean ctrl = net.minecraft.client.gui.screen.Screen.hasControlDown();
+		TextFieldWidget field = ((ChatScreenAccess) screen).poxchat$field();
+		int dir = 0;
+		if (c.arrowTabs && !ctrl && field != null && field.getText().isEmpty()) {
+			// owner: left goes down the tab list, right goes up
+			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT) dir = 1;
+			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT) dir = -1;
+		}
+		if (c.ctrlArrowTabs && ctrl) {
+			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_UP) dir = -1;
+			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN) dir = 1;
+		}
+		// own keys from Options > Controls (not set by default)
+		if (PoxChat.prevTab != null && !PoxChat.prevTab.isUnbound() && PoxChat.prevTab.matchesKey(key, scancode)) dir = -1;
+		if (PoxChat.nextTab != null && !PoxChat.nextTab.isUnbound() && PoxChat.nextTab.matchesKey(key, scancode)) dir = 1;
+		if (dir == 0) return false;
+		List<String> names = new ArrayList<>();
+		names.add(ChatTab.ALL);
+		for (ChatTab t : ChatLogic.allTabs()) names.add(t.name);
+		int i = Math.max(0, names.indexOf(ChatLogic.activeTabName()));
+		ChatLogic.select(names.get(Math.floorMod(i + dir, names.size())));
 		return true;
 	}
 
@@ -590,13 +659,20 @@ public final class ChatPanel {
 		ctx.getMatrices().push();
 		ctx.getMatrices().scale(f, f, 1);
 		ctx.getMatrices().translate(4, 0, 50);
+		// card size (settings): scaled around the bottom left corner of the chat
+		float cs = c.cardScale / 100f;
+		ctx.getMatrices().translate(-4, m, 0);
+		ctx.getMatrices().scale(cs, cs, 1);
+		ctx.getMatrices().translate(4, -m, 0);
 		Matrix4f pm = new Matrix4f(ctx.getMatrices().peek().getPositionMatrix());
 		float y = m + lift;
+		float op = c.cardOpacity / 100f;
 		for (Card cd : cards) {
 			int h = height(cd);
 			int w = 8;
 			for (OrderedText t : cd.lines) w = Math.max(w, Gfx.font().getWidth(t));
 			w = Math.min(k + 4, Math.max(w, Gfx.width(cd.tag + "  " + cd.time) + 10) + 10);
+			if (c.cardFullWidth) w = k + 4;
 			float alpha = Math.min(1f, (cd.age + 1) / 5f) * Math.min(1f, (life - cd.age) / 20f);
 			if (alpha <= 0.02f) {
 				y -= h + gap;
@@ -605,7 +681,7 @@ public final class ChatPanel {
 			int top = Math.round(y - h);
 			int X0 = sxr(pm, -4), X1 = sxr(pm, -4 + w), Y0 = syr(pm, top), Y1 = syr(pm, top + h);
 			int border = cd.strong ? ACCENT : BORDER;
-			inScreen(ctx, () -> Gfx.box(ctx, X0, Y0, X1 - X0, Y1 - Y0, fade(PANEL, alpha), fade(border, alpha)));
+			inScreen(ctx, () -> Gfx.box(ctx, X0, Y0, X1 - X0, Y1 - Y0, fade(PANEL, alpha * op), fade(border, alpha * Math.max(op, 0.5f))));
 			ctx.fill(1, top + 3, 4, top + 6, fade(0xFF000000 | cd.tagColor, alpha));
 			ctx.drawText(Gfx.font(), cd.tag, 7, top + 2, fade(0xFF000000 | cd.tagColor, alpha), false);
 			ctx.drawText(Gfx.font(), cd.time, 7 + Gfx.width(cd.tag) + 6, top + 2, fade(MUTED, alpha), false);

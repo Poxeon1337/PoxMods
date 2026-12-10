@@ -34,8 +34,15 @@ public final class PoxChat implements ClientModInitializer {
 		History.joined();
 	}
 
+	/** Previous / next chat tab while the chat is open (Options > Controls, not set by default). */
+	public static net.minecraft.client.option.KeyBinding prevTab, nextTab;
+
 	@Override
 	public void onInitializeClient() {
+		prevTab = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(new net.minecraft.client.option.KeyBinding(
+			"key.poxchat.prev_tab", net.minecraft.client.util.InputUtil.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN, "PoxChat"));
+		nextTab = net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper.registerKeyBinding(new net.minecraft.client.option.KeyBinding(
+			"key.poxchat.next_tab", net.minecraft.client.util.InputUtil.Type.KEYSYM, org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN, "PoxChat"));
 		Config.load();
 		UiSettings.MOD_ID = MOD_ID;
 		UiSettings.ICON_ATLAS = "/assets/poxchat/textures/gui/icons.png";

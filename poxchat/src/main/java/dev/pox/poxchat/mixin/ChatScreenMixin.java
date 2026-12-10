@@ -34,7 +34,7 @@ public abstract class ChatScreenMixin {
 	/** Enter / Esc / arrows while the search field has the focus: back to the input field, nothing is sent. */
 	@WrapMethod(method = "keyPressed")
 	private boolean poxchat$keys(int key, int scancode, int mods, Operation<Boolean> original) {
-		if (!ChatPanel.allowKey((ChatScreen) (Object) this, key)) return true;
+		if (!ChatPanel.allowKey((ChatScreen) (Object) this, key, scancode)) return true;
 		return original.call(key, scancode, mods);
 	}
 

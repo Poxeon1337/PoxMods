@@ -41,10 +41,24 @@ public final class Config {
 	public boolean ignoreOtherChatMods = true;
 	public int maxCards = 5;
 	public int cardSeconds = 10;
+	/** Card size in percent of the chat text (50-200). */
+	public int cardScale = 100;
+	/** Card background opacity in percent (0-100). */
+	public int cardOpacity = 92;
+	/** Cards as wide as the chat (off: as wide as their text). */
+	public boolean cardFullWidth = false;
+	/** The open tab and tabs with new lines shown above the closed chat. */
+	public boolean hudTabs = false;
+	/** Tabs on the HUD: only tabs with new lines (and the open one). */
+	public boolean hudTabsOnlyNew = true;
 	/** Command buttons in the panel's side bar (owner: none by default, made by the player). */
 	public List<QuickCommand> commands = new ArrayList<>();
 	/** The row of command buttons under the input field. */
 	public boolean quickBar = true;
+	/** Left / Right in the empty input field switch tabs. */
+	public boolean arrowTabs = true;
+	/** Ctrl + Up / Down switch tabs. */
+	public boolean ctrlArrowTabs = false;
 	/** Cards move up calmly when a new one comes (off: they jump to their place). */
 	public boolean animations = true;
 
@@ -155,6 +169,8 @@ public final class Config {
 		maxPartnerTabs = Math.max(1, Math.min(10, maxPartnerTabs));
 		maxCards = Math.max(1, Math.min(10, maxCards));
 		cardSeconds = Math.max(3, Math.min(60, cardSeconds));
+		cardScale = Math.max(50, Math.min(200, cardScale == 0 ? 100 : cardScale));
+		cardOpacity = Math.max(0, Math.min(100, cardOpacity));
 		highlightColor &= 0xFFFFFF;
 	}
 }

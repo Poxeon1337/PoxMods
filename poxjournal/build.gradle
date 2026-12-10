@@ -1,5 +1,0 @@
-base { archivesName = 'PoxJournal' }
-
-jar {
-	from(rootProject.file("LICENSE"))
-}

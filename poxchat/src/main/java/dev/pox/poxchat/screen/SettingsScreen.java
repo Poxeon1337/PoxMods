@@ -138,6 +138,10 @@ public class SettingsScreen extends KScreen {
 			ChatTab t = selected();
 			if (t != null) t.enabled = v;
 		}, "Switch the selected tab off without deleting it", true);
+		cy = sw(x, cy, w, "Left / Right switch tabs", () -> c.arrowTabs, v -> c.arrowTabs = v,
+			"While the input field is empty, arrow left goes to the tab below, arrow right to the tab above", false);
+		cy = sw(x, cy, w, "Ctrl + Up / Down switch tabs", () -> c.ctrlArrowTabs, v -> c.ctrlArrowTabs = v,
+			"Ctrl with arrow up / down goes to the previous / next tab (arrow up alone stays the sent-message history)", false);
 		cy = sw(x, cy, w, "Closed chat shows the open tab", () -> c.closedChatShowsTab, v -> c.closedChatShowsTab = v,
 			"On: the chat on the screen while playing shows the open tab too.\nOff: it always shows everything.", true);
 		cy = sw(x, cy, w, "Count new lines on tabs", () -> c.unreadCounts, v -> c.unreadCounts = v,
@@ -329,6 +333,16 @@ public class SettingsScreen extends KScreen {
 			v -> (int) Math.round(v) + " cards", "More messages push the oldest card out");
 		cy = slider(x, cy, w, "Cards stay", 3, 60, 1, () -> c.cardSeconds, v -> c.cardSeconds = (int) Math.round(v),
 			v -> (int) Math.round(v) + " s", "How long a card stays");
+		cy = slider(x, cy, w, "Card size", 50, 200, 10, () -> c.cardScale, v -> c.cardScale = (int) Math.round(v),
+			v -> (int) Math.round(v) + " %", "Bigger or smaller cards (100 % = chat text size)");
+		cy = slider(x, cy, w, "Card background", 0, 100, 5, () -> c.cardOpacity, v -> c.cardOpacity = (int) Math.round(v),
+			v -> (int) Math.round(v) + " %", "How solid the card background is (0 % = only the text)");
+		cy = sw(x, cy, w, "Cards as wide as the chat", () -> c.cardFullWidth, v -> c.cardFullWidth = v,
+			"On: every card is as wide as the chat. Off: as wide as its text.", false);
+		cy = sw(x, cy, w, "Tabs on the HUD", () -> c.hudTabs, v -> c.hudTabs = v,
+			"While the chat is closed, tabs show under it with their new lines,\nso you see at once where something came in.", false);
+		cy = sw(x, cy, w, "  Only tabs with new lines", () -> c.hudTabsOnlyNew, v -> c.hudTabsOnlyNew = v,
+			"On: only tabs with new lines (and the open tab). Off: all tabs.", false);
 		cy = sw(x, cy, w, "Animations", () -> c.animations, v -> c.animations = v,
 			"Cards move up calmly and fade (off: they jump to their place)", false);
 		cy = sw(x, cy, w, "Ignore other chat mods", () -> c.ignoreOtherChatMods, v -> c.ignoreOtherChatMods = v,

@@ -62,6 +62,7 @@ public final class Track {
 			day.rain = true;
 			dirty = true;
 		}
+		if (ticks % 40 == 7) met(w, p, day, dim);
 		if (ticks % 20 == 0) {
 			if (c.bosses) bosses(mc, w, p);
 			if (c.legends && Cobble.LOADED) legends(mc, w);
@@ -120,6 +121,33 @@ public final class Track {
 				dirty = true;
 			}
 			lastPoint.put(dim, new int[] {bx, bz});
+		}
+	}
+
+	// ------------------------------------------------------------------ creatures met (the Herald, the Pokédex)
+
+	/** Mobs and Pokémon within 24 blocks that the player can see: met (ever and today). */
+	private static void met(ClientWorld w, ClientPlayerEntity p, Store.Day day, String dim) {
+		Store.Data d = Store.data();
+		for (Entity e : w.getEntities()) {
+			if (!(e instanceof LivingEntity) || e == p || e instanceof net.minecraft.entity.player.PlayerEntity) continue;
+			if (e.squaredDistanceTo(p) > 24 * 24 || e.isInvisible() || !p.canSee(e)) continue;
+			String key;
+			if (Cobble.isPokemon(e)) {
+				Dex.met(e, dim);
+				Object sp = Cobble.call(Cobble.call(e, "getPokemon"), "getSpecies");
+				String name = String.valueOf(Cobble.call(sp, "getName"));
+				if (sp == null || name.isEmpty() || "null".equals(name)) continue;
+				key = "mon:" + Dex.id(name);
+			} else {
+				var id = net.minecraft.registry.Registries.ENTITY_TYPE.getId(e.getType());
+				key = "mob:" + ("minecraft".equals(id.getNamespace()) ? id.getPath() : id.toString());
+			}
+			if (day.met.add(key)) dirty = true;
+			if (!d.met.containsKey(key)) {
+				d.met.put(key, System.currentTimeMillis());
+				dirty = true;
+			}
 		}
 	}
 

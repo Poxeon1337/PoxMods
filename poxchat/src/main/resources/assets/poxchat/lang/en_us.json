@@ -1,4 +1,6 @@
 {
+	"key.poxchat.prev_tab": "Chat: tab above",
+	"key.poxchat.next_tab": "Chat: tab below",
 	"key.poxchat.open_screen": "Open PoxChat",
 	"key.categories.poxchat": "PoxChat"
 }

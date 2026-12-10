@@ -11,8 +11,8 @@ import net.minecraft.registry.Registries;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.biome.Biome;
-import dev.pox.poxjournal.core.PoxEvents;
-import dev.pox.poxjournal.core.PoxParty;
+import pox.core.api.PoxEvents;
+import pox.core.api.PoxParty;
 
 import java.time.LocalDate;
 import java.util.HashSet;
@@ -22,7 +22,7 @@ import java.util.Set;
 
 /**
  * Writes the journal by itself: play time, new biomes / dimensions, new items, Pokémon, advancements (from the game),
- * deaths, pictures and waypoints (from the shared shared events, so nothing is hooked twice) and builds ({@link Builds}).
+ * deaths, pictures and waypoints (from PoxCore's shared events, so nothing is hooked twice) and builds ({@link Builds}).
  */
 public final class Recorder {
 	private Recorder() {}
@@ -167,10 +167,12 @@ public final class Recorder {
 			// first look in this world: the party the player already has is not news
 			d.monsSeeded = true;
 			for (PoxParty.Member m : party) d.seenMons.add(m.uuid().toString());
+			for (PoxParty.Member m : party) Dex.caught(m.species(), m.name());
 			Store.changed();
 			return;
 		}
 		for (PoxParty.Member m : party) {
+			Dex.caught(m.species(), m.name());
 			if (!d.seenMons.add(m.uuid().toString())) continue;
 			Store.changed();
 			if (!c.pokemon) continue;
@@ -185,7 +187,7 @@ public final class Recorder {
 		}
 	}
 
-	// ------------------------------------------------------------------ from the shared events
+	// ------------------------------------------------------------------ from PoxCore events
 
 	public static void event(PoxEvents.Event ev) {
 		if (!Store.loaded() || Store.readingOther()) return;

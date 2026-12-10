@@ -1,0 +1,585 @@
+# The Overworld Herald - stories about Minecraft mobs (format: see pokemon.txt).
+
+== feud | mob:creeper
+CREEPER INSISTS: "IT WAS AN ACCIDENT"
+Fourth crater in the area this month
+
+A Creeper questioned near {place} on {day} told the Herald that the hole where a house used to stand "was an accident, again".
+
+"I came over to say hello," said the Creeper, who is green and has no arms. "I got a bit excited. I always get a bit excited. Then, you know. Bang. And everybody is upset with me, and I am the one who has gone."
+
+Police say the Creeper "has been seen at every crater in the county" but cannot be held, "because it keeps blowing up".
+
+== feud | mob:creeper mob:cat
+CREEPERS ASK FOR CAT-FREE ZONES
+-
+
+A group of Creepers has handed a letter to the council of {town} asking for "places in the town where there are no cats".
+
+Creepers are known to be afraid of cats. "We just want to walk around," said one, looking over its shoulder. "And every time, there is a cat. On a wall. Looking at us. Doing nothing. It is the doing nothing that is the worst."
+
+The cats of {town} have answered with a short statement: "Meow."
+
+== feud | mob:creeper mob:ocelot/mob:cat
+CAT WINS "MOST USEFUL CITIZEN" FOR {n:3-9}TH YEAR
+-
+
+The award for most useful citizen in {town} went to a cat again. "She does nothing," said the mayor, "and no house has blown up since she came."
+
+The cat was not at the ceremony. She was asleep on the mayor's chair.
+
+== feud | mob:skeleton mob:zombie
+SKELETONS AND ZOMBIES IN NIGHT-SHIFT ROW
+-
+
+The Night Workers' Club of the {world} has had its worst meeting in years. Skeletons say zombies "never pull their weight". Zombies say skeletons "never even stay close enough to help".
+
+"We do the shooting," said a skeleton. "From far away. It is a skilled job."
+
+"Brains," said a zombie. When asked to say more, it said "brains" again but louder.
+
+== feud | mob:skeleton mob:wolf/mob:dog
+SKELETONS WANT DOGS ON LEASHES
+-
+
+The skeletons of the area have written to {player} and other dog owners asking for dogs to be kept on a leash "at all times, and in another biome".
+
+"They run at us," said a skeleton. "They want our bones. We ARE bones. It is not a nice feeling."
+
+== feud | mob:zombie
+ZOMBIES PLAN SUN CREAM CAMPAIGN
+-
+
+The zombies of the {world} have started a campaign for sun cream after "too many friends burned this summer".
+
+"Every morning," said a zombie. "Sun comes up, we go up in flames. Some of us wear hats. A helmet works. But you cannot always find a helmet."
+
+The campaign's slogan is "BRAINS: PROTECT YOURS", which the zombies say has "two meanings".
+
+== feud | mob:zombie mob:villager
+ZOMBIES "JUST WANT TO TALK" TO VILLAGERS
+-
+
+The zombies of {town} say that the villagers "never let them in" and "always shut the door". The villagers say the zombies "keep trying to bite them".
+
+"It is a kind of hug," said a zombie. "A bitey hug."
+
+== feud | mob:enderman
+ENDERMAN WRITES IN: "STOP LOOKING AT ME"
+-
+
+An Enderman of {place} has written to the Herald to ask, once more, that people "stop LOOKING at me".
+
+"I am tall. I know. I am black and thin with purple eyes and I hold a block of dirt. I know. That is not a reason to stare," the letter said. "I was having a nice day. I was moving a flower. And you looked at me. And then what happens? You know what happens."
+
+The Herald would like readers to know that it did not look at the Enderman while taking this letter. It looked at its feet.
+
+== feud | mob:enderman
+ENDERMAN MOVES {n:20-90} BLOCKS OF A HOUSE, SAYS "IT LOOKS BETTER"
+-
+
+The house at the end of the lane in {town} has a hole in it. An Enderman took the blocks on {day} and put them down somewhere else.
+
+"I like it there," said the Enderman, pointing at a pile of planks in a field. "It is my house now. Also, please do not look at me while I say this."
+
+== feud | mob:enderman
+ENDERMEN SAY RAIN "SHOULD BE BANNED"
+-
+
+Endermen in the {world} have signed a letter to the weather office asking for rain to be stopped "for good".
+
+"It hurts us," said an Enderman, under a tree. "Water hurts us. We are made of something that does not like water. Every time it rains we have to jump around the whole place like idiots."
+
+The weather office said the rain "is not up to us" and suggested an umbrella. Endermen hold only one block at a time, the office was told.
+
+== feud | mob:spider
+SPIDER CLIMBS ON WALL, IS TOLD OFF, CLIMBS ON CEILING
+-
+
+The {town} library has a new member, a Spider, who will not sit on a chair. "She climbs the walls," said the librarian. "I told her. So now she reads on the ceiling."
+
+The Spider says she likes it there. "The light is better. And nobody sits on me."
+
+== feud | mob:witch
+WITCH OPENS POTION SHOP, ALL POTIONS "THROWN AT CUSTOMERS"
+-
+
+A Witch has opened a shop selling potions in {town}. There has been a complaint.
+
+"I asked for a potion," said a customer, "and she threw it at me. I am now slow, weak and a bit purple."
+
+The Witch says "that is how I sell". She laughs a lot, which customers find upsetting.
+
+== feud | mob:pillager mob:villager
+PILLAGERS ASK VILLAGERS FOR "BETTER LOOT"
+-
+
+A group of Pillagers that raided {town} last {day} has sent a letter to the village complaining about "the quality of the loot".
+
+"Bread. Potatoes. One emerald. An old hoe," said the leader. "We came with a Ravager and banners and everything. This is a disappointment. Do better."
+
+The villagers said "hmm" and have planted more potatoes.
+
+== feud | mob:iron_golem mob:villager
+IRON GOLEM HANDS OUT POPPY, VILLAGERS "FEEL SAFE"
+-
+
+The Iron Golem of {town} handed a poppy to a child on {day}. The child cried. The golem put the poppy down and went back to walking up and down.
+
+"He is a gentle soul," said a villager. "He also once threw a zombie over the church."
+
+== feud | mob:villager
+VILLAGERS RAISE PRICE OF BREAD AFTER BEING "HIT BY ACCIDENT"
+-
+
+The bread in {town} costs {n:3-9} emeralds now. Until last week it was one. The baker says a customer "hit him by accident" twice.
+
+"Hmm," said the baker, raising the price of carrots as well.
+
+== feud | mob:villager
+"HMM," SAYS VILLAGE ELDER ON EVERY QUESTION
+-
+
+The Herald visited the elder of {town} to talk about the coming winter. Every question was answered with "hmm".
+
+The elder later told a neighbour that it was "the best interview he ever gave". The neighbour said "hmm".
+
+== feud | mob:ghast
+GHAST CRIES ALL NIGHT. NEIGHBOURS: "WE CAN'T SLEEP"
+-
+
+The Ghast of the Nether near {place} has been crying again. Every night, the neighbours say. Loud.
+
+"I am sad," the Ghast said. "I am a big white jelly in a world of fire. Nobody hugs me. If you come near I throw fireballs, but that is just a reflex."
+
+The Herald has sent a box of tissues. It burned up on the way.
+
+== feud | mob:blaze
+BLAZE SPINS, IS "NOT DANCING", SAYS BLAZE
+-
+
+The fortress in the Nether near {place} has new music at night. The Blaze living there spins and floats up and down to it.
+
+"I am not dancing," said the Blaze, spinning. "I am working."
+
+== feud | mob:piglin
+PIGLIN CHANGES ALL HIS MONEY INTO GOLD, THEN INTO MORE GOLD
+-
+
+A Piglin from the Nether says it has "solved money". It turned all its money into gold, and then, it says, "into more gold".
+
+"Gold is good," said the Piglin. "If you wear no gold, you are bad. If you have gold, give gold. It is a very simple system. I don't know why you make it complicated."
+
+== feud | mob:hoglin mob:piglin
+HOGLINS AND PIGLINS AT DINNER: "AWKWARD"
+-
+
+A dinner was held in the Nether this week to bring Piglins and Hoglins closer. It did not go well.
+
+"They kept looking at me," said a Hoglin. "And then they asked what was for dinner. I don't like the way they asked."
+
+== feud | mob:strider
+STRIDER COMPLAINS IT IS "TOO COLD" OUT OF THE LAVA
+-
+
+A Strider was brought into the Overworld on {day} on a lead. It has not stopped shaking since.
+
+"It is so cold here," the Strider said, turning purple. "There is no lava anywhere. How do you live? Do you just walk on dirt? Every day?"
+
+== feud | mob:phantom
+PHANTOMS STRIKE FOR "SLEEPLESS PLAYERS ONLY" RULE
+-
+
+The Phantoms of the {world} have complained that people sleep too much. "We only come out when you have not slept for three nights," said one. "And everybody sleeps now. We are unemployed."
+
+They have asked {player} to please "stay up a bit, for us".
+
+== feud | mob:drowned
+DROWNED HAS LOST TRIDENT, ASKS FOR HELP
+-
+
+A Drowned near {place} has asked the Herald to print a "lost" notice: one trident, much loved, last seen in the hand of an adventurer who "looked very pleased with himself".
+
+"I want it back," said the Drowned, dripping. "It is the only thing I own. Apart from this shell. And this rotten fish."
+
+== feud | mob:guardian
+GUARDIANS: "WE DID NOT ASK FOR VISITORS"
+-
+
+The guardians of the ocean monument near {place} say they "did not ask for visitors" and have closed the doors. The doors are made of water.
+
+"They come, they take our sponges, they break our gold," said a guardian, staring with its one eye. "We are a monument. Monuments are for looking at. From far away."
+
+== feud | mob:elder_guardian
+ELDER GUARDIAN GIVES EVERYONE "MINING FATIGUE", CALLS IT A HOBBY
+-
+
+The Elder Guardian of the ocean monument says that the feeling of tired arms that divers get near its home is "just a hobby".
+
+"I make a face at them," said the Elder Guardian. "A big ghostly face. Then they are very slow. It is the only fun I have. I am very old."
+
+== feud | mob:shulker
+SHULKER SAYS IT IS A BOX, IS NOT A BOX
+-
+
+A Shulker at the city in the End has told visitors it is "a box" and that they should "keep walking". Visitors who stopped to open it were sent floating into the air.
+
+"I said I was a box," said the Shulker. "I did not say what kind."
+
+== feud | mob:ender_dragon
+ENDER DRAGON: "STOP KILLING ME AND THEN TAKING MY EGG"
+-
+
+The Ender Dragon has spoken to the Herald about "a very difficult year".
+
+"Every time," said the dragon. "Somebody comes, they break the crystals, they shoot me, I die. Then they take my egg. Do they look after it? No. They put it on a shelf."
+
+== feud | mob:wither
+WITHER SAYS IT HAS "THREE HEADS AND NO FRIENDS"
+-
+
+The Wither, who was built by somebody out of soul sand and three skulls, says it "never asked to be built".
+
+"Somebody puts you together, you wake up, you have three heads, and everybody hates you," it said. "I want to talk to the person who built me. I have questions."
+
+== feud | mob:warden
+WARDEN WANTS "SOME QUIET, PLEASE"
+-
+
+The Warden of the deep dark near {place} has asked people to please be quiet near its home.
+
+"I cannot see. I hear everything," the Warden told the Herald, very slowly. "You walk. I hear it. You put a block down. I hear it. You breathe in the next room. I hear it. Do you know how much noise a person makes? All the time?"
+
+The Herald whispered its thanks. The Warden said that was "far too loud".
+
+== feud | mob:allay
+ALLAY RETURNS ALL OF {town}'S LOST THINGS, AND SOME THAT WEREN'T LOST
+-
+
+The Allay of {town} brought back every lost item in the village on {day}, as well as {n:20-90} things that were not lost.
+
+"I like giving things," said the Allay. "I find, I give. I heard music, I found more." The mayor is still missing his hat. It is on the Allay.
+
+== feud | mob:bee
+BEES ANGRY AFTER "SOMEBODY TOOK OUR HONEY", AGAIN
+-
+
+The bees near {place} were angry again this week after someone took honey from their hive without a campfire underneath.
+
+"We are nice," said a bee, still buzzing. "We make honey. We make flowers grow. We ask for one thing. A little smoke. A sign of respect. Is that too much?"
+
+== feud | mob:fox
+FOX STEALS SWORD, SLEEPS WITH IT
+-
+
+A fox crept into the camp of an adventurer near {place} and took his sword in its mouth. It was found asleep with it the next morning.
+
+"I don't fight," said the fox. "I just like to have it. You never know."
+
+== feud | mob:panda
+PANDA SNEEZES, KNOCKS OVER MARKET STALL
+-
+
+A young panda sneezed in the market of {town} on {day} and knocked over a whole stall of slime balls. Pandas are known to sneeze.
+
+"It is not his fault," said his mother, eating bamboo. "He is a baby. Everything is a sneeze."
+
+== feud | mob:parrot
+PARROT DANCES AT CONCERT, ORCHESTRA "FEELS UPSTAGED"
+-
+
+The orchestra of {town} played on {day} and a parrot danced to every song. The audience watched the parrot.
+
+"We practised for months," said the conductor. "It just bobbed its head."
+
+== feud | mob:sheep
+SHEEP DYED IN ALL COLOURS, ASKS: "WHO DID THIS"
+-
+
+A sheep in the field near {place} woke up in a new colour every morning this week, and says it has "had enough".
+
+"Monday red, Tuesday blue, Wednesday green. Today I am pink," it said. "I am a sheep. I want to be a white sheep."
+
+Some readers have written to say the best sheep is the one that changes colour by itself all the time. Nobody knows why it does that. It will not tell.
+
+== feud | mob:chicken mob:zombie
+BABY ZOMBIE STEALS CHICKEN, RIDES INTO TOWN
+-
+
+The people of {town} saw something new on {day}: a baby zombie riding a chicken down the main road.
+
+"It looked very proud," said one witness. "The chicken did not."
+
+== feud | mob:cow
+COW SAYS IT IS "TIRED OF BEING MILKED BY BUCKET-CARRYING STRANGERS"
+-
+
+A cow from the farm near {town} has asked people "to introduce themselves first".
+
+"You come with a bucket," said the cow. "You don't say hello. You just milk. Then you walk off. Not even a thank you. I have feelings. I have four stomachs and I have feelings in all of them."
+
+== feud | mob:pig
+PIG ASKS FOR SADDLE BACK
+-
+
+A pig who was ridden around the farm near {place} with a carrot on a stick has asked for his saddle to be taken off. Nobody can do that.
+
+"Once a saddle is on, it stays on," explained a farmer. "That is how saddles work, apparently."
+
+"I did not agree to this," said the pig.
+
+== feud | mob:llama
+LLAMA SPITS AT TOURIST, SAYS IT WAS "A COMPLIMENT"
+-
+
+A llama in a trader's caravan near {town} spat at a tourist on {day}.
+
+"It is how we say hello," said the llama, which was not true.
+
+== feud | mob:goat
+GOAT RAMS MAN OFF MOUNTAIN, SAYS "HE WAS IN THE WAY"
+-
+
+A man walking on the mountain near {place} was rammed off it by a goat on {day}. He landed in the snow and is fine.
+
+"He was standing there," said the goat. "Just standing. On my mountain. Do you know what goats do to things that stand? We push them."
+
+== feud | mob:frog mob:slime
+FROG EATS SLIME, SAYS IT WAS "A BIT CHEWY"
+-
+
+A frog in the swamp near {place} ate a small slime on {day} and spat out a slimeball. It says it was "a bit chewy, but fine".
+
+Slimes of the area have asked frogs to "eat something else, please, like flies, like normal frogs".
+
+== feud | mob:axolotl
+AXOLOTL PLAYS DEAD, AUDIENCE LEAVES, AXOLOTL "HURT"
+-
+
+An axolotl at the {town} aquarium played dead for its public show on {day}. The audience thought it was dead and went home.
+
+"That is the trick," said the axolotl. "I play dead. Then I am alive again. Nobody stayed for the second part."
+
+== feud | mob:dolphin
+DOLPHIN LEADS SAILOR TO TREASURE, ASKS FOR FISH IN RETURN
+-
+
+A sailor near {place} followed a dolphin on {day} and found a sunken ship full of treasure. The dolphin asked for "one fish, maybe two".
+
+"Very fair," said the sailor, who gave it one. The dolphin is said to have looked at him for a long time.
+
+== feud | mob:turtle
+TURTLE GOES BACK TO BEACH WHERE IT WAS BORN, BEACH GONE
+-
+
+A turtle swam all the way back to the beach where it hatched, as turtles do, to lay its eggs. The beach is now a house.
+
+"There was sand here," said the turtle, looking at a door. "There was sand here, I remember it."
+
+== feud | mob:silverfish
+SILVERFISH IN STONE: "WE WERE HERE FIRST"
+-
+
+Miners in the mountain near {place} broke a stone on {day} and found it was full of silverfish. Then the next stone. Then all the stones.
+
+"We live in the stones," said a silverfish. "You break our home and then you complain about us. Very rude."
+
+== feud | mob:bat
+BAT ASKS: "WHAT AM I FOR?"
+-
+
+A bat from the caves under {place} has asked the Herald what it is for.
+
+"I fly about," it said. "I squeak. I hang upside down. I don't drop anything useful. I don't attack. Nobody needs me. What am I for?"
+
+The Herald has looked into it. We do not know either.
+
+== feud | mob:squid mob:glow_squid
+GLOW SQUID TOLD TO "TURN IT DOWN"
+-
+
+A squid in the dark sea near {place} has asked a glow squid to "please turn the glow down at night".
+
+"I am trying to sleep," said the squid, in a cloud of its own ink. "And you are like a lamp. A lamp that swims next to my bed."
+
+== feud | mob:vindicator mob:evoker
+EVOKER "TIRED OF TEAMWORK"
+-
+
+An Evoker from the dark forest near {place} says it is tired of working with Vindicators.
+
+"I do the magic," said the Evoker. "I call up the fangs. I make the Vex. And who gets the credit? The man with the axe."
+
+The Vindicator, whose name is said to be Johnny, would not comment.
+
+== feud | mob:vex
+VEX FLIES THROUGH WALL, SAYS SORRY, FLIES THROUGH ANOTHER WALL
+-
+
+A Vex in the mansion near {place} has asked to be forgiven for flying through every wall of the house on {day}.
+
+"I can't help it," it said. "I am small and fast and I go through walls. I am working on it."
+
+== feud | mob:ravager
+RAVAGER "LOOKS SCARY BUT LIKES FLOWERS"
+-
+
+A Ravager seen at a raid near {town} says that it "only came for the flowers in the garden". It ate the garden, the fence and the house next door.
+
+"The flowers were behind those," it explained.
+
+== feud | mob:sniffer
+SNIFFER FINDS OLD SEED, IS "VERY PROUD"
+-
+
+A sniffer near {place} has found an old seed in the ground, the first in many years. It held it up for everybody to see.
+
+"Sniff," said the sniffer, proud. The seed is now planted and has grown into something nobody can name.
+
+== feud | mob:camel
+CAMEL CAN CARRY TWO, DOES NOT WANT TO
+-
+
+The camel in the desert near {place} can carry two riders. It does not want to.
+
+"One is fine," said the camel. "Two, I just sit down. Then you have to wait. I am in no hurry. I am a camel."
+
+== feud | mob:armadillo
+ARMADILLO ROLLS UP "EVERY TIME SOMEONE IS NICE"
+-
+
+The armadillo near {place} rolls into a ball every time somebody comes close. Even if they are nice. Even with food.
+
+"I don't know you," said the armadillo from inside the ball. "You could be anyone."
+
+== feud | mob:breeze
+BREEZE BLOWS AWAY ALL OF {town}'S WASHING
+-
+
+A Breeze from the trial rooms under the hills came out on {day} and blew away the washing of the whole of {town}.
+
+"I was saying hello," said the Breeze. "I say everything with wind."
+
+== feud | mob:wandering_trader
+WANDERING TRADER: "I HAVE TWO LLAMAS AND NO HOME"
+-
+
+A wandering trader stopped in {town} this week with two llamas and a lot of things nobody wants.
+
+"I have a cactus. A blue flower. Some sand," said the trader. "You don't want it? Nobody wants it. I walk and walk. Then I drink a potion and I go invisible. Not to hide. Just to feel something."
+
+== feud | mob:snow_golem
+SNOW GOLEM MELTS IN DESERT, "DID NOT CHECK THE MAP"
+-
+
+A snow golem who went on holiday to the desert near {place} on {day} has asked to be sent home. "There is no snow here," it said, getting smaller. "Not even a little."
+
+== feud | mob:slime
+SLIME SPLITS INTO FOUR, CAN'T DECIDE WHO KEEPS THE HOUSE
+-
+
+A slime near {place} was hit on {day} and split into four smaller slimes. They cannot agree who keeps the house.
+
+"It was my house," said all four.
+
+== feud | mob:magma_cube
+MAGMA CUBE: "I AM NOT A SLIME. I AM A MAGMA CUBE."
+-
+
+A magma cube in the Nether has asked the Herald to stop calling it "a hot slime".
+
+"I bounce," it said, bouncing. "I split. I am a cube. That is where the likeness stops. I am on fire. Slimes are not on fire. Remember that."
+
+== feud | mob:wither_skeleton
+WITHER SKELETON LOSES HEAD AGAIN, HAS ONE LESS
+-
+
+A wither skeleton in the fortress near {place} says somebody took its head on {day}. "I needed that," it said, without one.
+
+The head is said to be "on the wall" of somebody's house now, "with two others". The skeleton would like it back before "somebody builds something stupid with them".
+
+== feud | mob:endermite
+ENDERMITE "ONLY HERE FOR TWO MINUTES ANYWAY"
+-
+
+An Endermite that came out of a thrown ender pearl near {place} says it "is only here for two minutes anyway, so let me enjoy it".
+
+== feud | mob:polar_bear
+POLAR BEAR ANGRY: "I HAVE A CHILD WITH ME"
+-
+
+A polar bear on the ice near {place} chased off a fisherman on {day} because her cub was near. "He came too close," she said. "Any mother would."
+
+The fisherman says he "just wanted to say how cute it was".
+
+== feud | mob:horse mob:donkey
+DONKEY "TIRED OF BEING THE OTHER HORSE"
+-
+
+A donkey from the stable in {town} has asked people to stop calling him "the small horse".
+
+"I am a donkey," he said. "I carry chests. Can your horse carry a chest? No. It runs. Fine. I carry."
+
+== feud | mob:rabbit
+RABBIT ATE ALL THE CARROTS, CAN'T SAY SORRY, MOUTH FULL
+-
+
+The carrot field near {town} is gone. A rabbit was found in the middle of it.
+
+"Mmf," said the rabbit.
+
+== feud | mob:husk mob:zombie
+HUSK SAYS ZOMBIES "NEVER HAD TO DEAL WITH HEAT"
+-
+
+A husk from the desert says that the zombies of the green lands "have it easy".
+
+"They burn in the sun, and they complain," said the husk. "I live in the sun. I am a zombie in a desert. I am dry. My skin is dry. Do you know how much I want a glass of water?"
+
+== feud | mob:stray mob:skeleton
+STRAY "COLDER THAN SKELETON", SAYS STRAY
+-
+
+The strays of the frozen lands near {place} say they are "the cooler skeleton".
+
+"We have frost," said a stray. "Our arrows make you slow. A skeleton's arrow is just an arrow. Ours is a lifestyle."
+
+== feud | mob:bogged
+BOGGED SKELETON SAYS SWAMP "IS GOOD FOR THE SKIN"
+-
+
+A bogged skeleton from the swamp near {place} says the mushrooms growing on it are "a natural face mask".
+
+"I have no skin," it admitted. "But if I did, it would be lovely."
+
+== feud | mob:zombified_piglin
+ZOMBIFIED PIGLIN: "I WAS HAVING A NICE TIME UNTIL YOU HIT ME"
+-
+
+The zombified piglins near the portal at {place} say they were "minding their own business" when an adventurer hit one by mistake on {day}.
+
+"Then all of us came," said one, calmly. "That is the rule. You hit one, you hit all of us. Is that not fair?"
+
+== feud | mob:cat mob:phantom
+CATS KEEP PHANTOMS AWAY, SAY PHANTOMS
+-
+
+Phantoms in the night sky over {town} say they "cannot work" while the town's cats are "staring at them".
+
+"We fly down, there is a cat, we fly up again," said a phantom. "It is not fear. It is respect."
+
+== feud | mob:wolf/mob:dog
+DOG SITS IN THE SAME SPOT FOR {n:12-60} DAYS AFTER BEING TOLD "SIT"
+-
+
+A dog in {town} has been sitting in the same spot since its owner told it to sit and then went on a long journey.
+
+"Good boy," said a passer-by. The dog has not moved, but its tail did.
+
+== feud | mob:villager mob:wandering_trader
+VILLAGERS AND WANDERING TRADER IN PRICE WAR
+-
+
+The wandering trader and the shop of {town} are fighting over who sells sand cheaper. A block of sand is now worth less than nothing in {town}.
+
+"Hmm," said the villagers, buying it all.

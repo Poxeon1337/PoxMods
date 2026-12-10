@@ -1,6 +1,9 @@
 package dev.pox.poxjournal.book;
 
+import dev.pox.poxjournal.Atlas;
 import dev.pox.poxjournal.Config;
+import dev.pox.poxjournal.Dex;
+import dev.pox.poxjournal.Expeditions;
 import dev.pox.poxjournal.Entry;
 import dev.pox.poxjournal.Kind;
 import dev.pox.poxjournal.Names;
@@ -9,7 +12,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Style;
 import net.minecraft.util.Identifier;
-import dev.pox.poxjournal.core.PoxWaypoints;
+import pox.core.api.PoxWaypoints;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -154,6 +157,22 @@ public final class Pages {
 		void toggleFirsts();
 		/** Copies text to the clipboard with a short note. */
 		void copy(String text, String what);
+		/** Turns to the double page with that key. */
+		void turnTo(String key);
+		/** Expeditions: set out (asks for a name), end, rename, write about it. */
+		void startExpedition();
+		void endExpedition(Expeditions.Expedition x);
+		void renameExpedition(Expeditions.Expedition x);
+		void noteExpedition(Expeditions.Expedition x);
+		/** The stamp is drawn by the screen right now (it is coming down). */
+		boolean stampHidden(Expeditions.Expedition x);
+		/** Atlas: caption, show on the map, take out; the piece is drawn by the screen right now (being glued in). */
+		void captionPiece(Atlas.Piece p);
+		void showPiece(Atlas.Piece p);
+		void removePiece(Atlas.Piece p);
+		boolean pieceHidden(Atlas.Piece p);
+		/** Pokédex: the card of one species. */
+		void openSpecies(String id);
 	}
 
 	// ------------------------------------------------------------------ building
@@ -235,9 +254,11 @@ public final class Pages {
 		else {
 			days(a, kinds, pinnedOnly);
 			places(a);
+			expeditions(a);
+			atlas(a);
 			pinned(a);
 			album(a);
-			if (dev.pox.poxjournal.Cobble.LOADED) pokemon(a);
+			if (dev.pox.poxjournal.Cobble.dex()) pokemon(a);
 			stats(a);
 		}
 		settings(a);
@@ -576,6 +597,10 @@ public final class Pages {
 		return String.join(" · ", parts);
 	}
 
+	public static String distText(double blocks) {
+		return dist(blocks);
+	}
+
 	static String dist(double blocks) {
 		return blocks >= 1000 ? String.format(Locale.ROOT, "%.1f km", blocks / 1000) : Math.round(blocks / 10) * 10 + " m";
 	}
@@ -781,7 +806,7 @@ public final class Pages {
 			acts.add(new String[] {"sticker", "stk"});
 			if (e.hasPos()) acts.add(new String[] {"copy place", "copy"});
 			if (e.hasPos() && PoxWaypoints.available()) acts.add(new String[] {"mark on map", "map"});
-			if (e.hasPos() && dev.pox.poxjournal.core.PoxMapMarks.canShow()) acts.add(new String[] {"show on map", "show"});
+			if (e.hasPos() && pox.core.api.PoxMapMarks.canShow()) acts.add(new String[] {"show on map", "show"});
 			if (pic) acts.add(new String[] {"look at it", "pic"});
 			if (e.open) acts.add(new String[] {"finish the build", "fin"});
 			acts.add(new String[] {"tear out", "tear"});
@@ -1275,7 +1300,8 @@ public final class Pages {
 		List<Entry> list = new ArrayList<>();
 		if (Store.loaded()) for (Entry e : Store.data().entries) if (e.kind() == Kind.POKEMON) list.add(e);
 		list.sort((x, z) -> Long.compare(x.time, z.time));
-		sectionHead("Pokémon", "pokemon", "Pokémon", list.size() + (list.size() == 1 ? " entry" : " entries") + " about Pokémon");
+		sectionHead("Pokémon", "pokemon", "Pokémon", Store.loaded() ? Store.data().dex.size() + " species met, " + Dex.caughtCount() + " caught - a cell shows one" : "");
+		pokedex(a);
 		List<Entry> rare = new ArrayList<>(), shiny = new ArrayList<>(), all = new ArrayList<>();
 		for (Entry e : list) {
 			if (e.title.startsWith("Legendary") || e.title.startsWith("Mythical")) rare.add(e);
@@ -1616,7 +1642,10 @@ public final class Pages {
 			d -> c.writing = Math.max(0, Math.min(2, c.writing + d)));
 		toggle(a, "Stronger ink", () -> c.strongInk, v -> c.strongInk = v);
 		toggle(a, "A look back when you leave a world", () -> c.recap, v -> c.recap = v);
-		if (dev.pox.poxjournal.core.PoxMapMarks.canShow()) toggle(a, "Today's entries as marks on the map", () -> c.mapMarks, v -> c.mapMarks = v);
+		if (pox.core.api.PoxMapMarks.canShow()) toggle(a, "Today's entries as marks on the map", () -> c.mapMarks, v -> c.mapMarks = v);
+		toggle(a, "The Overworld Herald: a paper every week", () -> c.herald, v -> c.herald = v);
+		if (c.herald) toggle(a, "  The new paper is tossed onto the book", () -> c.heraldToss, v -> c.heraldToss = v);
+		toggle(a, "On an expedition: the compass on the screen", () -> c.expeditionCompass, v -> c.expeditionCompass = v);
 		toggle(a, "A light in the dark", () -> c.candle, v -> c.candle = v);
 		if (c.candle) link(a, "the light: " + Lights.get(c.light).name() + (c.neutralLight ? " (neutral light)" : ""), a::pickLight);
 		toggle(a, "\"On this day\" when the book opens", () -> c.onThisDay, v -> c.onThisDay = v);
@@ -1628,7 +1657,7 @@ public final class Pages {
 		toggle(a, "A quiet page sound", () -> c.hintSound, v -> c.hintSound = v);
 		toggle(a, "Also for every new item", () -> c.hintItems, v -> c.hintItems = v);
 		stepper(a, "Shown for", () -> c.hintSeconds + " seconds", d -> c.hintSeconds = Math.max(2, Math.min(15, c.hintSeconds + d)));
-		if (dev.pox.poxjournal.core.PoxHud.editorAvailable()) link(a, "place it on the screen (Move HUD)", a::moveHud);
+		if (pox.core.api.PoxHud.editorAvailable()) link(a, "place it on the screen (Move HUD)", a::moveHud);
 		head("Entries");
 		toggle(a, "Ask before tearing a page out", () -> c.confirmDelete, v -> c.confirmDelete = v);
 		link(a, "open the folder with all journals", a::openFolder);
@@ -1741,6 +1770,574 @@ public final class Pages {
 			p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
 			y += 11;
 		}
+	}
+
+	// ------------------------------------------------------------------ expeditions
+
+	/** A link in any section (key: the section the page belongs to). */
+	private void linkIn(String label, Runnable r, String key, String cont) {
+		Style it = theme.italic();
+		room(11, cont, null, key);
+		Page p = page();
+		float x = px(), yy = y;
+		int w = Ink.width(label.trim(), it);
+		int hi = p.hits.size();
+		p.hits.add(new Hit(x, yy - 1, w, 11, r, null));
+		p.ops.add((g, th, hv) -> {
+			Ink.draw(g, label.trim(), it, x, yy, th.blueInk());
+			Ink.underline(g, x, yy + 9, w, Quad.alpha(th.blueInk(), hv ? 0.9f : 0.35f));
+		});
+		p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+		y += 11;
+	}
+
+	/** Plain lines of text (wrapped), style and colour. */
+	private void lines(String text, Style st, int color, String key, String cont, float lh) {
+		for (String l : Ink.wrap(text, st, innerW())) {
+			room(lh, cont, null, key);
+			float x = px(), yy = y;
+			page().ops.add((g, th, hv) -> Ink.draw(g, l, st, x, yy, color == 0 ? th.ink() : color == 1 ? th.faded() : color == 2 ? th.redInk() : th.blueInk()));
+			y += lh;
+		}
+	}
+
+	static String shortDate(long ms) {
+		LocalDate d = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalDate();
+		return d.getDayOfMonth() + " " + month(d).substring(0, 3) + " " + d.getYear();
+	}
+
+	private void expeditions(Actions a) {
+		List<Expeditions.Expedition> list = Store.loaded() ? new ArrayList<>(Store.data().expeditions) : new ArrayList<>();
+		Expeditions.Expedition run = Expeditions.current();
+		sectionHead("Expeditions", "expeditions", "Expeditions", list.isEmpty() ? "journeys away from home, with their way in ink"
+			: list.size() + (list.size() == 1 ? " expedition" : " expeditions") + " - a click turns to one");
+		String key = "expeditions", cont = "Expeditions (continued)";
+		if (run != null) {
+			lines("On the road now: " + run.name + " (day " + run.days() + ").", theme.body(), 0, key, cont, 11);
+			linkIn("turn to it", () -> a.turnTo("exp:" + run.id), key, cont);
+			linkIn("end the expedition here", () -> a.endExpedition(run), key, cont);
+		} else linkIn("set out on an expedition…", a::startExpedition, key, cont);
+		y += 6;
+		Style body = theme.body(), small = theme.small();
+		for (int i = list.size() - 1; i >= 0; i--) {
+			Expeditions.Expedition x = list.get(i);
+			room(21, cont, null, key);
+			Page p = page();
+			float xx = px(), yy = y;
+			y += 21;
+			String t = Ink.trim(x.name, body, innerW() - 12);
+			String sub = shortDate(x.start) + (x.running() ? " · on the road" : " · " + x.days() + (x.days() == 1 ? " day" : " days")) + " · " + dist(x.length());
+			int hi = p.hits.size();
+			p.hits.add(new Hit(xx - 2, yy - 1, innerW() + 4, 20, () -> a.turnTo("exp:" + x.id), "Turn to it"));
+			p.ops.add((g, th, hv) -> {
+				symbol(g, th, "place", xx, yy, 8, ink(Kind.PLACE));
+				Ink.draw(g, t, body, xx + 11, yy, hv ? th.redInk() : th.ink());
+				Ink.draw(g, Ink.trim(sub, small, innerW() - 12), small, xx + 11, yy + 10, th.faded());
+			});
+			p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+		}
+		if (list.isEmpty()) lines("Name an expedition when you set out: the journal draws the way, puts a tent where you spent each night "
+			+ "and stamps it when you are home again.", theme.italic(), 1, key, cont, 10);
+		for (Expeditions.Expedition x : list) expedition(a, x);
+	}
+
+	/** One expedition: the way on the left page, what the road gave on the right. */
+	private void expedition(Actions a, Expeditions.Expedition x) {
+		String key = "exp:" + x.id;
+		newSpread(x.name, key, null);
+		cur.section = "expeditions";
+		Style title = theme.title(), it = theme.italic(), body = theme.body(), small = theme.small(), hand = theme.hand();
+		float ts = theme.titleScale();
+		// left: the name, the dates, the map
+		{
+			Page p = cur.left;
+			float x0 = leftX();
+			String name = x.name;
+			String when = shortDate(x.start) + (x.running() ? " - on the road" : " to " + shortDate(x.end));
+			int hi = p.hits.size();
+			p.hits.add(new Hit(x0, top - 2, innerW(), 18, () -> a.renameExpedition(x), "Rename it"));
+			p.ops.add((g, th, hv) -> {
+				String n = Ink.trim(name, title, (int) (innerW() / ts));
+				Ink.draw(g, n, title, x0, top, hv ? th.redInk() : th.ink(), ts);
+				Ink.draw(g, Ink.trim(when, it, innerW()), it, x0, top + (theme == Theme.PIXEL ? 19 : 17), th.faded());
+			});
+			p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+			float my = top + 34, mw = innerW(), mh = H - bottom - my - 6;
+			routeMap(p, x, x0, my, mw, mh);
+			p.used = H - bottom;
+		}
+		// right: facts, log, note, stamp
+		onRight = true;
+		y = top;
+		Page p = cur.right;
+		float x0 = rightX();
+		p.ops.add((g, th, hv) -> {
+			Ink.draw(g, "What the road gave", it, x0, top, th.redInk());
+			Ink.underline(g, x0, top + 10, innerW(), Quad.alpha(th.faded(), 0.6f));
+		});
+		y = top + 16;
+		List<Entry> es = x.entries();
+		int deaths = 0, biomes = 0, mons = 0, pics = 0;
+		for (Entry e : es) {
+			if (e.kind() == Kind.DEATH) deaths++;
+			if (e.title.startsWith("New biome")) biomes++;
+			if (e.kind() == Kind.POKEMON) mons++;
+			if (e.kind() == Kind.PICTURE) pics++;
+		}
+		List<String[]> facts = new ArrayList<>();
+		facts.add(new String[] {"Days on the road", String.valueOf(x.days())});
+		facts.add(new String[] {"Way", dist(x.length())});
+		facts.add(new String[] {"Furthest from home", dist(x.furthest)});
+		facts.add(new String[] {"Nights out", String.valueOf(x.nights.size() / 2)});
+		if (deaths > 0) facts.add(new String[] {"Deaths", String.valueOf(deaths)});
+		if (biomes > 0) facts.add(new String[] {"New lands", String.valueOf(biomes)});
+		if (mons > 0) facts.add(new String[] {"Pokémon", String.valueOf(mons)});
+		if (pics > 0) facts.add(new String[] {"Pictures", String.valueOf(pics)});
+		for (String[] f : facts) {
+			float yy = y;
+			p.ops.add((g, th, hv) -> {
+				Ink.draw(g, f[0], body, x0, yy, th.ink());
+				Ink.draw(g, f[1], theme.italic(), x0 + innerW() - Ink.width(f[1], theme.italic()), yy, th.blueInk());
+			});
+			y += 10;
+		}
+		y += 4;
+		// the log: what happened on the way (not the long lists of first finds)
+		List<Entry> log = new ArrayList<>();
+		for (Entry e : es) if (!isFirst(e) && !e.title.startsWith("Set out") && !e.title.startsWith("Back home") && !e.title.startsWith("Expedition ended")) log.add(e);
+		// the note's lines and the stamp need room under the log
+		String note0 = x.note.isEmpty() ? "write a few words about it…" : x.note;
+		int noteLines = Math.min(4, Ink.wrap(note0, hand, innerW() - (x.home ? 66 : 0)).size());
+		float logMax = H - bottom - 10 - noteLines * 11;
+		if (x.home) logMax = Math.min(logMax, H - bottom - 70);
+		if (!log.isEmpty()) {
+			float yy0 = y;
+			p.ops.add((g, th, hv) -> Ink.draw(g, "On the way", it, x0, yy0, th.redInk()));
+			y += 11;
+			for (Entry e : log) {
+				if (y > logMax) {
+					int left = log.size() - log.indexOf(e);
+					float yy = y;
+					p.ops.add((g, th, hv) -> Ink.draw(g, "… and " + left + " more in the days", it, x0, yy, th.faded()));
+					y += 10;
+					break;
+				}
+				float yy = y;
+				String t = Ink.trim(e.title, small, innerW() - 34);
+				String tm = e.local().format(DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH));
+				int hi = p.hits.size();
+				p.hits.add(new Hit(x0 - 2, yy - 1, innerW() + 4, 9, () -> a.jump(e), "Turn to its day"));
+				p.ops.add((g, th, hv) -> {
+					Ink.draw(g, tm, small, x0, yy, th.faded());
+					Ink.draw(g, t, small, x0 + 30, yy, hv ? th.redInk() : th.ink());
+				});
+				p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+				y += 9;
+			}
+		}
+		// the note in handwriting
+		y += 4;
+		String note = x.note.isEmpty() ? "write a few words about it…" : x.note;
+		// ended at home: the stamp sits in the lower right corner, the writing keeps clear of it
+		List<String> nl = Ink.wrap(note, hand, innerW() - (x.home ? 66 : 0));
+		float ny = y;
+		int hi = p.hits.size();
+		p.hits.add(new Hit(x0, ny - 1, innerW(), Math.max(11, nl.size() * 11), () -> a.noteExpedition(x), "Write about it"));
+		p.ops.add((g, th, hv) -> {
+			for (int i = 0; i < nl.size() && ny + i * 11 < H - bottom - 4; i++)
+				Ink.draw(g, nl.get(i), hand, x0, ny + i * 11, x.note.isEmpty() ? (hv ? th.redInk() : th.faded()) : th.blueInk());
+		});
+		p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+		// running: end it; ended at home: the stamp in the corner
+		if (x.running()) {
+			float ly = H - bottom - 11;
+			String l = "end the expedition here";
+			int w = Ink.width(l, it);
+			int h2 = p.hits.size();
+			p.hits.add(new Hit(x0, ly - 1, w, 11, () -> a.endExpedition(x), null));
+			p.ops.add((g, th, hv) -> {
+				Ink.draw(g, l, it, x0, ly, th.blueInk());
+				Ink.underline(g, x0, ly + 9, w, Quad.alpha(th.blueInk(), hv ? 0.9f : 0.35f));
+			});
+			p.hoverOps.add(new int[] {h2, p.ops.size() - 1});
+		} else if (x.home) {
+			float sx = x0 + innerW() - 58, sy = H - bottom - 62;
+			p.ops.add((g, th, hv) -> {
+				if (a.stampHidden(x)) return;
+				stamp(g, sx, sy, 60, 1f);
+			});
+		}
+		p.used = H - bottom;
+	}
+
+	/** A ring of ink with a tick (a stamp), x/y its top left, size its width. */
+	static void stampRing(DrawContext g, float x, float y, float size, int color) {
+		float cx = x + size / 2, cy = y + size / 2, r = size / 2 - 1;
+		for (int k = 0; k < 20; k++) {
+			double a0 = k / 20.0 * Math.PI * 2, a1 = (k + 1) / 20.0 * Math.PI * 2;
+			penLine(g, cx + (float) Math.cos(a0) * r, cy + (float) Math.sin(a0) * r, cx + (float) Math.cos(a1) * r, cy + (float) Math.sin(a1) * r,
+				size / 14f, Quad.alpha(color, 0.85f));
+		}
+		penLine(g, cx - r * 0.45f, cy, cx - r * 0.1f, cy + r * 0.4f, size / 12f, color);
+		penLine(g, cx - r * 0.1f, cy + r * 0.4f, cx + r * 0.5f, cy - r * 0.4f, size / 12f, color);
+	}
+
+	/** The red "Back home" stamp, a little turned. */
+	static void stamp(DrawContext g, float x, float y, float size, float alpha) {
+		var m = g.getMatrices();
+		m.push();
+		m.translate(x + size / 2, y + size / 2, 0);
+		m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(-14));
+		Quad.rect(g, Identifier.of("poxjournal", "textures/book/stamp.png"), -size / 2, -size / 2, size, size, Quad.alpha(0xFFFFFFFF, alpha * 0.92f));
+		m.pop();
+	}
+
+	/** The expedition's way in ink: home (a little house), a tent for each night, the furthest point, north, scale. */
+	private void routeMap(Page p, Expeditions.Expedition x, float bx, float by, float bw, float bh) {
+		List<Integer> r = x.route;
+		int minX = x.hx, maxX = x.hx, minZ = x.hz, maxZ = x.hz;
+		for (int i = 0; i + 1 < r.size(); i += 2) {
+			if (r.get(i) == Integer.MIN_VALUE) continue;
+			minX = Math.min(minX, r.get(i));
+			maxX = Math.max(maxX, r.get(i));
+			minZ = Math.min(minZ, r.get(i + 1));
+			maxZ = Math.max(maxZ, r.get(i + 1));
+		}
+		int spanX = Math.max(32, maxX - minX), spanZ = Math.max(32, maxZ - minZ);
+		float sc = Math.min((bw - 20) / spanX, (bh - 28) / spanZ);
+		float ox = bx + (bw - spanX * sc) / 2, oz = by + 10 + (bh - 24 - spanZ * sc) / 2;
+		int fMinX = minX, fMinZ = minZ;
+		int bar = niceBlocks(spanX / 4f);
+		Style small = theme.small();
+		long seed = x.id;
+		List<Entry> es = x.entries();
+		p.ops.add((g, th, hv) -> {
+			int ink = Quad.alpha(th.ink(), 0.85f);
+			// a faint frame like a map drawn in the book
+			penLine(g, bx, by, bx + bw, by, 0.5f, Quad.alpha(th.faded(), 0.5f));
+			penLine(g, bx, by + bh, bx + bw, by + bh, 0.5f, Quad.alpha(th.faded(), 0.5f));
+			penLine(g, bx, by, bx, by + bh, 0.5f, Quad.alpha(th.faded(), 0.5f));
+			penLine(g, bx + bw, by, bx + bw, by + bh, 0.5f, Quad.alpha(th.faded(), 0.5f));
+			java.util.Random rnd = new java.util.Random(seed);
+			float px0 = Float.NaN, pz0 = 0;
+			// dotted: the way walked
+			for (int i = 0; i + 1 < r.size(); i += 2) {
+				if (r.get(i) == Integer.MIN_VALUE) {
+					px0 = Float.NaN;
+					continue;
+				}
+				float px1 = ox + (r.get(i) - fMinX) * sc + (rnd.nextFloat() - 0.5f) * 0.6f;
+				float pz1 = oz + (r.get(i + 1) - fMinZ) * sc + (rnd.nextFloat() - 0.5f) * 0.6f;
+				if (!Float.isNaN(px0)) penLine(g, px0, pz0, px1, pz1, 0.9f, ink);
+				px0 = px1;
+				pz0 = pz1;
+			}
+			// home: a little house
+			float hx = ox + (x.hx - fMinX) * sc, hz = oz + (x.hz - fMinZ) * sc;
+			penLine(g, hx - 4, hz + 3, hx + 4, hz + 3, 0.9f, th.ink());
+			penLine(g, hx - 4, hz + 3, hx - 4, hz - 1, 0.9f, th.ink());
+			penLine(g, hx + 4, hz + 3, hx + 4, hz - 1, 0.9f, th.ink());
+			penLine(g, hx - 5.5f, hz - 0.5f, hx, hz - 5, 0.9f, th.ink());
+			penLine(g, hx + 5.5f, hz - 0.5f, hx, hz - 5, 0.9f, th.ink());
+			Ink.draw(g, "home", small, hx + 6, hz - 2, th.faded());
+			// the nights: tents
+			int no = 0;
+			for (int i = 0; i + 1 < x.nights.size(); i += 2) {
+				float tx = ox + (x.nights.get(i) - fMinX) * sc, tz = oz + (x.nights.get(i + 1) - fMinZ) * sc;
+				int tc = 0xFF2F5130;
+				penLine(g, tx - 4, tz + 3, tx, tz - 4, 0.9f, tc);
+				penLine(g, tx + 4, tz + 3, tx, tz - 4, 0.9f, tc);
+				penLine(g, tx - 4.5f, tz + 3, tx + 4.5f, tz + 3, 0.8f, tc);
+				penLine(g, tx, tz - 4, tx, tz + 3, 0.6f, tc);
+				no++;
+				Ink.draw(g, String.valueOf(no), small, tx + 5, tz - 5, Quad.alpha(tc, 0.9f));
+			}
+			// the end of the way: a flag (on the road: a cross where the player is)
+			int n = r.size();
+			int ex = -1;
+			for (int i = n - 2; i >= 0; i -= 2) if (r.get(i) != Integer.MIN_VALUE) { ex = i; break; }
+			if (ex >= 0 && n > 2) {
+				float fx = ox + (r.get(ex) - fMinX) * sc, fz = oz + (r.get(ex + 1) - fMinZ) * sc;
+				if (x.running()) {
+					penLine(g, fx - 3, fz - 3, fx + 3, fz + 3, 1.1f, th.redInk());
+					penLine(g, fx + 3, fz - 3, fx - 3, fz + 3, 1.1f, th.redInk());
+				}
+			}
+			// the furthest point: a flag
+			float best = -1, fx = 0, fz = 0;
+			for (int i = 0; i + 1 < r.size(); i += 2) {
+				if (r.get(i) == Integer.MIN_VALUE) continue;
+				float d = (float) Math.hypot(r.get(i) - x.hx, r.get(i + 1) - x.hz);
+				if (d > best) {
+					best = d;
+					fx = ox + (r.get(i) - fMinX) * sc;
+					fz = oz + (r.get(i + 1) - fMinZ) * sc;
+				}
+			}
+			if (best > 20) {
+				penLine(g, fx, fz + 3, fx, fz - 8, 0.9f, th.ink());
+				Quad.fill(g, fx, fz - 8, fx + 6, fz - 6.5f, fx + 6, fz - 5.5f, fx, fz - 4, th.redInk());
+			}
+			// what happened on the way, as the kinds' signs
+			for (Entry e : es) {
+				if (!e.hasPos() || !x.dim.equals(e.dim) || isFirst(e)) continue;
+				if (e.x < fMinX - 8 || e.x > fMinX + spanX + 8 || e.z < fMinZ - 8 || e.z > fMinZ + spanZ + 8) continue;
+				float ex1 = ox + (e.x - fMinX) * sc, ez1 = oz + (e.z - fMinZ) * sc;
+				symbol(g, th, symbol(e.kind()), ex1 - 3, ez1 - 3, 6, ink(e.kind()));
+			}
+			// north and scale
+			Ink.draw(g, "N", small, bx + bw - 9, by + 4, th.faded());
+			penLine(g, bx + bw - 6.5f, by + 13, bx + bw - 6.5f, by + 20, 0.7f, th.faded());
+			float bl = bar * sc, sy = by + bh - 7;
+			penLine(g, bx + 5, sy, bx + 5 + bl, sy, 0.8f, th.faded());
+			penLine(g, bx + 5, sy - 2, bx + 5, sy + 2, 0.7f, th.faded());
+			penLine(g, bx + 5 + bl, sy - 2, bx + 5 + bl, sy + 2, 0.7f, th.faded());
+			Ink.draw(g, bar + " blocks", small, bx + 9 + bl, sy - 4, th.faded());
+		});
+	}
+
+	// ------------------------------------------------------------------ the atlas
+
+	private void atlas(Actions a) {
+		List<Atlas.Piece> list = Store.loaded() ? new ArrayList<>(Store.data().atlas) : new ArrayList<>();
+		sectionHead("Atlas", "atlas", "Atlas", list.isEmpty() ? "pieces of the map, cut out and glued in"
+			: list.size() + (list.size() == 1 ? " piece of the map" : " pieces of the map") + " - a click turns to one");
+		String key = "atlas", cont = "Atlas (continued)";
+		Style body = theme.body(), small = theme.small();
+		for (int i = 0; i < list.size(); i++) {
+			Atlas.Piece pc = list.get(i);
+			room(21, cont, null, key);
+			Page p = page();
+			float xx = px(), yy = y;
+			y += 21;
+			String t = Ink.trim(pc.title(), body, innerW() - 20);
+			String sub = shortDate(pc.time) + " · " + Names.dimension(pc.dim) + " · " + pc.blocksWide() + " blocks wide · " + pc.marks.size()
+				+ (pc.marks.size() == 1 ? " place" : " places");
+			int no = i + 1;
+			int hi = p.hits.size();
+			p.hits.add(new Hit(xx - 2, yy - 1, innerW() + 4, 20, () -> a.turnTo("atlas:" + pc.id), "Turn to it"));
+			p.ops.add((g, th, hv) -> {
+				Ink.draw(g, romanNum(no) + ".", theme.italic(), xx, yy, th.faded());
+				Ink.draw(g, t, body, xx + 18, yy, hv ? th.redInk() : th.ink());
+				Ink.draw(g, Ink.trim(sub, small, innerW() - 20), small, xx + 18, yy + 10, th.faded());
+			});
+			p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+		}
+		if (list.isEmpty()) {
+			boolean map = net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("poxmap");
+			lines(map ? "Open the map (PoxMap), right click on it and choose \"Cut out for the journal\": mark the piece you want, "
+				+ "and it is cut out and glued in here with the places on it."
+				: "A map mod that can cut out pieces (PoxMap) glues them in here.", theme.italic(), 1, key, cont, 10);
+		}
+		for (int i = 0; i < list.size(); i++) piece(a, list.get(i), i + 1);
+	}
+
+	/** One piece: glued onto the left page with its numbers, what is on it on the right. */
+	private void piece(Actions a, Atlas.Piece pc, int no) {
+		newSpread("Atlas " + romanNum(no), "atlas:" + pc.id, null);
+		cur.section = "atlas";
+		Style it = theme.italic(), body = theme.body(), small = theme.small(), hand = theme.hand();
+		float[] r = pieceRect(pc);
+		{
+			Page p = cur.left;
+			p.ops.add((g, th, hv) -> {
+				if (a.pieceHidden(pc)) return;
+				drawPiece(g, pc, r[0], r[1], r[2], r[3], 1f, true);
+			});
+			String cap = pc.caption.isEmpty() ? "write a caption…" : pc.caption;
+			float cy = r[1] + r[3] + 12;
+			String c2 = Ink.trim(cap, hand, innerW());
+			int hi = p.hits.size();
+			p.hits.add(new Hit(leftX(), cy - 1, innerW(), 12, () -> a.captionPiece(pc), "Write a caption"));
+			p.ops.add((g, th, hv) -> {
+				if (a.pieceHidden(pc)) return;
+				Ink.draw(g, c2, hand, leftX() + (innerW() - Ink.width(c2, hand)) / 2f, cy, pc.caption.isEmpty() ? (hv ? th.redInk() : th.faded()) : th.blueInk());
+			});
+			p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+			p.used = H - bottom;
+		}
+		onRight = true;
+		y = top;
+		Page p = cur.right;
+		float x0 = rightX();
+		p.ops.add((g, th, hv) -> {
+			Ink.draw(g, "On this piece", it, x0, top, th.redInk());
+			Ink.underline(g, x0, top + 10, innerW(), Quad.alpha(th.faded(), 0.6f));
+		});
+		y = top + 16;
+		if (pc.marks.isEmpty()) {
+			float yy = y;
+			p.ops.add((g, th, hv) -> Ink.draw(g, "No marked places on it.", it, x0, yy, th.faded()));
+			y += 11;
+		}
+		for (int i = 0; i < pc.marks.size(); i++) {
+			Atlas.Mark mk = pc.marks.get(i);
+			float yy = y;
+			String n = String.valueOf(i + 1);
+			String t = Ink.trim(mk.label.isEmpty() ? "a place" : mk.label, body, innerW() - 60);
+			String c = mk.x + " " + mk.z;
+			p.ops.add((g, th, hv) -> {
+				numberDot(g, x0 + 4, yy + 4, n, th);
+				Ink.draw(g, t, body, x0 + 12, yy, th.ink());
+				Ink.draw(g, c, small, x0 + innerW() - Ink.width(c, small), yy + 1, th.faded());
+			});
+			y += 11;
+		}
+		y += 6;
+		String where = Names.dimension(pc.dim) + " · from " + pc.x0 + " " + pc.z0 + " to " + pc.x1 + " " + pc.z1;
+		lines(where, small, 1, "atlas:" + pc.id, null, 9);
+		lines("Cut out on " + shortDate(pc.time) + ", " + pc.blocksWide() + " blocks wide.", small, 1, "atlas:" + pc.id, null, 9);
+		y += 6;
+		linkIn("write a caption", () -> a.captionPiece(pc), "atlas:" + pc.id, null);
+		if (pox.core.api.PoxMapMarks.canShow()) linkIn("show it on the map", () -> a.showPiece(pc), "atlas:" + pc.id, null);
+		linkIn("take it out of the book", () -> a.removePiece(pc), "atlas:" + pc.id, null);
+		p.used = H - bottom;
+	}
+
+	/** Where the piece lies on the left page (x, y, w, h in page units). */
+	float[] pieceRect(Atlas.Piece pc) {
+		float maxW = innerW() - 8, maxH = H - top - bottom - 40;
+		float asp = pc.h <= 0 ? 1 : pc.w / (float) pc.h;
+		float w = maxW, h = w / asp;
+		if (h > maxH) {
+			h = maxH;
+			w = h * asp;
+		}
+		return new float[] {leftX() + (innerW() - w) / 2f, top + 8, w, h};
+	}
+
+	static void numberDot(DrawContext g, float cx, float cy, String n, Theme th) {
+		Quad.fill(g, cx - 4, cy - 4, cx + 4, cy - 4, cx + 4, cy + 4, cx - 4, cy + 4, 0x00000000);
+		for (int k = 0; k < 10; k++) {
+			double a0 = k / 10.0 * Math.PI * 2, a1 = (k + 1) / 10.0 * Math.PI * 2;
+			penLine(g, cx + (float) Math.cos(a0) * 4, cy + (float) Math.sin(a0) * 4, cx + (float) Math.cos(a1) * 4, cy + (float) Math.sin(a1) * 4, 0.7f, th.redInk());
+		}
+		Style sm = th.small();
+		Ink.draw(g, n, sm, cx - Ink.width(n, sm) / 2f, cy - 3.5f, th.redInk());
+	}
+
+	/** The glued piece: shadow, the picture, a cut edge, tape on two corners and the numbered places. */
+	static void drawPiece(DrawContext g, Atlas.Piece pc, float x, float y, float w, float h, float alpha, boolean tape) {
+		Identifier tex = Atlas.texture(pc);
+		var m = g.getMatrices();
+		m.push();
+		m.translate(x + w / 2, y + h / 2, 0);
+		m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(pc.tilt));
+		m.translate(-w / 2, -h / 2, 0);
+		Quad.fill(g, 1.5f, 2, w + 1.5f, 2, w + 1.5f, h + 2, 1.5f, h + 2, Quad.alpha(0x40000000, alpha));
+		if (tex != null) Quad.rect(g, tex, 0, 0, w, h, Quad.alpha(0xFFFFFFFF, alpha));
+		else Quad.fill(g, 0, 0, w, 0, w, h, 0, h, Quad.alpha(0x30000000, alpha));
+		// the scissors' edge: a thin uneven dark line round it
+		java.util.Random rnd = new java.util.Random(pc.id);
+		int edge = Quad.alpha(0x99402A14, alpha);
+		float step = 6;
+		for (float t = 0; t < w; t += step) {
+			penLine(g, t, (rnd.nextFloat() - 0.5f) * 0.6f, Math.min(w, t + step), (rnd.nextFloat() - 0.5f) * 0.6f, 0.6f, edge);
+			penLine(g, t, h + (rnd.nextFloat() - 0.5f) * 0.6f, Math.min(w, t + step), h + (rnd.nextFloat() - 0.5f) * 0.6f, 0.6f, edge);
+		}
+		for (float t = 0; t < h; t += step) {
+			penLine(g, (rnd.nextFloat() - 0.5f) * 0.6f, t, (rnd.nextFloat() - 0.5f) * 0.6f, Math.min(h, t + step), 0.6f, edge);
+			penLine(g, w + (rnd.nextFloat() - 0.5f) * 0.6f, t, w + (rnd.nextFloat() - 0.5f) * 0.6f, Math.min(h, t + step), 0.6f, edge);
+		}
+		// the places on it
+		Theme th = Theme.of(Config.get().theme);
+		for (int i = 0; i < pc.marks.size(); i++) {
+			Atlas.Mark mk = pc.marks.get(i);
+			float u = (mk.x - pc.x0) / (float) Math.max(1, pc.x1 - pc.x0), v = (mk.z - pc.z0) / (float) Math.max(1, pc.z1 - pc.z0);
+			if (u < 0 || v < 0 || u > 1 || v > 1) continue;
+			numberDot(g, u * w, v * h, String.valueOf(i + 1), th);
+		}
+		m.pop();
+		if (tape) tapes(g, pc, x, y, w, h, 2, alpha);
+	}
+
+	/** n strips of tape over the corners (1: only the first). */
+	static void tapes(DrawContext g, Atlas.Piece pc, float x, float y, float w, float h, int n, float alpha) {
+		Identifier t = Identifier.of("poxjournal", "textures/book/tape.png");
+		var m = g.getMatrices();
+		float tw = Math.max(22, w * 0.18f), th = tw / 3f;
+		float[][] at = {{x + 2, y + 2, -38}, {x + w - 2, y + h - 2, -38}};
+		for (int i = 0; i < Math.min(n, at.length); i++) {
+			m.push();
+			m.translate(at[i][0], at[i][1], 0);
+			m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(at[i][2] + pc.tilt));
+			Quad.rect(g, t, -tw / 2, -th / 2, tw, th, Quad.alpha(0xFFFFFFFF, alpha));
+			m.pop();
+		}
+	}
+
+	// ------------------------------------------------------------------ the Pokédex (Cobblemon)
+
+	private void pokedex(Actions a) {
+		List<Map.Entry<String, Dex.Info>> all = Dex.sorted();
+		int caught = 0;
+		for (var e : all) if (e.getValue().caught > 0) caught++;
+		int total = Dex.total();
+		String key = "pokemon", cont = "Pokédex (continued)";
+		{
+			room(24, cont, null, key);
+			float x = px(), yy = y + 2;
+			int c0 = caught, s0 = all.size();
+			Style it = theme.italic(), small = theme.small();
+			page().ops.add((g, th, hv) -> {
+				Ink.draw(g, "Pokédex", it, x, yy, th.redInk());
+				String l = s0 + " met · " + c0 + " caught" + (total > 0 ? " · of " + total : "");
+				Ink.draw(g, l, small, x + innerW() - Ink.width(l, small), yy + 1, th.faded());
+				// progress: met (light) and caught (dark)
+				float bw = innerW(), by = yy + 12;
+				Quad.fill(g, x, by, x + bw, by, x + bw, by + 4, x, by + 4, Quad.alpha(th.faded(), 0.15f));
+				if (total > 0) {
+					float m0 = bw * Math.min(1, s0 / (float) total), m1 = bw * Math.min(1, c0 / (float) total);
+					Quad.fill(g, x, by, x + m0, by, x + m0, by + 4, x, by + 4, Quad.alpha(th.blueInk(), 0.35f));
+					Quad.fill(g, x, by, x + m1, by, x + m1, by + 4, x, by + 4, Quad.alpha(th.redInk(), 0.75f));
+				}
+			});
+			y += 24;
+		}
+		if (all.isEmpty()) {
+			lines("Every Pokémon you meet gets a cell here; the ones you catch get a stamp.", theme.italic(), 1, key, cont, 10);
+			y += 6;
+			return;
+		}
+		int cols = 5;
+		float gap = 3, cw = (innerW() - gap * (cols - 1)) / cols, chh = cw + 8;
+		Style small = theme.small();
+		int col = 0;
+		for (var en : all) {
+			if (col == 0) room(chh + gap, cont, null, key);
+			Page p = page();
+			String id = en.getKey();
+			Dex.Info i = en.getValue();
+			float cx = px() + col * (cw + gap), cy = y;
+			String no = i.no > 0 ? "#" + String.format(Locale.ROOT, "%03d", i.no) : "#?";
+			String name = Ink.trim(i.name.isEmpty() ? id : i.name, small, (int) cw - 2);
+			int hi = p.hits.size();
+			p.hits.add(new Hit(cx, cy, cw, chh, () -> a.openSpecies(id), i.name));
+			p.ops.add((g, th, hv) -> {
+				int line = Quad.alpha(th.ink(), hv ? 0.8f : 0.35f);
+				penLine(g, cx, cy, cx + cw, cy, 0.5f, line);
+				penLine(g, cx, cy + chh, cx + cw, cy + chh, 0.5f, line);
+				penLine(g, cx, cy, cx, cy + chh, 0.5f, line);
+				penLine(g, cx + cw, cy, cx + cw, cy + chh, 0.5f, line);
+				Ink.draw(g, no, small, cx + 2, cy + 1.5f, th.faded());
+				Ink.draw(g, name, small, cx + (cw - Ink.width(name, small)) / 2f, cy + chh - 9, i.caught > 0 ? th.ink() : th.faded());
+				float rr = Math.min(cw, chh) * 0.22f, ry0 = cy + chh * 0.5f;
+				if (i.caught > 0) stampRing(g, cx + cw / 2f - rr, ry0 - rr, rr * 2, th.redInk());
+				else {
+					String sn = "seen";
+					Ink.draw(g, sn, theme.italic(), cx + (cw - Ink.width(sn, theme.italic())) / 2f, ry0 - 4.5f, Quad.alpha(th.faded(), 0.8f));
+				}
+				if (i.shiny) sticker(g, th, "star", cx + cw - 5, cy + 5, 7, 0);
+			});
+			p.hoverOps.add(new int[] {hi, p.ops.size() - 1});
+			col++;
+			if (col == cols) {
+				col = 0;
+				y += chh + gap;
+			}
+		}
+		if (col > 0) y += chh + gap;
+		y += 6;
 	}
 
 	// ------------------------------------------------------------------ drawing a page

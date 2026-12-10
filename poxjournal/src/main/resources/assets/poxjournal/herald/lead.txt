@@ -1,0 +1,136 @@
+# The Overworld Herald - the front page story, made from the player's own week. "== lead:<type>".
+# Types: expedition, legend, boss, deaths, build, travel, biomes, catch, pictures, quiet.
+# Extra placeholders: {expedition} {days} {km} {deaths} {legend} {boss} {build} {biomes} {newbiome} {catches}
+# {newmon} {pictures} {hours} {mobs} {battles} {won}
+
+== lead:expedition |
+{player} BACK FROM "{expedition}"
+{days} days, {km} km and, by all accounts, only a little lost
+
+The adventurer {player} came home this week from the expedition "{expedition}". Our reporter met {player} at the door, boots still wet.
+
+"It was a long way," the adventurer said, and then, after a pause, "a very long way." The notes speak of {km} km on the road. Readers who know {player} will not be surprised that the way back was a bit longer than the way out.
+
+The full story, with a map drawn in ink, is in {player}'s journal. The Herald was not allowed to read it.
+
+== lead:expedition |
+EXPEDITION "{expedition}": THE TRUTH AT LAST
+-
+
+For {days} days the {world} wondered where {player} had gone. Now we know: on an expedition, with a pack, a map and, as one neighbour put it, "no real plan".
+
+{km} km were covered. Nights were spent in the open. "{deaths}" is the number of times the adventurer did not quite make it, which, our sports desk says, "is a good result for that kind of thing".
+
+== lead:legend |
+{legend} SEEN BY LOCAL ADVENTURER
+"I just stood there," says {player}
+
+A legend walked the {world} this week. {player} was there to see it: {legend}, face to face, near {place}.
+
+"I did not know what to do," {player} told the Herald. "So I did what anyone would do. I wrote it in my journal." Scholars have asked for a copy. They have been told no.
+
+The council has put up a small sign at the spot. It says: "Something big was here. Please do not touch."
+
+== lead:legend |
+A LEGEND IN OUR BACKYARD
+-
+
+There are Pokémon that only appear in old stories. This week one of them, {legend}, came out of the stories and into the {world}, and {player} saw it first.
+
+Shops in {town} have already started selling small wooden {legend}s. "They do not look much like it," admits the carpenter. "Nobody knows what it really looks like. Except {player}."
+
+== lead:boss |
+{boss} DEFEATED. "IT WAS A TEAM EFFORT," SAYS {player}, WHO WAS ALONE
+-
+
+The {world} is a little safer this week. {player} faced {boss} and won.
+
+"Some of it was skill," {player} told the Herald, "and some of it was eating a lot of bread while running in circles." Our readers may remember that this is how most great battles are won.
+
+== lead:deaths |
+{player} DIES {deaths} TIMES, "FEELS GREAT"
+Adventurer's week called "lively"
+
+It has been a busy week for the gravediggers of the {world}. The adventurer {player} died {deaths} times, by our count. Some of the causes were brave. Some were not. One involved a ladder.
+
+"Every time, you learn something," said {player}, who did not say what. The Herald has offered a free helmet.
+
+== lead:deaths |
+SEVEN-LIVES CLUB WELCOMES {player}
+-
+
+The Club for People Who Keep Coming Back has a new member this week: {player}, with {deaths} returns from the dead in only seven days.
+
+"I don't know why it keeps happening," said {player}. The club's oldest member, a cat, said nothing, as usual.
+
+== lead:build |
+NEW BUILDING GOES UP: "{build}"
+{player}'s new work is the talk of the town
+
+Something new stands in the {world}: "{build}", built this week by {player}. Neighbours say they heard hammering "day and night".
+
+"It is not finished," said {player}. Builders say that about every building, and they are always right.
+
+The Herald's art critic called it "bold" and "very block-shaped", which, in the {world}, is a high compliment.
+
+== lead:travel |
+{player} WALKS {km} KM IN ONE WEEK
+"I was looking for something," says the adventurer. "I forgot what."
+
+Shoe makers of the {world} are rubbing their hands. The adventurer {player} covered {km} km this week, by foot, by boat, by beast and once, briefly, by falling.
+
+Asked what the trip was for, {player} looked at a map for a long time, said "that way", and left again.
+
+== lead:travel |
+WHERE IS {player} GOING? NOBODY KNOWS
+-
+
+{km} km in one week. Readers have written to the Herald to ask where {player} is going. The Herald does not know. We are not sure {player} does either. We wish the journey well.
+
+== lead:biomes |
+{player} FINDS {biomes} NEW LANDS, AMONG THEM {newbiome}
+-
+
+The map of the {world} got bigger this week. {player} found {biomes} kinds of land never visited before, among them {newbiome}.
+
+"It all looks different," said the adventurer. "Some of it has trees, some of it has more trees." The Herald's travel desk has already sent a postcard.
+
+== lead:catch |
+{catches} NEW FRIENDS FOR {player}, AMONG THEM {newmon}
+-
+
+It was a busy week at the Poké Ball shop. {player} welcomed {catches} new Pokémon into the team, among them {newmon}.
+
+"Each one is special," said {player}. The Herald asked which one was the favourite. There was a long silence, and then a "don't make me choose".
+
+== lead:catch |
+{newmon} JOINS {player}'S TEAM, "WAS NOT HAPPY ABOUT THE BALL"
+-
+
+The newest member of {player}'s team is {newmon}, who joined this week after "a short discussion and a ball to the head".
+
+"It is fine now," said {player}. "It is happy. I think it is happy." {catches} new Pokémon joined this week in all.
+
+== lead:pictures |
+{player} TAKES {pictures} PICTURES, ALL OF THEM "THE BEST ONE"
+-
+
+{player} spent this week taking pictures of the {world}: {pictures} of them, which is a new record for the Herald's photo desk.
+
+"I could not choose," said {player}. "So I glued them all in." One of them is on this page. The Herald chose it. {player} says it is "not the best one".
+
+== lead:quiet |
+QUIET WEEK IN THE {world}: "NOTHING HAPPENED, AND THAT WAS NICE"
+-
+
+Sometimes nothing happens. This was one of those weeks. {player} spent {hours} hours in the {world}, the sun went up and down, and the cows did what cows do.
+
+"I would like more weeks like this," said a villager. "But also, maybe, a little more news. I like to read."
+
+== lead:quiet |
+{player} HAS A CALM WEEK. THE {world} BREATHES OUT
+-
+
+There were no explosions to report this week. No legends. No great battles. {player} spent {hours} hours here, walked {km} km and, by our count, met {mobs} kinds of creature, most of them friendly.
+
+The Herald's editor says it was "the most relaxing week to print in a long time". The printers took a nap.

@@ -1,14 +1,14 @@
 package dev.pox.poxjournal;
 
 import dev.pox.poxjournal.book.BookScreen;
-import dev.pox.poxjournal.core.PoxEntrypoint;
-import dev.pox.poxjournal.core.PoxEntry;
-import dev.pox.poxjournal.core.PoxHub;
+import pox.core.api.PoxCoreEntrypoint;
+import pox.core.api.PoxEntry;
+import pox.core.api.PoxHub;
 
 import java.time.LocalDate;
 
-/** PoxJournal tile in the mod list: opens the journal, the gear opens the settings. Status: entries today. */
-public final class PoxJournalHub implements PoxEntrypoint {
+/** PoxJournal tile in the Pox Hub: opens the journal, the gear opens the settings. Status: entries today. */
+public final class PoxJournalHub implements PoxCoreEntrypoint {
 	@Override
 	public void registerPox(PoxHub hub) {
 		hub.add(PoxEntry.of("poxjournal", "PoxJournal")

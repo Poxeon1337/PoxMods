@@ -38,7 +38,7 @@ public final class Entry {
 	/** Deaths: what was lost ("3 Diamond", ...), only when the world does not keep the inventory. */
 	public List<String> lost = new ArrayList<>();
 
-	/** Mod that reported it ("poxmap", ...), "" = the journal itself. */
+	/** Mod that reported it ("poxcore", "poxmap", ...), "" = the journal itself. */
 	public String source = "";
 
 	public Kind kind() {

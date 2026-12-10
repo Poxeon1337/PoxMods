@@ -1,0 +1,559 @@
+# The Overworld Herald - columns: myths, letters, weather, sport, notices and ads (format: see pokemon.txt).
+
+== myth |
+IS THERE A MEW UNDER THE OLD MINECART?
+Our mystery desk looks into the oldest rumour of them all
+
+Every child in {town} knows the story: behind the harbour stands an old minecart that nobody ever moves, and under it, they say, sleeps a Mew. You just have to push it with enough strength.
+
+The Herald sent a reporter. The reporter pushed. The minecart rolled two blocks and stopped against a wall. Under it was a lost glove and some dirt.
+
+"That proves nothing," said a man who has believed in the Mew for {n:20-40} years. "It moves. It knows."
+
+== myth |
+THE BLUE MOUSE: DOES IT EXIST?
+-
+
+The rumour has gone round the playgrounds of the {world} for years: somewhere there lives a blue cousin of the famous yellow mouse. Some call it the "water mouse". Some say you get it with a water stone.
+
+Scholars say the blue creature in the old drawings was "just a round water Pokémon with a tail like a ball". The playgrounds do not believe the scholars.
+
+"My cousin saw it," said one child. "In a lake. It was blue. It was a mouse. Case closed."
+
+== myth | mon:ditto
+IS DITTO A FAILED COPY OF MEW?
+Two pink blobs, one secret?
+
+A theory our readers love: Ditto, the pink blob that can turn into anything, is what was left when old scientists tried to copy the legendary Mew, and failed.
+
+The facts, say the believers: both are pink. Both can copy other Pokémon. Both are often found near old laboratories. And Mewtwo, they say, was called "the only successful copy", which means there were others.
+
+The Herald asked a Ditto. It turned into the reporter and asked the question back.
+
+== myth | mon:gengar mon:clefable
+IS GENGAR THE SHADOW OF CLEFABLE?
+-
+
+Hold a drawing of a Clefable up to the light, some say, and its shadow looks a bit like a Gengar: round body, pointed ears, a wide grin.
+
+Clefable are shy and come out under the full moon. Gengar hide in shadows and play tricks. "Same creature, two sides," says the theory.
+
+Asked about it, a Gengar laughed for a long time and then slid under the door.
+
+== myth | mon:cubone mon:kangaskhan
+CUBONE AND KANGASKHAN: A FAMILY SECRET?
+-
+
+One of the saddest theories of the {world}: Cubone, who wears a skull as a helmet, could be a young Kangaskhan, who lost its mother and grew up alone.
+
+They are both brown. They both stand on two legs. Nobody has ever seen a young Kangaskhan leave its mother's pouch and grow up.
+
+The Herald is not going to ask either of them about this. Some things are private.
+
+== myth |
+THE GLITCH AT THE EDGE OF THE COAST
+-
+
+Fishermen of {place} tell of a strange thing that lives where the land breaks into blocky pieces at the edge of the map. It has no name. It looks like a jumble of squares. It doubles whatever you have in your bag.
+
+"I saw it," said an old fisherman. "Afterwards my bag was full of things that should not exist, and my game was never quite the same again."
+
+Scholars call it "a nonsense", and also, quietly, "a number that went missing".
+
+== myth |
+THE GARDEN BEHIND THE HOUSE: WHAT IS IN IT?
+-
+
+There is a house on the cliffs near {place} with a garden behind it that nobody can reach. Rumour says rare Pokémon live there. Rumour also says one starter of every kind waits there "for the right person".
+
+The Herald climbed over the fence. There was grass. A lot of grass. And a sign saying "go home".
+
+== myth |
+"HOLD DOWN THE BUTTON WHILE THE BALL SHAKES"
+-
+
+A trick every trainer in {town} swears by: when the Poké Ball is shaking, hold down a button, and the catch is sure.
+
+Scholars say it does nothing. Trainers say "it worked for me once". The Herald tried it {n:20-60} times. It worked sometimes, which is exactly what it would do anyway.
+
+== myth | mob:creeper
+WHY DO CREEPERS HAVE NO ARMS? A THEORY
+-
+
+A reader from {town} has a theory: Creepers were meant to be pigs. Somebody, a long time ago, mixed up the length and the height. What came out was tall, green and very upset.
+
+The Herald cannot say if this is true. It would explain the mood.
+
+== myth |
+THE MAN WITH WHITE EYES
+Our mystery desk looks into an old rumour of the {world}
+
+Some say there is someone in the {world} who looks just like a normal adventurer, except that his eyes are white. He builds strange towers of sand, cuts the leaves off trees in neat lines and is never there when you come close.
+
+Every year, people say, a note appears in the news: "removed him". And every year, people swear they saw him again.
+
+The Herald has looked into it. The Herald saw nothing. The Herald would like it known that it is not scared.
+
+== myth |
+THE FAR LANDS: DOES THE WORLD REALLY END?
+-
+
+Old travellers say that if you walk far enough in one direction, the world starts to break: the land becomes walls, the hills become slices, and the sky turns strange.
+
+"I walked for {n:2-9} years," said one old man in {town}. "There were cliffs like the inside of a cake. I came back. Nobody believed me. My feet believe me."
+
+== myth | mon:raikou mon:entei mon:suicune
+WERE THE THREE BEASTS ONCE EEVEE?
+-
+
+An old legend says that when a tower burned down, three nameless Pokémon died in the fire and a great bird brought them back as Raikou, Entei and Suicune.
+
+Some say they were once a Jolteon, a Flareon and a Vaporeon, which, the theory says, would explain the colours. The beasts say "no comment" and run off very fast in three directions.
+
+== myth | mon:kadabra
+DID A BOY ONCE WAKE UP AS A KADABRA?
+-
+
+There is an old Pokédex note that tells of a boy with strange powers who woke up one morning as a Kadabra.
+
+The Herald asked a Kadabra. It held up its spoon, bent it slowly, and said "next question".
+
+== myth |
+THE ROCKET ON THE ISLAND: CAN YOU FLY IT?
+-
+
+On an island far away there stands a rocket. Every trainer who has seen it says the same thing: there must be a way on board. Some say you need to win {n:50-100} times first. Some say you need a ticket from a man who is never at home.
+
+The rocket has never flown. It is, says a scholar, "just a rocket". "That is what they want you to think," says everyone else.
+
+== myth |
+THE FIELD BEHIND THE FIRST TOWN
+-
+
+East of the first town, behind a row of trees, lies a field that nobody can reach. Generations of trainers have stood at the trees and looked at the grass.
+
+"There is something there," says a woman from {town}. "There are always things in grass you cannot reach."
+
+== myth |
+THE GIRL IN THE DOJO
+-
+
+Trainers who visit the top floor of a fighting school in the great city sometimes meet a pale girl who says "I'll come with you". Then she is gone.
+
+Nobody knows who she is. The dojo says it has no pale girls on its list. The dojo says that every time.
+
+== myth | mon:snorlax
+THE SNORLAX THAT NEVER WAKES: IS IT EVEN ALIVE?
+-
+
+A Snorlax has slept in the same spot near {place} for as long as anyone can remember. Grass grows on it. Birds nest on it. Some say it is not a Snorlax any more, just a hill that looks like one.
+
+Last {day} the hill rolled over.
+
+== myth | mob:enderman
+ARE ENDERMEN JUST VERY TALL VILLAGERS?
+-
+
+A reader sends a theory: Endermen were once villagers who went to the End and "stayed too long". That is why they take blocks: they are trying to build a house again.
+
+The Herald asked a villager. "Hmm," it said, and looked worried.
+
+== myth | mon:abra mon:kadabra mon:alakazam
+ABRA SLEEPS EIGHTEEN HOURS A DAY. WHAT DOES IT DREAM?
+-
+
+Abra are said to sleep most of the day and teleport away from danger without waking up. Scholars have long asked what they dream about.
+
+"Spoons," said a Kadabra, who used to be an Abra. "Mostly spoons."
+
+== myth |
+WHY IS THERE ALWAYS ONE MORE CAVE?
+-
+
+Miners in the {world} say: however many caves you find, there is always one more. Scholars say the world is "just very big". Miners say the world is "doing it on purpose".
+
+== letter | mob:enderman
+LETTER: "PLEASE LOOK AT THE FLOOR"
+-
+
+Sir, I am writing on behalf of the tall community. When you meet one of us, please look at the floor. We are not being rude. We are shy. Looking into our eyes is the same as shouting. Thank you. A very tall reader near {place}.
+
+== letter |
+LETTER: WHO KEEPS LEAVING CAKE IN THE RAIN?
+-
+
+Sir, for the third week in a row I have found a cake on the path behind my house, in the rain, with one slice missing. Who is doing this? I want to know. I also want the rest of the cake. Benny, {town}.
+
+== letter | mob:villager
+LETTER: "HMM"
+-
+
+Sir, hmm. Hmm hmm. Hmm. Yours, a villager of {town}.
+
+The editor writes: we agree.
+
+== letter | mob:creeper
+LETTER: "I AM TIRED OF BEING BLAMED FOR EVERY HOLE"
+-
+
+Sir, there are holes in this county that have nothing to do with me. Some are caves. Some are mines. One is a well. Yet every time, people look at me. I have not exploded in {n:3-9} days and I would like that written down. A green reader.
+
+== letter | mob:sheep
+LETTER: "STOP SHEARING ME IN WINTER"
+-
+
+Sir, every year, as soon as it gets cold, somebody cuts off my wool. In winter! I would like people to do it in summer. A cold sheep near {place}.
+
+== letter | mon:psyduck
+LETTER: "WHAT DAY IS IT"
+-
+
+Sir, what day is it. My head hurts. Yours, a duck.
+
+The editor writes: it is {day}, and we hope your head gets better soon.
+
+== letter |
+LETTER: THE PATH TO {town} IS ALWAYS UPHILL
+-
+
+Sir, I walk to {town} every day, and back again, and it is uphill both ways. I have measured. I want to know who built this road. Poxeon, by the river.
+
+== letter | mon:slowpoke
+LETTER: "HELLO"
+-
+
+Sir, hello. Yours, Slowpoke.
+
+The editor writes: this letter was posted in spring.
+
+== letter |
+LETTER: TOO MANY TORCHES ON THE COAST ROAD
+-
+
+Sir, I am a night walker, and I would like to complain about all the torches people put on the coast road. One cannot see the stars. A reader who would like to stay unnamed and in the dark.
+
+== letter | mob:zombie
+LETTER: "BRAINS"
+-
+
+Sir, brains. Yours sincerely, a zombie near {place}.
+
+The editor writes: we do not have any to spare.
+
+== letter | mon:magikarp
+LETTER: "SPLASH"
+-
+
+Sir, splash. Splash splash. Kind regards, a Magikarp.
+
+The editor writes: we hear you.
+
+== letter |
+LETTER: WHO MOVED MY BED?
+-
+
+Sir, I slept in my bed near {place} on {day}, went out, died a bit, and woke up in a completely different place. My bed is still there. I am not. How does this keep happening? Yours, {player}.
+
+== letter |
+LETTER: "THE CHICKEN SAYS IT IS MY CHICKEN"
+-
+
+Sir, the chicken in my garden says it belongs to me. It does not. I have never seen it before. It lays eggs on my doorstep every five minutes. A confused reader in {town}.
+
+== letter | mon:snorlax
+LETTER: "WHERE IS THE ROAD"
+-
+
+Sir, there used to be a road between my house and the next village. Now there is a big blue animal on it. Is it a road or is it an animal? Please advise. Benny, near {place}.
+
+== letter | mon:pikachu
+LETTER: "DO NOT SQUEEZE"
+-
+
+Sir, I would like to say, once and for all, that I am not a toy. Yours, a yellow reader with cheeks.
+
+== weather |
+WEATHER: CLOUDY WITH A CHANCE OF {mob}
+-
+
+Tomorrow: cloudy in the morning, clearing later. Light rain in the evening. A {mob} or two in the night, as usual. Take a torch.
+
+== weather |
+WEATHER: SUNNY, THEN NOT
+-
+
+Sun in the morning, then a little rain, then the sun again, then thunder for twenty minutes for no reason, then a rainbow. In other words: a normal day in the {world}.
+
+== weather | mon:kyogre/mon:groudon
+WEATHER: WE HAVE STOPPED GUESSING
+-
+
+Our weather office has looked at the clouds, the sea, the old bones of the earth and two angry legends. Forecast: anything.
+
+== weather |
+WEATHER: THUNDER LATE, STAY INDOORS
+-
+
+A storm is expected in the night. Lightning may strike the ground anywhere. Pigs near the storm may change. Do not stand next to a Creeper in a storm. It does not end well.
+
+== weather |
+WEATHER: SNOW IN THE HILLS, RAIN IN THE VALLEYS, NOTHING IN THE DESERT
+-
+
+As always, the desert will be dry. The weather office asks readers to stop writing in to ask why it never rains in the desert. It does not. It never will. That is what a desert is.
+
+== weather |
+WEATHER: CLEAR NIGHT, GOOD FOR STARS AND PHANTOMS
+-
+
+A clear night is coming. The stars will be beautiful. Anyone who has not slept for three days should still go to bed.
+
+== weather | mon:castform
+WEATHER: CASTFORM CHANGES FACE {n:4-12} TIMES IN ONE DAY
+-
+
+Castform, the little weather Pokémon, could not settle on a form on {day}: sun, rain, snow, sun again. The weather office asked it to "pick one". It picked a cloud.
+
+== sport |
+SPORT: THE YEARLY BOAT RACE ENDS IN A DRAW, BOTH BOATS SUNK
+-
+
+The yearly boat race between {town} and the next village ended in a draw on {day}. Both boats hit the same lily pad and broke.
+
+"We will be back," said both captains, wet.
+
+== sport |
+SPORT: THE PARKOUR RECORD IS BROKEN, SO IS THE RUNNER
+-
+
+The record for the jump course over the rooftops of {town} was broken on {day} by a young runner, who also broke an ankle at the last jump. The record stands.
+
+== sport | mob:horse
+SPORT: HORSE JUMPS {n:4-6} BLOCKS, CROWD GOES WILD
+-
+
+A horse at the {town} fair jumped over a wall {n:4-6} blocks high on {day}. Nobody had told it about the wall. It just went.
+
+== sport |
+SPORT: THE SPLEEF CUP: EVERYONE FELL THROUGH
+-
+
+The spleef cup on the snow field at {place} was cancelled when the whole field broke at once. All players fell into the water below. The judges say "it was over too quickly to be called".
+
+== sport | mon:pikachu/mon:eevee/mon:bulbasaur/mon:charmander/mon:squirtle
+SPORT: LOCAL BATTLE CLUB HAS NEW CHAMPION
+-
+
+The battle club of {town} has a new champion after a long final on {day}. The old champion has "promised to come back stronger" and has gone off to train "in a cave, for a while".
+
+== sport |
+SPORT: FISHING CONTEST WON WITH A BOOT
+-
+
+The fishing contest at the lake near {place} was won with a leather boot. Nobody else caught anything at all. "It is a good boot," said the winner.
+
+== sport | mob:goat
+SPORT: GOAT VS GOAT, THE MOUNTAIN CHAMPIONSHIPS
+-
+
+Two goats ran at each other on the peak near {place} for {n:2-6} hours on {day}. Neither fell off. The crowd fell asleep.
+
+== notice |
+LOST: ONE PICKAXE, IRON, "VERY NICE"
+-
+
+Lost on {day} near {place}: one iron pickaxe, well used, with "mine" carved on the handle. Reward: one loaf of bread, and thanks.
+
+== notice |
+FOUND: A LOT OF ROTTEN FLESH
+-
+
+Found in the field near {town}: {n:20-90} pieces of rotten flesh. The owner may collect them from the town hall. Please.
+
+== notice |
+LOST: MY WAY HOME
+-
+
+Last seen on {day} near {place}. If found, please write to the Herald. The adventurer in question has walked in circles for {n:2-5} days.
+
+== notice |
+FOUND: A BOAT IN A TREE
+-
+
+Somebody has left a boat in the oak tree on the hill near {town}. The council asks whoever it was to "please take it down, and to explain".
+
+== notice |
+MISSING: THE SECOND SOCK
+-
+
+The washing line in {town} has, once again, given back only one of every pair. Readers are asked to look for socks in chests, caves and Ender chests.
+
+== notice |
+NOTICE: THE BRIDGE IS CLOSED
+-
+
+The bridge near {place} is closed until further notice, because somebody took {n:3-9} of its blocks "for a house". The council would like the blocks back. The house can stay.
+
+== notice | mob:enderman
+LOST: ONE BLOCK OF GRASS
+-
+
+Lost from the front garden of a house in {town}: one block of grass. Last seen in the hands of a tall dark visitor. Please do not look at him when you ask for it back.
+
+== ad |
+FOR SALE: A NEARLY NEW BED
+Slept in only once. Owner kept waking up somewhere else.
+
+== ad |
+WANTED: ONE BRAVE MINER
+For a short trip into the deep dark. Must be quiet. Must be very, very quiet.
+
+== ad |
+TRAPDOORS, FENCES & GATES: ALL KINDS
+Ask at the carpenter's in {town}. Doors that open both ways, and some that open no way.
+
+== ad |
+THE {town} INN: HOT SOUP, SOFT BEDS
+"Only one zombie this week." Ask for the room with the iron door.
+
+== ad | mon:chansey
+NEED AN EGG? ASK FOR CHANSEY
+Free for those in need. Not for omelettes.
+
+== ad |
+TORCHES BY THE DOZEN
+Never sleep in the dark again. Torches, lanterns and a few candles. Ask for the blind man by the mine.
+
+== ad |
+LESSONS: HOW TO JUMP IN A STRAIGHT LINE
+Our pupils fall off cliffs {n:20-60} percent less.
+
+== ad | mon:magikarp
+MAGIKARP FOR SALE, ONE ONLY
+"This will be the deal of a lifetime." Ask the man at the harbour, he will not be there tomorrow.
+
+== ad |
+BUY A MAP, NEVER GET LOST
+Maps of everywhere you have already been. Maps of everywhere else: coming soon.
+
+== ad |
+LIGHTNING RODS: BECAUSE YOUR HOUSE IS MADE OF WOOD
+Fit one today. Fire is not a good look.
+
+== ad | mob:cat
+CATS TO GIVE AWAY, ONE PER HOUSE
+Keeps the green ones away. Ask at the fish shop.
+
+== ad |
+SPONGES, DRY, FROM THE SEA
+Fresh from the monument. Ask no questions.
+
+== ad | mob:llama
+LLAMA RIDES ALONG THE COAST
+No spitting guaranteed. Mostly.
+
+== ad |
+CLOCK REPAIR: WE FIX ALL CLOCKS
+Except the ones in the Nether. We have tried. They just spin.
+
+== ad |
+ELYTRA LESSONS: THE FIRST ONE IS FREE
+The landing costs extra.
+
+== ad | mon:smeargle
+PAINTING DONE: WALLS, FENCES, ROOFS
+Any colour, as long as it is green. Ask Smeargle.
+
+== ad |
+MILK, FRESH, FOR ALL BAD EFFECTS
+A bucket a day keeps the witches away.
+
+== ad | mob:villager
+GREAT DEALS AT THE LIBRARIAN'S
+One book of mending for only {n:12-40} emeralds. Price may go up if you look at him wrong.
+
+== local |
+{town} COUNCIL VOTES ON NEW FENCE, CANNOT AGREE ON WOOD
+-
+
+The council of {town} met on {day} to vote on a new fence round the well. After {n:3-7} hours it was agreed that there will be a fence. Nobody could agree what kind.
+
+"Oak," said one member. "Spruce," said another. "Birch, for brightness," said a third. The vote was put off until next week. The well, meanwhile, has been fenced in by a farmer, in cobblestone, "to save time".
+
+== local |
+NEW SIGNPOST IN {town} POINTS "THAT WAY"
+-
+
+The new signpost at the crossroads of {town} has gone up. All four arms say "that way". The sign maker says it is "true for all of them".
+
+== local |
+BAKER'S OVEN FINALLY FIXED, TOWN SMELLS OF BREAD AGAIN
+-
+
+After {n:2-6} weeks without fresh bread, {town} has its baker back. The oven was fixed on {day} with a new lump of coal and, the baker says, "a very serious talking-to".
+
+== local |
+WELL IN {town} IS "TOO DEEP," SAY BUCKETS
+-
+
+The buckets of {town} have complained that the new well is too deep. "It takes ages to come back up," said one, wet.
+
+== local |
+CHURCH BELL RINGS BY ITSELF AT MIDNIGHT, PRIEST "NOT WORRIED"
+-
+
+The bell of the church in {town} rang thirteen times at midnight on {day}. Nobody was in the tower. The priest says he is "not worried, it does that".
+
+== local |
+FARMERS SAY THE WHEAT GROWS FASTER WHEN YOU WATCH IT
+-
+
+The farmers of {town} have a theory: the wheat grows faster when someone stands next to it. "If you leave, it stops," said one. "If you come back, it grows." Scholars say this is "how the world works, actually".
+
+== local |
+NEW ROAD TO {place} OPENS, IS "MOSTLY GRAVEL"
+-
+
+The new road to {place} opened on {day}. It is mostly gravel. Several travellers have already fallen through it into a cave.
+
+== local |
+LIBRARY RUNS OUT OF BOOKS, ALL ENCHANTED
+-
+
+The library of {town} has no books left on its shelves. Every one was taken by an adventurer for "enchanting". The librarian says "the stories inside were very good, actually".
+
+== local |
+VILLAGE GETS ITS FIRST STREET LAMP. MOTHS: "FINALLY"
+-
+
+{town} has its first street lamp, a lantern on a fence post. The moths of the village came at once and have not left.
+
+== local |
+DOOR LEFT OPEN IN {town}, THREE ZOMBIES ATTEND MEETING
+-
+
+A meeting of the {town} gardening club had three extra guests on {day} after someone left the door open. "They did not say much," said the chairwoman. "One of them ate the minutes."
+
+== local |
+MAN DIGS STRAIGHT DOWN, IS "FINE," SAYS MAN, FROM THE BOTTOM
+-
+
+A man in {town} dug straight down on {day} against all good advice. A voice from the hole says he is "fine" and "nearly at diamonds". The hole is very deep. The voice is getting quieter.
+
+== local |
+{town} WINS "TIDIEST VILLAGE", NOBODY KNOWS WHO ENTERED
+-
+
+{town} has won the prize for the tidiest village in the {world}. The villagers say they did not enter. The prize is a golden shovel, which they have put in the well.
+
+== local |
+STRANGE LIGHTS SEEN OVER {place}: "PROBABLY A FIREWORK"
+-
+
+Lights in the night sky over {place} on {day} worried people for an hour. The Herald can say they were "probably a firework, or a ghast, or somebody flying very badly".
+
+== local |
+NEW BRIDGE OPENS, OLD BRIDGE "STILL BETTER," SAY LOCALS
+-
+
+The new stone bridge near {place} is open. People in the area say the old wooden one, which burned down, was "nicer, with more character, and also more fire".

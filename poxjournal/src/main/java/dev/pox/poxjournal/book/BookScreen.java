@@ -28,7 +28,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.RotationAxis;
 import org.lwjgl.glfw.GLFW;
-import dev.pox.poxjournal.core.PoxWaypoints;
+import pox.core.api.PoxWaypoints;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -248,6 +248,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			return;
 		}
 		layoutIfNeeded();
+		checkArrivals();
 		geometry();
 		long now = clockTick();
 		lastMx = mx;
@@ -305,9 +306,22 @@ public class BookScreen extends Screen implements Pages.Actions {
 			Quad.rect(g, theme.tex("slip"), x, y - 16, w, 16, 0xFFFFFFFF);
 			Ink.draw(g, flash, it, x + 8, y - 12, theme.ink());
 		}
+		drawGlue(g);
+		drawStampAnim(g);
+		drawSpecies(g, mx, my);
 		if (slip != null) slip.render(g, mx, my, delta);
-		else if (state == State.OPEN && lightbox == null) tooltip(g, mx, my);
+		else if (state == State.OPEN && lightbox == null && species == null) tooltip(g, mx, my);
 		drawLightbox(g, mx, my);
+		if (slip == null && reopenSpecies != null) {
+			species = reopenSpecies;
+			reopenSpecies = null;
+		}
+		// a new paper: tossed onto the (closed) book once it is drawn
+		if (pendingHerald != null && slip == null) {
+			var is = pendingHerald;
+			pendingHerald = null;
+			client.setScreen(new HeraldScreen(this, true, is));
+		}
 	}
 
 	// ------------------------------------------------------------------ the candle in the dark
@@ -1503,6 +1517,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			Quad.hshade(g, r.x + r.w - 2 * s, r.y, 2 * s, r.h, 0x00000000, 0x55000000);
 			vertical(g, leftTabLabel(k), new Rect(r.x + ox, r.y, r.w, r.h));
 		}
+		drawTopTabs(g, spine, mx, my);
 	}
 
 	/** Keys of the left tabs, top to bottom. */
@@ -1510,7 +1525,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 		List<String> l = new ArrayList<>(List.of("find", "settings", "places"));
 		if (Pages.anyPinned()) l.add("pinned");
 		l.add("album");
-		if (dev.pox.poxjournal.Cobble.LOADED) l.add("pokemon");
+		if (dev.pox.poxjournal.Cobble.dex()) l.add("pokemon");
 		l.add("stats");
 		l.add("draw");
 		return l;
@@ -1632,6 +1647,438 @@ public class BookScreen extends Screen implements Pages.Actions {
 		return leftTabRect(spine, 1);
 	}
 
+	// ------------------------------------------------------------------ tabs on the top edge: expeditions, atlas, the Herald, the Long Scroll
+
+	private static final String[] TOP_TABS = {"expeditions", "atlas", "herald", "scroll"};
+
+	private String topTabLabel(String k) {
+		return switch (k) {
+			case "expeditions" -> "Expeditions";
+			case "atlas" -> "Atlas";
+			case "herald" -> "The Herald";
+			default -> "Long Scroll";
+		};
+	}
+
+	private Rect topTabRect(float spine, int i) {
+		// at the outer ends of the pages: the middle above the book stays free for "continue reading" and notes
+		float tw = (pw - 24 * s) / 4f, th = 11 * s;
+		float x = i < 2 ? leftPageX(spine) + 10 * s + i * (tw + 2 * s) : rightPageX(spine) + pw - 10 * s - (4 - i) * tw - (3 - i) * 2 * s;
+		return new Rect(x, pageTop() - th + 1.5f * s, tw, th);
+	}
+
+	private void drawTopTabs(DrawContext g, float spine, int mx, int my) {
+		String section = spreads.get(cur).section;
+		for (int i = 0; i < TOP_TABS.length; i++) {
+			String k = TOP_TABS[i];
+			Rect r = topTabRect(spine, i);
+			boolean active = k.equals(section);
+			boolean hv = slip == null && state == State.OPEN && r.over(mx, my);
+			int col = active ? 0xFFE6CFA0 : hv ? 0xFFF8EED6 : 0xFFF0E2C0;
+			float oy = active ? -2 * s : 0;
+			Quad.rect(g, theme.tex("slip"), r.x, r.y + oy, r.w, r.h - oy, 0.1f, 0.1f, 0.9f, 0.5f, col);
+			Quad.fill(g, r.x, r.y + r.h - 1.5f * s, r.x + r.w, r.y + r.h - 1.5f * s, r.x + r.w, r.y + r.h, r.x, r.y + r.h, 0x33000000);
+			var st = theme.small();
+			float sc = Math.min(1.2f, s);
+			String t = Ink.trim(topTabLabel(k), st, (int) ((r.w - 6 * s) / sc));
+			Ink.draw(g, t, st, r.x + (r.w - Ink.width(t, st) * sc) / 2f, r.y + oy + (r.h - 8 * sc) / 2f + 0.5f * s, theme.ink(), sc);
+			// a new paper waits: a red dot
+			if (k.equals("herald") && dev.pox.poxjournal.herald.Herald.unread() != null)
+				Quad.fill(g, r.x + r.w - 4 * s, r.y + oy + 2 * s, r.x + r.w - 1.5f * s, r.y + oy + 2 * s, r.x + r.w - 1.5f * s, r.y + oy + 4.5f * s,
+					r.x + r.w - 4 * s, r.y + oy + 4.5f * s, 0xFFB3261E);
+		}
+	}
+
+	private boolean clickTopTabs(double mx, double my) {
+		for (int i = 0; i < TOP_TABS.length; i++) {
+			if (!topTabRect(openSpine, i).over(mx, my)) continue;
+			String k = TOP_TABS[i];
+			switch (k) {
+				case "herald" -> client.setScreen(new HeraldScreen(this, false));
+				case "scroll" -> client.setScreen(new LongScrollScreen(this));
+				default -> {
+					if (spreads.get(cur).section.equals(k)) startTurn(todayIndex());
+					else {
+						if (!query.isEmpty()) {
+							query = "";
+							relayout = true;
+							layoutIfNeeded();
+						}
+						startTurn(indexOf(k, 0));
+					}
+				}
+			}
+			sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.6f);
+			return true;
+		}
+		return false;
+	}
+
+	// ------------------------------------------------------------------ the Herald arrives, a piece is glued in, the stamp comes down
+
+	private boolean arrivalsChecked;
+	private dev.pox.poxjournal.herald.Herald.Issue pendingHerald;
+	private long glueAt = -1;
+	private dev.pox.poxjournal.Atlas.Piece gluePiece;
+	private long stampAt = -1;
+	private dev.pox.poxjournal.Expeditions.Expedition stampExp;
+	private static final long GLUE_MS = 2300, STAMP_MS = 1100;
+
+	/** First look after opening: a piece to glue in, an expedition to stamp, a new paper. */
+	private void checkArrivals() {
+		if (arrivalsChecked || !Store.loaded() || Store.readingOther()) return;
+		arrivalsChecked = true;
+		if (dev.pox.poxjournal.Atlas.justGlued != null) {
+			gluePiece = dev.pox.poxjournal.Atlas.justGlued;
+			dev.pox.poxjournal.Atlas.justGlued = null;
+			int i = indexOf("atlas:" + gluePiece.id, 0);
+			if (i >= 0) cur = i;
+			state = State.OPEN;
+			glueAt = animOk() ? clockNow() + 250 : -1;
+			if (glueAt < 0) gluePiece = null;
+			return;
+		}
+		dev.pox.poxjournal.Expeditions.Expedition x = dev.pox.poxjournal.Expeditions.toStamp();
+		if (x != null) {
+			stampExp = x;
+			int i = indexOf("exp:" + x.id, 0);
+			if (i >= 0) cur = i;
+			state = State.OPEN;
+			if (!animOk()) {
+				x.stamped = true;
+				Store.changed();
+				stampExp = null;
+			}
+			return;
+		}
+		if (dev.pox.poxjournal.Config.get().herald) {
+			dev.pox.poxjournal.herald.Herald.ensure();
+			// the new paper is tossed onto the book (else it waits in its tab, marked with a red dot)
+			if (dev.pox.poxjournal.Config.get().heraldToss) pendingHerald = dev.pox.poxjournal.herald.Herald.unread();
+		}
+	}
+
+	@Override
+	public boolean pieceHidden(dev.pox.poxjournal.Atlas.Piece p) {
+		return gluePiece == p && glueAt >= 0;
+	}
+
+	@Override
+	public boolean stampHidden(dev.pox.poxjournal.Expeditions.Expedition x) {
+		return stampExp == x;
+	}
+
+	/** The piece coming down onto the page, pressed flat, taped, its caption written (screen overlay). */
+	private void drawGlue(DrawContext g) {
+		if (gluePiece == null || glueAt < 0 || state != State.OPEN) return;
+		long t = clockNow() - glueAt;
+		if (t < 0) return;
+		boolean last = t >= GLUE_MS;
+		if (last) t = GLUE_MS;
+		float[] r = pages.pieceRect(gluePiece);
+		float lx = leftPageX(openSpine), pt = pageTop();
+		float x = lx + r[0] * s, y = pt + r[1] * s, w = r[2] * s, h = r[3] * s;
+		float drop = Anim.clamp(t / 650f);
+		float e = Anim.out(drop);
+		float scale = Anim.lerp(1.7f, 1f, e);
+		if (t > 650 && t < 820) scale = 1f - 0.03f * (float) Math.sin((t - 650) / 170f * Math.PI);
+		float lift = (1 - e) * height * 0.45f;
+		float rot = Anim.lerp(-11f, 0f, e);
+		if (t >= 650 && !glueSounded[0]) {
+			glueSounded[0] = true;
+			sound(SoundEvents.ITEM_BOOK_PUT, 1.1f);
+		}
+		var m = g.getMatrices();
+		m.push();
+		m.translate(0, 0, 200);
+		// the shadow stays on the page and comes closer
+		float sh = (1 - e) * 18 * s + 2 * s;
+		Quad.fill(g, x + sh, y + sh, x + w + sh, y + sh, x + w + sh, y + h + sh, x + sh, y + h + sh, Quad.alpha(0x55000000, 0.4f + 0.6f * e));
+		m.push();
+		m.translate(x + w / 2, y + h / 2 - lift, 0);
+		m.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(rot));
+		m.scale(scale * s, scale * s, 1);
+		m.translate(-r[2] / 2, -r[3] / 2, 0);
+		Pages.drawPiece(g, gluePiece, 0, 0, r[2], r[3], 1f, false);
+		m.pop();
+		// the tape: two strips, one after the other
+		m.push();
+		m.translate(lx, pt, 0);
+		m.scale(s, s, 1);
+		int strips = t < 850 ? 0 : t < 1150 ? 1 : 2;
+		if (strips >= 1 && !glueSounded[1]) {
+			glueSounded[1] = true;
+			sound(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.3f);
+		}
+		if (strips >= 2 && !glueSounded[2]) {
+			glueSounded[2] = true;
+			sound(SoundEvents.UI_CARTOGRAPHY_TABLE_TAKE_RESULT, 1.5f);
+		}
+		if (strips > 0) Pages.tapes(g, gluePiece, r[0], r[1], r[2], r[3], strips, 1f);
+		// the caption, written letter by letter
+		if (t > 1350) {
+			String cap = gluePiece.caption.isEmpty() ? "" : gluePiece.caption;
+			int n = (int) Math.min(cap.length(), (t - 1350) / 900f * cap.length() + 1);
+			String part = Ink.trim(cap, theme.hand(), pages.innerW()).substring(0, Math.min(n, Ink.trim(cap, theme.hand(), pages.innerW()).length()));
+			float cw0 = Ink.width(Ink.trim(cap, theme.hand(), pages.innerW()), theme.hand());
+			Ink.draw(g, part, theme.hand(), pages.leftX() + (pages.innerW() - cw0) / 2f, r[1] + r[3] + 12, theme.blueInk());
+		}
+		m.pop();
+		m.pop();
+		if (last) {
+			// done: the page draws it from the next frame on
+			gluePiece = null;
+			glueAt = -1;
+			snapsReady = false;
+		}
+	}
+
+	private final boolean[] glueSounded = new boolean[3];
+
+	/** The stamp of a finished expedition comes down on the right page (screen overlay). */
+	private void drawStampAnim(DrawContext g) {
+		if (stampExp == null || state != State.OPEN) return;
+		if (spreads.get(cur).key.equals("exp:" + stampExp.id) && stampAt < 0) stampAt = clockNow() + 350;
+		if (stampAt < 0) return;
+		long t = clockNow() - stampAt;
+		if (t < 0) return;
+		if (t >= STAMP_MS) {
+			stampExp.stamped = true;
+			Store.changed();
+			stampExp = null;
+			stampAt = -1;
+			snapsReady = false;
+			// this frame still from here (the page draws it from the next one on)
+			t = STAMP_MS;
+		}
+		float k = Anim.clamp(t / 320f);
+		float e = Anim.in(k);
+		if (k >= 1 && !stampSounded) {
+			stampSounded = true;
+			sound(SoundEvents.BLOCK_WOOD_PLACE, 0.7f);
+		}
+		float rx = rightPageX(openSpine), pt = pageTop();
+		float size = 60;
+		float sx = pages.rightX() + pages.innerW() - 58, sy = pages.H - pages.bottom - 62;
+		var m = g.getMatrices();
+		m.push();
+		m.translate(rx + (sx + size / 2) * s, pt + (sy + size / 2) * s, 220);
+		float sc = Anim.lerp(2.4f, 1f, e);
+		// a little shake when it hits
+		if (k >= 1 && t < 470) m.translate((float) Math.sin(t * 0.3) * 0.8f * s, 0, 0);
+		m.scale(sc * s, sc * s, 1);
+		Pages.stamp(g, -size / 2, -size / 2, size, 0.2f + 0.8f * e);
+		m.pop();
+	}
+
+	private boolean stampSounded;
+
+	// ------------------------------------------------------------------ the Pokédex card
+
+	private String species;
+	private long speciesAt;
+
+	@Override
+	public void openSpecies(String id) {
+		species = id;
+		speciesAt = System.currentTimeMillis();
+		sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.5f);
+	}
+
+	private Rect speciesRect() {
+		float w = Math.min(width * 0.62f, 300 * Math.max(1, s * 0.9f)), h = Math.min(height * 0.8f, w * 0.68f);
+		return new Rect((width - w) / 2, (height - h) / 2, w, h);
+	}
+
+	private void drawSpecies(DrawContext g, int mx, int my) {
+		if (species == null || !Store.loaded()) return;
+		dev.pox.poxjournal.Dex.Info i = Store.data().dex.get(species);
+		if (i == null) {
+			species = null;
+			return;
+		}
+		g.fill(0, 0, width, height, 0x99000000);
+		Rect r = speciesRect();
+		var m = g.getMatrices();
+		m.push();
+		m.translate(0, 0, 400);
+		float k = Math.max(1, s * 0.9f);
+		Quad.rect(g, theme.tex("slip"), r.x - 4, r.y - 4, r.w + 8, r.h + 8, 0.05f, 0.1f, 0.95f, 0.9f, 0xFFF4EAD0);
+		var title = theme.title();
+		var it = theme.italic();
+		var body = theme.body();
+		var hand = theme.hand();
+		float pad = 12 * k;
+		// left: the model in an ink frame
+		float box = Math.min(r.h - 2 * pad - 14 * k, r.w * 0.42f);
+		float bx = r.x + pad, by = r.y + pad + 12 * k;
+		Pages.penLine(g, bx, by, bx + box, by, 0.8f * k, theme.ink());
+		Pages.penLine(g, bx, by + box, bx + box, by + box, 0.8f * k, theme.ink());
+		Pages.penLine(g, bx, by, bx, by + box, 0.8f * k, theme.ink());
+		Pages.penLine(g, bx + box, by, bx + box, by + box, 0.8f * k, theme.ink());
+		m.pop();
+		boolean drawn = dev.pox.poxjournal.Dex.drawModel(g, i, (int) (bx + 3), (int) (by + 3), (int) (box - 6));
+		m.push();
+		m.translate(0, 0, 500);
+		if (!drawn) {
+			String q = "?";
+			Ink.draw(g, q, title, bx + box / 2 - Ink.width(q, title) * k, by + box / 2 - 10 * k, Quad.alpha(theme.faded(), 0.6f), 2 * k);
+			String n2 = dev.pox.poxjournal.Cobble.LOADED ? "no picture of it" : "Cobblemon is not here";
+			Ink.draw(g, n2, it, bx + (box - Ink.width(n2, it) * k) / 2, by + box - 14 * k, theme.faded(), k);
+		}
+		String no = i.no > 0 ? "No. " + String.format(Locale.ROOT, "%03d", i.no) : "";
+		Ink.draw(g, no, it, bx, r.y + pad - 2 * k, theme.faded(), k);
+		// right: the name and what the journal knows
+		float tx = bx + box + pad, tw = r.x + r.w - pad - tx;
+		float ty = r.y + pad;
+		Ink.draw(g, Ink.trim(i.name, title, (int) (tw / (theme.titleScale() * k))), title, tx, ty, theme.ink(), theme.titleScale() * k);
+		ty += 22 * k;
+		List<String[]> rows = new ArrayList<>();
+		if (i.seen > 0) rows.add(new String[] {"First met", Pages.shortDate(i.seen)});
+		if (i.dim != null && !i.biome.isEmpty()) rows.add(new String[] {"Where", i.biome});
+		if (i.dim != null) rows.add(new String[] {"At", i.x + " " + i.y + " " + i.z});
+		rows.add(new String[] {"Met", i.count <= 1 ? "once" : i.count + " times"});
+		rows.add(new String[] {"Caught", i.caught > 0 ? Pages.shortDate(i.caught) : "not yet"});
+		if (i.shiny) rows.add(new String[] {"Shiny", "seen one!"});
+		for (String[] row : rows) {
+			Ink.draw(g, row[0], it, tx, ty, theme.faded(), k);
+			String v = Ink.trim(row[1], body, (int) ((tw - 56 * k) / k));
+			Ink.draw(g, v, body, tx + 56 * k, ty, theme.ink(), k);
+			ty += 11 * k;
+		}
+		if (i.caught > 0) Pages.stampRing(g, r.x + r.w - pad - 26 * k, r.y + pad + 2 * k, 24 * k, theme.redInk());
+		// the note
+		ty += 4 * k;
+		String note = i.note.isEmpty() ? "write about it…" : i.note;
+		List<String> nl = Ink.wrap(note, hand, (int) (tw / k));
+		boolean hvNote = mx >= tx && mx < tx + tw && my >= ty - 2 && my < ty + Math.max(1, nl.size()) * 11 * k;
+		for (int n = 0; n < nl.size() && ty + n * 11 * k < r.y + r.h - 24 * k; n++)
+			Ink.draw(g, nl.get(n), hand, tx, ty + n * 11 * k, i.note.isEmpty() ? (hvNote ? theme.redInk() : theme.faded()) : theme.blueInk(), k);
+		speciesNote = new Rect(tx, ty - 2, tw, Math.max(1, nl.size()) * 11 * k);
+		// links
+		String[] links = i.dim != null && pox.core.api.PoxMapMarks.canShow() ? new String[] {"where it was met, on the map", "close"} : new String[] {"close"};
+		float lx = r.x + r.w - pad;
+		float ly = r.y + r.h - pad - 6 * k;
+		speciesLinks.clear();
+		for (int n = links.length - 1; n >= 0; n--) {
+			float lw = Ink.width(links[n], it) * k;
+			lx -= lw;
+			boolean hv = mx >= lx && mx < lx + lw && my >= ly - 2 && my < ly + 10 * k;
+			Ink.draw(g, links[n], it, lx, ly, hv ? theme.redInk() : theme.ink(), k);
+			Ink.underline(g, lx, ly + 9 * k, lw, Quad.alpha(theme.ink(), hv ? 0.9f : 0.35f));
+			speciesLinks.add(0, new Rect(lx, ly - 2, lw, 12 * k));
+			lx -= 12 * k;
+		}
+		m.pop();
+	}
+
+	private Rect speciesNote;
+	private final List<Rect> speciesLinks = new ArrayList<>();
+
+	private boolean clickSpecies(double mx, double my) {
+		if (species == null) return false;
+		dev.pox.poxjournal.Dex.Info i = Store.loaded() ? Store.data().dex.get(species) : null;
+		String id = species;
+		if (i != null && speciesNote != null && speciesNote.over(mx, my)) {
+			askText("About " + i.name, "a few words for its page", i.note, v -> {
+				i.note = v.trim();
+				Store.changed();
+			});
+			species = null;
+			reopenSpecies = id;
+			return true;
+		}
+		for (int n = 0; n < speciesLinks.size(); n++) {
+			if (!speciesLinks.get(n).over(mx, my)) continue;
+			if (n == 0 && speciesLinks.size() == 2 && i != null) {
+				species = null;
+				if (!pox.core.api.PoxMapMarks.show(i.dim, i.x, i.y, i.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(i.dim));
+				return true;
+			}
+		}
+		if (!speciesRect().over(mx, my) || !speciesLinks.isEmpty() && speciesLinks.get(speciesLinks.size() - 1).over(mx, my)) species = null;
+		return true;
+	}
+
+	/** After writing a note on a card the card comes back. */
+	private String reopenSpecies;
+
+	// ------------------------------------------------------------------ actions of the new sections
+
+	@Override
+	public void turnTo(String key) {
+		int i = indexOf(key, 0);
+		if (i >= 0) startTurn(i);
+	}
+
+	@Override
+	public void startExpedition() {
+		askText("Set out on an expedition", "a name for it, e.g. \"To the Ice Spikes\" - it starts where you stand", "", v -> {
+			dev.pox.poxjournal.Expeditions.Expedition x = dev.pox.poxjournal.Expeditions.start(v);
+			if (x == null) return;
+			relayout = true;
+			layoutIfNeeded();
+			turnTo("exp:" + x.id);
+			note("Good luck on the road! The compass on the screen points home.");
+		});
+	}
+
+	@Override
+	public void endExpedition(dev.pox.poxjournal.Expeditions.Expedition x) {
+		slip = new Slip("End the expedition?", "\"" + x.name + "\" ends here (it ends by itself when you are home again).", null, null);
+		slip.yes = "end it";
+		slip.no = "go on";
+		slip.onYes = () -> {
+			dev.pox.poxjournal.Expeditions.finish(x, false);
+			relayout = true;
+		};
+		slip.init();
+	}
+
+	@Override
+	public void renameExpedition(dev.pox.poxjournal.Expeditions.Expedition x) {
+		askText("Name of the expedition", "", x.name, v -> {
+			if (v.isBlank()) return;
+			x.name = v.trim();
+			Store.changed();
+		});
+	}
+
+	@Override
+	public void noteExpedition(dev.pox.poxjournal.Expeditions.Expedition x) {
+		askText("About " + x.name, "how it was - a few words", x.note, v -> {
+			x.note = v.trim();
+			Store.changed();
+		});
+	}
+
+	@Override
+	public void captionPiece(dev.pox.poxjournal.Atlas.Piece p) {
+		askText("A caption for the piece", "e.g. \"Home valley\" - empty: where it is", p.caption, v -> {
+			p.caption = v.trim();
+			Store.changed();
+		});
+	}
+
+	@Override
+	public void showPiece(dev.pox.poxjournal.Atlas.Piece p) {
+		if (!pox.core.api.PoxMapMarks.show(p.dim, (p.x0 + p.x1) / 2, 64, (p.z0 + p.z1) / 2))
+			note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(p.dim));
+	}
+
+	@Override
+	public void removePiece(dev.pox.poxjournal.Atlas.Piece p) {
+		slip = new Slip("Take the piece out?", "\"" + p.title() + "\" leaves the atlas for good.", null, null);
+		slip.yes = "take it out";
+		slip.no = "keep it";
+		slip.onYes = () -> {
+			dev.pox.poxjournal.Atlas.remove(p);
+			relayout = true;
+			startTurn(indexOf("atlas", 0));
+		};
+		slip.init();
+	}
+
 	// ------------------------------------------------------------------ turning pages
 
 	/** Where the reader came from before jumping (Backspace / the mouse's back button goes there again). */
@@ -1684,6 +2131,11 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	private boolean handOn() {
 		return Config.get().hand && !Config.get().calm && client.player != null;
+	}
+
+	/** Animations are wanted (not the calm book). */
+	static boolean animOk() {
+		return Config.get().animOpen && !Config.get().calm;
 	}
 
 	private static boolean animPages() {
@@ -2072,6 +2524,8 @@ public class BookScreen extends Screen implements Pages.Actions {
 	@Override
 	public boolean mouseClicked(double mx, double my, int button) {
 		if (lightbox != null) return clickLightbox(mx, my);
+		if (slip == null && clickSpecies(mx, my)) return true;
+		if (glueAt >= 0 || stampAt >= 0) return true;
 		if (slip != null) return slip.click(mx, my, button);
 		if (button == 3 && state == State.OPEN) {
 			goBack();
@@ -2131,6 +2585,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 	private boolean clickOpen(double mx, double my, int button) {
 		float spine = openSpine, pt = pageTop();
 		Pages.Spread sp = spreads.get(cur);
+		if (button == 0 && clickTopTabs(mx, my)) return true;
 		// ribbons for the kinds
 		Kind[] ks = Kind.values();
 		for (int i = 0; i < ks.length; i++) {
@@ -2515,6 +2970,10 @@ public class BookScreen extends Screen implements Pages.Actions {
 			slip = null;
 			return;
 		}
+		if (species != null) {
+			species = null;
+			return;
+		}
 		boolean anim = animOpen() && Store.loaded() && (state == State.OPEN);
 		if (anim) {
 			setState(State.CLOSING);
@@ -2772,7 +3231,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	@Override
 	public void moveHud() {
-		dev.pox.poxjournal.core.PoxHud.openEditor(this);
+		pox.core.api.PoxHud.openEditor(this);
 	}
 
 	@Override
@@ -2824,6 +3283,14 @@ public class BookScreen extends Screen implements Pages.Actions {
 		m.optionActions.add(() -> savePicture = true);
 		m.options.add("look for another day (calendar)");
 		m.optionActions.add(() -> calendar(day));
+		if (day.equals(LocalDate.now()) && !Store.readingOther()) {
+			var run = dev.pox.poxjournal.Expeditions.current();
+			m.options.add(run == null ? "set out on an expedition from here" : "end the expedition \"" + run.name + "\"");
+			m.optionActions.add(() -> {
+				if (run == null) startExpedition();
+				else endExpedition(run);
+			});
+		}
 		m.options.add("tear the day out");
 		m.optionActions.add(() -> tearOutDay(day));
 		m.init();
@@ -2893,7 +3360,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	@Override
 	public void showOnMap(Entry e) {
-		if (!dev.pox.poxjournal.core.PoxMapMarks.show(e.dim, e.x, e.y, e.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(e.dim));
+		if (!pox.core.api.PoxMapMarks.show(e.dim, e.x, e.y, e.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(e.dim));
 	}
 
 	@Override

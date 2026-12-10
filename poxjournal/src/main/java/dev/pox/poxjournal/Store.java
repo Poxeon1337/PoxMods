@@ -3,7 +3,7 @@ package dev.pox.poxjournal;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
-import dev.pox.poxjournal.core.PoxWorld;
+import pox.core.api.PoxWorld;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,7 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * The journal of the current world / server: config/poxjournal/worlds/&lt;key&gt;.json (key from the shared code
+ * The journal of the current world / server: config/poxjournal/worlds/&lt;key&gt;.json (key from PoxCore
  * {@link PoxWorld}, the same as the to-do lists). Entries are kept until the player deletes them. Saved a few seconds
  * after a change and when leaving.
  */
@@ -71,6 +71,20 @@ public final class Store {
 		public Set<String> seenRare = new HashSet<>();
 		/** The book was last open at this double page (key + "#n"). */
 		public String lastPage = "";
+		/** Creatures met ("mob:creeper", "mon:kyogre") -> when first (ms). */
+		public Map<String, Long> met = new HashMap<>();
+		/** Pokédex: species id -> what the journal knows of it. */
+		public Map<String, Dex.Info> dex = new HashMap<>();
+		/** Expeditions, oldest first. */
+		public List<Expeditions.Expedition> expeditions = new ArrayList<>();
+		/** Map pieces glued into the atlas, oldest first. */
+		public List<Atlas.Piece> atlas = new ArrayList<>();
+		/** The Herald: printed issues ("2026-W49" -> issue). */
+		public Map<String, dev.pox.poxjournal.herald.Herald.Issue> herald = new HashMap<>();
+		/** Stories already printed (newest last; the Herald takes others first). */
+		public List<String> heraldUsed = new ArrayList<>();
+		/** The newest issue already read ("" = none): a newer one arrives with a toss onto the book. */
+		public String heraldRead = "";
 	}
 
 	/** One real day's measurements. */
@@ -94,6 +108,8 @@ public final class Store {
 		public int kills;
 		/** Folded up: only the head and a count. */
 		public boolean folded;
+		/** Creatures met on this day ("mob:creeper", "mon:kyogre"). */
+		public Set<String> met = new HashSet<>();
 	}
 
 	/** A line drawn on a page: tool ("pencil", "ink", "blue", "red"), width and points (page units, x y x y ...). */
@@ -356,7 +372,23 @@ public final class Store {
 			if (x.name == null) x.name = "";
 			if (x.route == null) x.route = new HashMap<>();
 			if (x.flowers == null) x.flowers = new ArrayList<>();
+			if (x.met == null) x.met = new HashSet<>();
 		}
+		if (d.met == null) d.met = new HashMap<>();
+		if (d.dex == null) d.dex = new HashMap<>();
+		if (d.expeditions == null) d.expeditions = new ArrayList<>();
+		for (Expeditions.Expedition x : d.expeditions) x.fix();
+		if (d.atlas == null) d.atlas = new ArrayList<>();
+		for (Atlas.Piece x : d.atlas) x.fix();
+		if (d.herald == null) d.herald = new HashMap<>();
+		for (dev.pox.poxjournal.herald.Herald.Issue i : d.herald.values()) {
+			if (i.sayings == null) i.sayings = new ArrayList<>();
+			if (i.stories == null) i.stories = new ArrayList<>();
+			if (i.numbers == null) i.numbers = new java.util.LinkedHashMap<>();
+			if (i.lead == null) i.lead = new dev.pox.poxjournal.herald.Herald.Article();
+		}
+		if (d.heraldUsed == null) d.heraldUsed = new ArrayList<>();
+		if (d.heraldRead == null) d.heraldRead = "";
 		if (d.mainWorld == null) d.mainWorld = "";
 		if (d.torn == null) d.torn = new HashSet<>();
 		if (d.drawings == null) d.drawings = new HashMap<>();

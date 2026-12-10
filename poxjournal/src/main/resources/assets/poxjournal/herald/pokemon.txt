@@ -1,0 +1,976 @@
+# The Overworld Herald - stories about Pokemon.
+#
+# A story starts with "== <section> | <needs>". needs: what the player must have met, space separated; "a/b" = one of
+# them. mon:<id> = a Pokemon (Cobblemon id, letters and digits), mob:<id> = a Minecraft mob. Empty = always.
+# Next line: the headline. Next: the small line under it ("-" = none). Then the text; an empty line starts a new
+# paragraph. Placeholders: {player} {world} {n:a-b} {pick:a|b|c} {mob} {mon} {place} {biome} {town} {day} {reporter}
+
+== feud | mon:kyogre mon:groudon
+KYOGRE FILES {n:41-97}TH NOISE COMPLAINT AGAINST GROUDON
+"He hums lava at night," says the sea. "That is my snoring," says the land.
+
+The long quarrel between the two oldest neighbours of the {world} reached the parish council again this week. Kyogre, who has lived in the deep end of the map since before maps, handed in a complaint of {n:12-40} pages, most of them wet.
+
+"Every night it is the same," the ocean told the Herald. "Rumble, rumble, little eruption, rumble. I have not slept since the last ice age. I am the sea. I should be calm. Look at me." The Herald looked. There were waves.
+
+Groudon called the complaint "a cold front with a lawyer" and said he would raise the matter, and possibly a small continent, at the next meeting.
+
+== feud | mon:kyogre mon:groudon
+BEACH TOWEL DISPUTE ENDS IN NEW ISLAND
+-
+
+What started as an argument over a beach towel ended on {day} with a brand new island off the coast near {place}.
+
+Witnesses say Groudon laid his towel "exactly where the land stops" early in the morning. Kyogre, who considers the beach "basically sea that has given up", moved the waterline forty blocks inland during lunch. Groudon then moved the land back. And a bit more.
+
+The island, about the size of a village, is now offered for rent. The landlord could not agree whose it is. Both say it is too wet and too dry.
+
+== feud | mon:kyogre mon:groudon mon:rayquaza
+RAYQUAZA CALLED IN AGAIN: "I AM NOT A BABYSITTER"
+The sky dragon was woken for the {n:3-9}th time this month
+
+Rayquaza, who lives in the upper air and asks only to be left alone, descended on {day} to separate the land and the sea for what the dragon called "honestly, the last time".
+
+"Thousands of years," said Rayquaza, coiled over the bay. "Thousands of years I have done this. Rain on one side, sun on the other, and I come down and say the same words. Stop it. Go to your rooms. You are continents."
+
+Both parties were sent back to their caves. Each said the other started it. Rayquaza has asked the Herald to print that it is "on holiday until further notice, in the ozone, with the phone off".
+
+== feud | mon:kyogre mon:groudon
+WEATHER FORECAST CANCELLED: "WE GIVE UP"
+-
+
+The Herald's weather office has stopped forecasting for the coast. The reason, in the words of our weatherman: "Kyogre and Groudon".
+
+On {day} morning it was raining so hard that fish were seen swimming up the stairs of the {town} lighthouse. By noon the sun was so strong that the same fish were dry, crisp and, according to a local cat, "very good".
+
+Readers who want to know the weather are asked to look out of the window, and then, to be safe, look again.
+
+== feud | mon:kyogre mon:groudon
+GROUDON SENDS BIRTHDAY CARD. KYOGRE: "IT WAS ON FIRE"
+-
+
+Friends of the two hoped that this year would be different. Groudon, they say, really tried. He made the card himself, from basalt, and wrote "happy birthday, wet one" in his best handwriting.
+
+The card arrived at the bottom of the sea glowing orange and boiled a small area of ocean. Kyogre has called it "an attack with a greeting on it".
+
+"I was being nice," said Groudon. "It is not my fault that everything I touch turns into land."
+
+== feud | mon:kyogre mon:groudon
+SEA AND LAND IN FENCE ROW
+The fence lasted eleven minutes
+
+A fence built on {day} to mark where the sea ends and the land begins is gone again. The builder, a villager from {town}, says he did "everything right": posts every block, a gate, even a sign saying PLEASE.
+
+Within minutes the fence stood in water. A minute later it stood on a mountain. At the end it stood in a lake of lava, which, the villager points out, is not good for fences.
+
+He has now been paid for the fence twice, once by each side, and says he will "build many more fences".
+
+== feud | mon:dialga mon:palkia
+TIME AND SPACE STILL NOT TALKING
+-
+
+Dialga, who looks after time, and Palkia, who looks after space, did not speak to each other again this week.
+
+The problem, according to a source close to both, is that Dialga says Palkia is "always late", and Palkia says Dialga is "always in the way". Both are of course right, which is what makes it so hard.
+
+A meeting was planned for {day}, but Dialga turned up yesterday and Palkia turned up somewhere else.
+
+== feud | mon:reshiram mon:zekrom
+DRAGON TWINS ARGUE OVER "TRUTH" AND "IDEALS" AGAIN
+Mother: "You are the same dragon"
+
+Reshiram, who believes in truth, and Zekrom, who believes in ideals, had their weekly argument on {day} over who had been right about the last argument.
+
+Reshiram said the facts were on his side. Zekrom said that facts were not the point and that he had a dream. The argument lasted {n:4-11} hours and burned down a small forest and power line, one each.
+
+Long-time readers will know the two were once a single dragon. "Honestly," said a neighbour, "they should get back together. It was quieter."
+
+== feud | mon:zangoose mon:seviper
+ZANGOOSE AND SEVIPER: NO PEACE AT ROUTE CROSSING
+-
+
+Police were called to a crossing near {place} on {day} after Zangoose and Seviper met again. As every school child knows, the two have been fighting since about the beginning of time, and nobody remembers why.
+
+"He looked at me," said Seviper.
+
+"He has always looked at me," said Zangoose. "His whole family looks at me."
+
+Both were sent home. The officer on duty said the paperwork for these two "now fills a whole chest" and asked them, with feeling, to move to different biomes.
+
+== feud | mon:heatmor mon:durant
+HEATMOR BANNED FROM ANT CONVENTION
+-
+
+The yearly Durant Convention went ahead on {day} without its most famous visitor. Heatmor, who says he is "just interested in ants", was not allowed in.
+
+The convention's head, a Durant, said: "He came last year with a fork and napkin. He said it was his good luck fork."
+
+Heatmor has said he is "deeply hurt" and will hold his own convention next week. It will be called "The Ant Appreciation Society" and has a buffet.
+
+== feud | mon:sawk mon:throh
+SAWK AND THROH: KARATE OR JUDO, THE DEBATE GOES ON
+-
+
+The two fighting monks met at the dojo near {town} for their yearly friendly match. It was not friendly.
+
+Throh says throwing is the noblest art. Sawk says hitting is. After {n:2-6} hours, both were lying on the mat and said the other one had won, out of politeness, and then they started fighting about that.
+
+== feud | mon:lunatone mon:solrock
+SUN ROCK AND MOON ROCK STILL NOT ON THE SAME SHIFT
+-
+
+Solrock works days. Lunatone works nights. They share a cave near {place} and have not seen each other awake for {n:3-12} years.
+
+"He leaves crumbs," Lunatone wrote in a note on the fridge.
+
+"I am a rock. I do not eat," wrote Solrock under it. "Those are pebbles. They are my cousins."
+
+== feud | mon:mew mon:mewtwo
+MEWTWO ASKS MEW TO STOP SAYING "YOU HAVE MY EYES"
+-
+
+At a family dinner on {day}, Mewtwo, the famous clone, asked Mew, the original, to stop telling everyone that they "have the same eyes".
+
+"We do not have the same eyes," said Mewtwo. "I was made in a laboratory. I am the strongest Pokémon there is. I have a cape."
+
+"Aww," said Mew, and floated in a circle.
+
+== feud | mon:plusle mon:minun
+PLUSLE AND MINUN OPEN BATTERY SHOP, CLOSE IT AGAIN
+-
+
+The cheerleading twins opened a battery shop in {town} on {day}. It closed the same afternoon.
+
+The problem was the till. Plusle put money in. Minun took it out. Asked about it, Minun said: "I am minus. It is literally my whole thing."
+
+== feud | mon:latios mon:latias
+LATIOS AND LATIAS: "SHE KEEPS BORROWING MY INVISIBILITY"
+-
+
+Latios, the fast one, has asked his sister to stop borrowing his trick of bending light to become invisible.
+
+"Every time I want to be invisible, it is already in use," he said. "I go out invisible and find out I am not, and there I am, flying over the village, very visible, looking silly."
+
+Latias said she "has no idea what he means" and then could not be found.
+
+== feud | mon:raikou mon:entei mon:suicune
+THE THREE DOGS STILL ARGUE ABOUT WHO WAS SAVED FIRST
+-
+
+The legendary beasts Raikou, Entei and Suicune have run across the land for hundreds of years. The legend says a great bird brought them back to life after a tower burned down. This week they had their usual argument about the order.
+
+"Me first, obviously," said Raikou. "Lightning is fast."
+
+"I am fire, the tower was on fire, it was my moment," said Entei.
+
+Suicune said nothing and cleaned a lake, which the other two found very annoying.
+
+== feud | mon:hooh mon:lugia
+SKY BIRD AND SEA BIRD IN TOWER DISPUTE
+-
+
+Ho-Oh and Lugia, the two great birds of old, are arguing about a tower again. Long ago each had one. One tower burned down. Nobody wants to talk about whose fault that was.
+
+Ho-Oh says Lugia's wings cause storms that last forty days. Lugia says Ho-Oh "leaves rainbows everywhere and does not clean up".
+
+The local council has asked both to please, please not build any more towers.
+
+== feud | mon:groudon
+GROUDON RAISES NEW MOUNTAIN "BY ACCIDENT"
+-
+
+Residents near {place} woke on {day} to find a mountain where their garden used to be. The mountain is warm.
+
+Groudon, who has the power to raise land, says it was an accident. "I stretched," he told the Herald. "Everyone stretches in the morning. Mine just comes with continents."
+
+The residents have been given a new garden on top of the mountain. It has a nice view and the tomatoes grow very fast.
+
+== feud | mon:kyogre
+KYOGRE CRITICISED FOR "TOO MUCH RAIN"
+-
+
+A petition with {n:200-900} signatures was handed to Kyogre on {day} asking for "a bit less rain, maybe on weekends".
+
+Kyogre, who is said to be able to make the seas grow with a heavy storm, read the petition carefully, said it was "very moving", and then it rained so hard that the paper melted.
+
+== society | mon:snorlax
+SNORLAX BLOCKS ROAD FOR {n:2-9}TH DAY
+"He is not in the way," says Snorlax's friend. "The road is in his way."
+
+Traffic between {town} and the coast stopped again this week as a Snorlax decided that the middle of the main road was "the best spot".
+
+Snorlax, who eats several hundred kilos of food a day and does not mind if it has gone off, was last seen awake on {day} for "about six minutes, for lunch".
+
+Travellers are asked to go round, play him a flute, or bring a picnic and join in.
+
+== society | mon:snorlax
+LOCAL BAKERY RUNS OUT OF EVERYTHING
+-
+
+The bakery in {town} sold out by nine o'clock on {day}. All of it. To one customer.
+
+"He was very polite," said the baker. "He said 'all of it, please', ate it at the counter, and fell asleep in the doorway. We could not get out until three."
+
+The bakery has since put up a sign: ONE LOAF PER SNORLAX.
+
+== society | mon:slowpoke
+SLOWPOKE FINALLY NOTICES LAST WEEK'S RAIN
+-
+
+A Slowpoke sitting by the river near {place} noticed on {day} that it had rained last week.
+
+"Oh," it said. Then, a while later: "Wet."
+
+Slowpoke are known to feel things about five seconds after they happen, and some say a lot later. This one has been fishing with its tail since spring and has not caught anything, but says it is "fine with it".
+
+== society | mon:slowpoke mon:slowbro
+SLOWBRO: "THE SHELLDER ON MY TAIL IS NOT A HAT"
+-
+
+Slowbro would like everyone to know that the Shellder biting its tail is a partner and not "a funny hat on the wrong end".
+
+"It bit me once while I was fishing," said Slowbro. "And then it just never let go. We have been together for years. I think it is love. Or it is stuck."
+
+The Shellder could not be reached for comment, as it was busy.
+
+== society | mon:psyduck
+PSYDUCK'S HEADACHE NOW IN ITS {n:3-14}TH WEEK
+-
+
+Doctors in {town} say there is still nothing to be done about the headache of a local Psyduck, who has held its head and stared at nothing since early spring.
+
+Psyduck are known to unleash strange powers when the headache gets very bad, and then forget they did it. Last {day} the duck lifted a whole barn three blocks into the air, put it down again a bit to the left and asked what had happened.
+
+The farmer says the barn is "actually better there".
+
+== society | mon:magikarp
+MAGIKARP STILL SPLASHING, STILL NOTHING HAPPENING
+-
+
+The Herald visited the pond near {place} to report on a Magikarp which has been splashing for {n:4-40} days without a pause.
+
+"Nothing happens," said our reporter, who watched for an hour. "It splashes. It lands. It splashes again."
+
+Experts say Magikarp is one of the weakest Pokémon there is, but warn: "Be nice to them. They do not stay small. And they remember."
+
+== society | mon:gyarados
+GYARADOS STILL ANGRY ABOUT CHILDHOOD
+-
+
+A Gyarados in the lake near {town} has once again flooded the fishing jetty in a fit of rage.
+
+Friends say the problem is old. "Years of splashing," said one. "Everybody laughed. Everybody said 'it does nothing'. And now? Now he does something. A lot of something."
+
+Fishermen are asked not to say the word "splash" near the lake.
+
+== society | mon:magikarp mon:gyarados
+"I WAS SMALL ONCE TOO," GYARADOS TELLS MAGIKARP SUPPORT GROUP
+-
+
+The Magikarp Support Group of {town} had a special guest on {day}: a fully grown Gyarados, who talked about the old days.
+
+"I know how you feel," he told the group, who were all splashing. "People laugh. People say you are useless. But one day, you wake up and you are a sea serpent and it is your turn."
+
+The group splashed in what may have been applause.
+
+== society | mon:alakazam
+ALAKAZAM WINS QUIZ NIGHT, IS ASKED TO LEAVE
+-
+
+The quiz night at the {town} inn ended early on {day} after Alakazam answered every question before it was asked.
+
+Alakazam is said to have a brain that keeps growing and a memory of everything it has ever seen. "It is not fair," said the team that came second. "He knew the answers. He knew the questions. He knew what we were going to have for dinner."
+
+Alakazam has offered to hold the quiz himself next time. Nobody has said yes yet.
+
+== society | mon:spoink
+SPOINK STILL BOUNCING, ASKS FOR SOFTER FLOORS
+-
+
+Spoink, the little pig who must keep bouncing to keep its heart going, has asked the council of {town} for "softer floors, please, anywhere".
+
+"I have been bouncing since I hatched," said Spoink, bouncing. "Do you know what it is like to bounce on cobblestone? Every day? Of course you don't. You just walk. Lucky you."
+
+The council will lay hay in the market square as a test. The pigs of the town have already asked if they may use it too.
+
+== society | mon:magcargo
+MAGCARGO TURNED DOWN AS FURNACE
+"Too hot," say blacksmiths
+
+Magcargo, whose body is said to be hotter than the surface of the sun, applied for a job at the smithy in {town} this week. He was turned down.
+
+"We put an iron bar next to him," said the smith. "It was gone. Not melted. Gone."
+
+Magcargo said he was "very disappointed" and moved slowly away, leaving a line of glass across the road where there used to be sand.
+
+== society | mon:wailord
+WAILORD STUCK IN HARBOUR AGAIN
+-
+
+The harbour near {place} is closed after a Wailord, the biggest Pokémon of the sea, swam in "just to look".
+
+Fishermen have lost {n:3-12} boats and one lighthouse, which the Wailord says "was already there when I sat on it".
+
+Experts say Wailord is strangely light for its size. "That may be true," said a harbour master, "but it is still a whale the size of a village, sitting in a harbour the size of a smaller village."
+
+== society | mon:wobbuffet
+WOBBUFFET HIDES TAIL, DENIES HAVING ONE
+-
+
+A Wobbuffet seen near {town} has told reporters that "there is no tail" and that the black thing behind it "is just a shadow".
+
+Wobbuffet are said to hide their tails because the tail is their secret. "What secret," said the Wobbuffet, smiling very hard, while the shadow behind it waved.
+
+== society | mon:sudowoodo
+"I AM A TREE," SAYS SUDOWOODO, DURING RAIN
+-
+
+Sudowoodo, the rock who pretends to be a tree, ran away from a light shower on {day}, which, as one reporter pointed out, is not very tree-like.
+
+"Trees love rain," said our gardening editor. "They drink it. They are made for it."
+
+"I was going to the shop," said Sudowoodo, standing very still under a roof with its arms out.
+
+== society | mon:drifloon
+DRIFLOON AGAIN FAILS TO CARRY AWAY CHILD
+-
+
+A Drifloon tried to pull a child away by the hand near {place} on {day}. As usual, it did not work.
+
+"It was very sad," said the mother. "The child pulled it all the way home and tied it to the bed. Now it lives here. It eats our soap."
+
+Drifloon, the balloon Pokémon, are often said to try to take children, but they are very light and end up being dragged around instead. This one now has a name, which the family would like to keep private.
+
+== society | mon:mimikyu
+MIMIKYU'S NEW COSTUME "STILL NOT FOOLING ANYONE"
+-
+
+Mimikyu wears a homemade costume of a famous yellow mouse in the hope that people will love it. This year it made a new one.
+
+"I think it is the best one yet," said Mimikyu, from inside. The neck was bent. The ears were drawn on with a pencil.
+
+The yellow mouse in question said: "It is very nice. It is a bit like me. I like it." Mimikyu has kept the letter.
+
+== society | mon:pikachu
+PIKACHU COMPLAINS ABOUT CHEEK PINCHING
+-
+
+Pikachu has asked the public to "please, please stop touching the cheeks".
+
+"They are where the electricity is," Pikachu said. "You touch them, you get a shock, you are surprised. I am not surprised. Nobody listens."
+
+{n:12-60} people have been shocked in {town} this year. All of them said "aww" first.
+
+== society | mon:jigglypuff
+JIGGLYPUFF CONCERT: ALL GUESTS ASLEEP AGAIN
+-
+
+The concert at the {town} hall on {day} was a great success, said the singer, Jigglypuff, until it noticed that the whole audience was asleep.
+
+"I sang my heart out," said Jigglypuff, who then drew on {n:20-80} faces with a pen out of spite.
+
+Guests woke up an hour later with moustaches.
+
+== society | mon:farfetchd
+FARFETCH'D "WILL NOT SHARE THE LEEK"
+-
+
+A Farfetch'd at the market in {town} has refused all offers for its leek, among them two emeralds, a goat and a used saddle.
+
+"It is not just a leek," said the bird. "It is my sword. It is my dinner. It is my walking stick. It is my whole personality."
+
+Farmers in the area have started planting more leeks to keep the peace.
+
+== society | mon:bidoof
+BIDOOF BUILDS DAM, THEN ANOTHER, THEN ANOTHER
+-
+
+The river near {place} now has {n:9-31} dams, all built this week by the same Bidoof.
+
+Asked why, the Bidoof said "dam". Asked if there was a plan, it said "dam" again, in a slightly different voice. It then went back to work.
+
+Downstream, a village says it has "no river left, just a lot of very small lakes".
+
+== society | mon:komala
+KOMALA SLEEPS THROUGH OWN BIRTHDAY
+-
+
+The party for Komala on {day} went very well. There was cake, music and many guests. Komala slept through all of it, hugging its log.
+
+Komala are said to spend their whole lives asleep. Friends say this one "seemed to enjoy it" and "did smile once, around the cake".
+
+== society | mon:ditto
+DITTO WINS LOOK-ALIKE CONTEST, IS DISQUALIFIED
+-
+
+The {town} look-alike contest went to Ditto again this year, for the {n:3-9}th time in a row.
+
+The judges took the title away on {day} when it came out that Ditto had not only looked like the famous adventurer {player}, but had for a while been the famous adventurer {player}.
+
+"I just wanted to try it," said Ditto, now pink again. "His feet hurt. How does he walk so far?"
+
+== society | mon:eevee
+EEVEE STILL CAN'T DECIDE WHAT TO BE
+-
+
+An Eevee from {town} told the Herald it still has no idea what it wants to be when it grows up.
+
+"Fire? Water? Ice? Leaves?" said the little Eevee. "I could be anything. That is the problem. My cousin touched a stone by accident and now he is a lightning dog. I touch nothing. I wear gloves."
+
+== society | mon:delibird
+DELIBIRD GIVES PRESENT, IS IT FOOD? NOBODY KNOWS
+-
+
+Delibird spent {day} going from house to house in {town} with its tail full of food, as these birds do in the cold.
+
+"It gave me something," said one villager. "I think it is a present. It might be food. It might be a rock."
+
+The Herald can confirm it was food. It was a bit old.
+
+== society | mon:chansey
+CHANSEY OPENS FREE EGG STAND, LINE "THREE MILES LONG"
+-
+
+A Chansey near {place} has set up a stand giving away its eggs to anyone who is hurt. By noon the line was very long.
+
+"Nobody here is hurt," Chansey said, looking at the line. "One man has a splinter. It is a very small splinter."
+
+== society | mon:lapras
+LAPRAS STARTS FERRY, IS "BETTER THAN BOATS"
+-
+
+The Lapras ferry between the beach near {place} and the island across the bay opened this week. Passengers say it is "much better than boats".
+
+Lapras are said to have ferried people across the sea since the old days. "It sings while it swims," said one passenger. "And it does not sink. My boat sank."
+
+The ferry costs one fish a ride. Lapras would like it known that it "does not take emeralds, what would I even do with them".
+
+== society | mon:pelipper
+MAIL FROM PELIPPER: SOMETIMES WET, SOMETIMES IN BEAK
+-
+
+The new Pelipper post in {town} delivered {n:40-160} letters this week. Most arrived. Some arrived inside the bird.
+
+"It keeps things in its beak," said the post office. "Letters, eggs, small Pokémon. Once a whole picnic. We get a lot of complaints, but they are very wet, so we can't read them."
+
+== society | mon:dragonite
+DRAGONITE SAVES SAILOR, TAKES HIM ROUND THE WORLD
+-
+
+A sailor rescued off the coast on {day} by a Dragonite has finally come home, after being flown once round the world "because it was on the way".
+
+Dragonite are known to help sailors in trouble and to circle the globe in about sixteen hours. "It was very kind," said the sailor. "I just wanted to go home. We went to the ice, the desert and the jungle. It pointed out all the sights."
+
+== society | mon:absol
+ABSOL WARNS VILLAGE, VILLAGE BLAMES ABSOL
+-
+
+An Absol came down from the mountains to {town} on {day} to warn the people that something bad was coming. It was chased out with brooms.
+
+Half an hour later the {pick:roof of the church fell in|river came out of its bed|wind took the windmill}.
+
+"This always happens," said the Absol, from a hill. "I come to help. People see me and think I am the problem. Then the problem happens. And they think I did it. I am a messenger. Do not shoot the messenger."
+
+== society | mon:gengar
+GENGAR "JUST WANTED TO SAY HELLO"
+-
+
+A Gengar who hid in people's shadows in {town} all week says it "just wanted to say hello".
+
+People said that the air went cold whenever it came near, which is what Gengar are said to do. "I can't help it," said the Gengar. "I come in, the room gets cold. I am a ghost. It is like a dog that smells like a dog."
+
+It then laughed for an uncomfortably long time.
+
+== society | mon:haunter
+HAUNTER LICKS MAYOR, MAYOR "FEELS FUNNY"
+-
+
+At the opening of the new bridge in {town}, a Haunter licked the mayor on the cheek. The mayor has been shaking ever since.
+
+Haunter are said to lick people with a ghostly tongue that gives them the shivers. "It was meant to be a kiss," said the Haunter. "That is how we kiss."
+
+The bridge is open. The mayor will cut the next ribbon from further away.
+
+== society | mon:spinda
+NO TWO SPINDA ALIKE, SAYS COUNCIL, AFTER COUNTING ALL OF THEM
+-
+
+The council of {town} has finished counting its Spinda and can say that no two have the same spots.
+
+"We checked," said the man who checked. "{n:200-800} of them. Every one is different. It took four months. They do not stand still. They wobble."
+
+== society | mon:hoothoot
+HOOTHOOT CLOCK FIVE MINUTES FAST
+-
+
+The town clock of {town}, which is a Hoothoot on a stick, was found to be five minutes fast this week.
+
+Hoothoot are said to keep perfect time, hooting at the same moment every day. "It is not fast," said the Hoothoot. "Everyone else is slow."
+
+The town has decided to change everything else to match.
+
+== society | mon:tauros
+TAUROS HERD "JUST WANTED TO SEE THE SHOP"
+-
+
+A herd of {n:12-40} Tauros ran through the market of {town} on {day}. Damage is said to be "everywhere".
+
+"They whip themselves with their tails to get going," said a farmer. "Once they start, they don't stop. They just wanted to see the shop. They saw it. They saw all of it."
+
+== society | mon:miltank
+MILTANK MILK PRICES: "UNFAIR TO COWS," SAY COWS
+-
+
+The cows of {town} have complained to the market that Miltank milk is selling for twice the price of theirs.
+
+"It is the same milk," said one cow.
+
+"It is not," said Miltank, who is known for very rich milk. "Mine is better. Also I can roll."
+
+== society | mon:exeggcute mon:exeggutor
+EXEGGUTOR'S THREE HEADS CAN'T AGREE ON LUNCH
+-
+
+Exeggutor, who has three heads, has not eaten since {day}, because the heads cannot agree on what.
+
+"Melons," said the left head. "Coconuts," said the middle head. The right head said nothing and was later found eating something on its own.
+
+== society | mon:mrmime
+MR. MIME BUILDS INVISIBLE WALL ACROSS HIGH STREET
+-
+
+Shoppers in {town} have walked into an invisible wall on the high street {n:40-160} times this week.
+
+Mr. Mime, who is known to build walls out of air, says it was "an art piece". "It is called Wall," he said. "You cannot see it. That is the art."
+
+== society | mon:lickitung
+LICKITUNG FIRED FROM WINDOW CLEANING JOB
+-
+
+A Lickitung has lost its job cleaning windows in {town}. "The windows were clean," said the boss. "The problem was the way."
+
+== society | mon:diglett mon:dugtrio
+WHAT IS UNDER DIGLETT? NOBODY KNOWS, NOBODY ASKS
+-
+
+A reader wrote in this week to ask what Diglett look like under the ground. The Herald asked a Diglett.
+
+"Why do you want to know," said the Diglett.
+
+The Herald asked a Dugtrio. "Why do you want to know," said all three, at once. We have stopped asking.
+
+== society | mon:geodude
+GEODUDE FOUND IN SALAD, "WAS JUST RESTING"
+-
+
+A guest at the {town} inn found a Geodude in her salad on {day}. "I thought it was a potato," she said. "It was not a potato."
+
+The Geodude says it was resting and "had every right to be in a salad".
+
+== society | mon:onix
+ONIX TUNNEL "NOT ON THE MAP," SAYS MAP OFFICE
+-
+
+A new tunnel from {place} to somewhere has appeared. The map office says it is not on any map and was made by an Onix that "was in a hurry".
+
+The tunnel goes {n:300-1200} blocks in a straight line, then turns three times "for no reason", then comes out in somebody's kitchen.
+
+== society | mon:zubat mon:golbat
+ZUBAT ASKED TO "PLEASE STOP" IN EVERY CAVE
+-
+
+Miners in the caves near {place} have asked Zubat to stop flying into their faces. "Every cave," said one miner. "Every single cave. There is always one more."
+
+A Zubat replied: "We have no eyes. We fly by listening. You are very loud. You make a great noise. We fly towards it."
+
+== society | mon:electrode mob:creeper
+EXPLODING WORKERS FORM UNION
+Creepers and Electrode want danger money
+
+The first meeting of the Union of Exploding Workers was held on {day} in a field near {place}. The field is now gone.
+
+"We want respect," said an Electrode, who chaired the meeting. "We want safe working conditions. We want people to stop running away when we come near."
+
+A Creeper agreed and hissed. The meeting ended early.
+
+== society | mon:tyranitar mon:larvitar
+LARVITAR EATS MOUNTAIN, "WAS HUNGRY"
+-
+
+A mountain near {place} is {n:20-60} blocks shorter this week after a Larvitar decided to have it for lunch.
+
+Larvitar are known to eat soil and rock as they grow. "It is a big mountain," said the Larvitar's mother. "It is a growing boy. One day he will be a Tyranitar and then he will not eat mountains, he will just knock them over."
+
+== society | mon:smeargle
+SMEARGLE PAINTS VILLAGE, VILLAGE "NOT ASKED"
+-
+
+The whole of {town} is green now. A Smeargle did it on {day}, in one night, with its tail.
+
+"It needed colour," said the Smeargle. "Everything was brown." Asked why green, it said "I had green".
+
+== society | mon:unown
+UNOWN SPELL "HELLO" ON CAVE WALL, PEOPLE WORRY ANYWAY
+-
+
+A cave near {place} has Unown on the walls in the shape of letters. Scholars have read them. They spell "HELLO".
+
+"People think the Unown are scary and ancient and say dark things," said a scholar. "Sometimes. But this time it is just hello. They seemed very proud."
+
+== society | mon:shuckle
+SHUCKLE'S BERRY JUICE "BEST IN THE COUNTY"
+-
+
+The jam fair in {town} was won this year by a Shuckle, which keeps berries inside its shell until they turn into juice.
+
+"I just leave them there," said the Shuckle. "For a long time. You must not hurry juice."
+
+The second place went to a grandmother, who says she will "find out how" for next year.
+
+== society | mon:sableye
+SABLEYE ARRESTED AT JEWELLERS, "WAS JUST LOOKING"
+-
+
+A Sableye was taken away by the police on {day} at the jewellers' shop in {town}, with several gems in its mouth.
+
+Sableye eat gems and have gems for eyes. "I was looking," said the Sableye, through the gems. "With my eyes. Which are gems."
+
+== society | mon:corsola
+CORSOLA ASKS DIVERS TO "PLEASE STOP SNAPPING ME"
+-
+
+Divers near {place} have been asked to stop breaking pieces off the Corsola on the reef.
+
+"It grows back," said one diver. "That is not the point," said the Corsola. "Your hair grows back. Do you want me to snap your hair?"
+
+== society | mon:wooper mon:quagsire
+QUAGSIRE BUMPS INTO BOAT, SAYS SORRY TO BOAT
+-
+
+A Quagsire swimming in the lake near {town} bumped into a boat on {day}, said sorry to the boat, and swam on.
+
+Quagsire are known to be very easy-going and to bump into things often. "It said sorry three times," said the man in the boat. "And then it bumped into me. I was not even in the water."
+
+== society | mon:ludicolo
+LUDICOLO DANCES AT FUNERAL, IS ASKED TO STOP, DOES NOT
+-
+
+Ludicolo, who starts dancing the moment it hears music, was at a funeral in {town} this week. Somebody played the organ.
+
+"It danced," said a guest. "Then the widow danced. Then we all danced. It was the best funeral I have been to. I do not know how I feel about it."
+
+== society | mon:slakoth
+SLAKOTH "TIRED" AFTER LONG DAY OF NOT MOVING
+-
+
+A Slakoth near {place} told the Herald it is "very tired" after a whole day in a tree. Slakoth sleep about twenty hours a day.
+
+"I moved my arm," it said. "At about two o'clock. You don't know what it is like."
+
+== society | mon:whismur mon:loudred mon:exploud mob:warden
+LIBRARY BANS LOUDRED. WARDEN: "FINALLY"
+-
+
+The deep library under {place} has banned Loudred and all its family after a visit on {day}.
+
+The library's guard, a Warden, cannot see but hears everything. "They whispered," said the Warden. "It was the loudest thing I have ever heard. I hit a wall. On purpose."
+
+Loudred say they "whispered as quietly as we can", which the Warden says is "the problem".
+
+== society | mon:jynx mob:villager
+JYNX AND VILLAGERS HAVE A CHAT. NOBODY UNDERSTANDS
+-
+
+Scholars have long said that Jynx talk in something close to a human language. On {day} a Jynx tried talking to the villagers of {town}.
+
+"Hmm," said the villagers. "Lalala," said the Jynx. Both sides say it went "very well" and have planned a second meeting.
+
+== society | mon:porygon
+PORYGON ASKED TO "STOP FLASHING"
+-
+
+Porygon, the Pokémon made of computer code, has been asked to stop flashing its colours so fast at the {town} fair. Several people had to sit down.
+
+"I am just being myself," said Porygon. "Very quickly."
+
+== society | mon:ninetales
+WHO PULLED THE NINETALES' TAIL? CURSE NOW IN YEAR TWO
+-
+
+The {town} family who pulled a Ninetales' tail last spring is still cursed, a source says. Ninetales are said to curse anyone who grabs a tail for a thousand years.
+
+"It is mostly small things," said the father. "Our milk goes off. Our socks are always wet. The cat hates us. Only nine hundred and ninety-eight more years."
+
+== society | mon:cubone
+CUBONE KNITTING CIRCLE OPENS, SKULLS STAY ON
+-
+
+A knitting circle for Cubone opened in {town} this week. The Cubone wear their famous bone helmets all through.
+
+"We knit hats," said the leader. "We just never wear them. We already have one."
+
+== society | mon:psyduck mob:ghast
+HEADACHE SUPPORT GROUP: PSYDUCK AND GHAST "FEEL HEARD"
+-
+
+The new support group for headaches in {town} had two members at its first meeting: a Psyduck and a Ghast.
+
+The Ghast cried for two hours. The Psyduck held its head for two hours. "It was beautiful," said the leader. "Nobody said a word. We all felt it."
+
+== society | mon:snorlax mob:panda
+EATING CONTEST: SNORLAX AND PANDA BOTH WIN, BOTH ASLEEP
+-
+
+The yearly eating contest in {town} ended in a draw this year: Snorlax and a Panda each ate {n:40-90} kilos of bamboo and cake and fell asleep at the same moment.
+
+The judges have tried to wake them for the prize. Nobody has the heart.
+
+== society | mon:wingull mob:parrot
+WINGULL AND PARROT IN "WHO IS THE REAL SEA BIRD" ROW
+-
+
+A Parrot from the jungle came to the beach near {place} this week and was told by a Wingull that it was "not a sea bird, just a bird near the sea".
+
+"I dance," said the Parrot. "When there is music, I dance."
+
+"I fly with my wings straight out and I never move them," said Wingull. "That is a skill."
+
+== science | mon:deoxys
+SCHOLARS: "THE POKÉMON FROM SPACE IS MADE OF A VIRUS"
+-
+
+Scholars of the {town} academy have said again this week that Deoxys, a Pokémon from space, came to be when a space virus was hit by a ray of light.
+
+"It came down on a meteor," said a scholar. "It changes its body. It has a crystal in its chest that may be its brain."
+
+Asked what Deoxys thinks of this, the scholar said, "We do not want to ask."
+
+== science | mon:regigigas
+REGIGIGAS SAID TO HAVE "PULLED THE CONTINENTS"
+-
+
+A new book by a scholar in {town} says that the giant Regigigas once moved the continents into place by dragging them with ropes.
+
+"He pulled them all," said the scholar. "Then he got tired and fell asleep for a few thousand years. The other three golems are his. He made them from rock, ice and iron."
+
+Asked why he would pull continents, the scholar said: "Would you not, if you could?"
+
+== science | mon:arceus
+ARCEUS: "I MADE THE WORLD, I CAN MOVE A FENCE"
+-
+
+There is an old story that Arceus came out of an egg into nothing and made the world. This week Arceus was seen near {place} moving a fence.
+
+"It was crooked," said Arceus. "I made the whole universe. I am allowed to straighten a fence."
+
+The farmer says the fence is now perfect and he is "a bit scared of it".
+
+== science | mon:jirachi
+JIRACHI WAKES FOR ITS SEVEN DAYS, IS GIVEN {n:2000-9000} WISHES
+-
+
+Jirachi, the small star who is said to wake up for only seven days every thousand years, is awake. It was given wishes as soon as it opened its eyes.
+
+"I read three," said Jirachi. "One wanted a pony. One wanted world peace. One wanted me to go back to sleep. I am doing that one."
+
+== science | mon:celebi
+CELEBI: "STOP ASKING ME ABOUT TOMORROW"
+-
+
+Celebi, who is said to travel through time and appear in forests that are healthy, has asked people to "stop asking what happens tomorrow".
+
+"I don't tell you," said Celebi. "I am not allowed to tell you. It is very bad for time. Also, it rains."
+
+== science | mon:darkrai mon:cresselia
+NIGHTMARES "DOWN {n:10-40} PERCENT," SAYS CRESSELIA
+-
+
+Cresselia, whose feathers are said to bring good dreams, has reported a fall in nightmares in the {world}.
+
+Darkrai, who is said to bring bad ones, says it is "on a break" and "has a lot of feelings about being blamed for every bad dream".
+
+"Some bad dreams are just cheese," said Darkrai. "You ate cheese. It was not me."
+
+== science | mon:rayquaza
+RAYQUAZA SPOTTED ABOVE THE CLOUDS "JUST CHECKING"
+-
+
+Rayquaza, who is said to live in the high air where there is no weather, was seen above {place} on {day}. It was asked what it wanted.
+
+"Just checking," it said. "I check from time to time. Nothing is on fire, nothing is flooding. Good. Back up."
+
+== science | mon:heatran
+HEATRAN'S FOOTPRINTS ARE MELTING THE PATH
+-
+
+The path to the volcano near {place} has to be fixed again after a Heatran walked up it. Heatran's feet are said to dig into the ground like claws.
+
+"It is a nice path," said the Heatran. "It just does not like me."
+
+== science | mon:manaphy
+MANAPHY CAN SWAP HEARTS, PLEASE DO NOT ASK IT TO
+-
+
+A Manaphy, said to be able to swap the hearts of any two beings, was seen near the coast at {place}. The council has asked people "not to make it a party trick".
+
+"Two brothers asked me to swap them for a joke," said the Manaphy. "Now each one likes the other one's favourite food. Dinner at their house is very confusing."
+
+== science | mon:shaymin
+SHAYMIN TURNS ROOF INTO MEADOW
+-
+
+The roof of the {town} inn is now a flower meadow. A Shaymin, said to make flowers grow wherever it goes, sat on it for an hour on {day}.
+
+"It is lovely," said the landlord. "The roof leaks, but it is lovely."
+
+== science | mon:spiritomb
+SPIRITOMB STONE "HAS {n:100-120} GHOSTS IN IT," SAYS NOBODY WHO COUNTED
+-
+
+The old stone near {place} that is said to hold a Spiritomb has been visited by a scholar with a notebook. She wanted to count the spirits.
+
+"I got to forty," she said, "and then they started saying numbers at me. Wrong ones. On purpose."
+
+== science | mon:yamask mon:cofagrigus
+YAMASK STILL LOOKING AT ITS MASK "LIKE IT REMEMBERS SOMETHING"
+-
+
+A Yamask near {place} has been seen holding its mask and looking at it for hours, which, the books say, is what they do.
+
+The Herald asked what it was thinking about. "Oh, nothing," said the Yamask. "Just whether I left the oven on. About three thousand years ago."
+
+== science | mon:klefki
+KLEFKI TAKES ALL OF {town}'S KEYS, OPENS ALL OF {town}'S DOORS
+-
+
+Nobody in {town} could lock their door this week. A Klefki, which collects keys and never gives them back, has them all.
+
+"I like keys," said the Klefki, jingling. "You can have them back when I die." Klefki live a long time.
+
+== science | mon:minior
+SHOOTING STARS ARE MINIOR, SAY SCHOLARS, AND THEY ARE "ANNOYED"
+-
+
+Scholars of the {town} academy watched a shower of shooting stars on {day} and say every one of them was a Minior falling from the high air.
+
+"We land, we crack, people make a wish," said a Minior. "Nobody asks how we feel. We feel cracked."
+
+== science | mon:tornadus mon:thundurus
+TORNADUS AND THUNDURUS FINED FOR "PRANKS WITH WEATHER"
+-
+
+The weather office has fined the cloud brothers Tornadus and Thundurus for what it calls "weather as a practical joke".
+
+On {day} they made it rain only on the washing lines of {town}, and on nothing else. "It was funny," said Thundurus. "It was a little funny," said Tornadus.
+
+== science | mon:regirock mon:regice mon:registeel
+THREE GOLEMS ASKED "WHAT DO THE DOTS MEAN"
+-
+
+Regirock, Regice and Registeel, the three golems of the old stories, have dots on their faces instead of eyes. On {day} the Herald asked them what the dots mean.
+
+"Beep," said Regirock. "Beep beep," said Regice. Registeel said something very long, all in beeps, and the Herald now believes it was rude.
+
+== science | mon:mew
+MEW SEEN AGAIN, NOBODY HAS A CAMERA
+-
+
+A pink floating Pokémon was seen near {place} on {day}. Several people say it was Mew. Nobody got a picture.
+
+Scholars say Mew holds the code of every Pokémon in its cells. "It is said to be able to learn any move," said one. "Mostly it learns how to be just out of the picture."
+
+== science | mon:lugia
+LUGIA WINGS CAUSE "LITTLE BREEZE", SAYS LUGIA. HARBOUR GONE
+-
+
+Lugia, who sleeps deep under the sea, came up for air near {place} on {day} and stretched its wings. It says it caused "a little breeze".
+
+The harbour master disagrees. "We had a forty-day storm," he said. "It lasted forty minutes. I have never been so wet so fast."
+
+== science | mon:hooh
+HO-OH RAINBOW TAKEN DOWN FOR CLEANING
+-
+
+The rainbow that followed Ho-Oh over {town} last week has been taken down for cleaning by the town council, which says it "had birds on it".
+
+Ho-Oh says the rainbow is "a gift". The council says it is "a rainbow on the church tower and the church tower was already full".
+
+== science | mon:entei
+ENTEI SAYS VOLCANO ERUPTED "WHEN I WAS BORN", ASKS FOR A CAKE
+-
+
+Entei is said to have been born when a volcano erupted, and to make a new one each time it roars. On {day} it roared near {place}.
+
+There is now a new volcano. Entei says it was "just singing happy birthday to myself".
+
+== crime | mon:meowth
+MEOWTH STEALS COINS, ALSO A FOUNTAIN
+-
+
+A Meowth was seen leaving the market square of {town} with all the coins from the wishing fountain on {day}. Later it came back for the fountain.
+
+Meowth love shiny round things. "Coins," said the Meowth. "The fountain was shiny. It is mine now."
+
+== crime | mon:murkrow
+MURKROW STEALS RINGS, LEAVES BUTTONS
+-
+
+Rings have gone missing all week in {town}. In each case a button was left in its place. Police suspect a Murkrow, which loves shiny things.
+
+"It is a trade," said a Murkrow. "I am not a thief. I am a market."
+
+== crime | mon:sneasel
+SNEASEL TAKES EGGS FROM NEST "TO KEEP THEM WARM"
+-
+
+A Sneasel was caught on {day} taking eggs from the nests near {place}. It says it was keeping them warm. Sneasel are ice Pokémon.
+
+"Cold-warm," said the Sneasel. "A different kind of warm. You would not understand."
+
+== crime | mon:houndour mon:houndoom
+HOUNDOOM HOWL MAKES {n:6-20} PEOPLE PACK THEIR BAGS
+-
+
+A Houndoom howled at the moon near {town} on {day}. Old stories say the howl of a Houndoom is a sign that something is coming for you.
+
+{n:6-20} people packed their bags and left. The Houndoom, asked later, said it "had seen a nice cloud".
+
+== crime | mon:zorua mon:zoroark
+ZORUA DRESSED AS MAYOR GIVES WHOLE TOWN A DAY OFF
+-
+
+A speech by the mayor of {town} on {day} gave everybody the day off and handed out free cake. The mayor was at home the whole time.
+
+Police say the speaker was a Zorua, which can take the shape of anyone. "It was a good speech," said one villager. "Better than his."
+
+== sport | mon:machamp
+MACHAMP WINS ARM-WRESTLING, ALL FOUR ARMS AT ONCE
+-
+
+The arm-wrestling at the {town} fair on {day} was won by a Machamp, which beat four people at the same time, one per arm.
+
+"It is not fair," said the runner-up. "He has four arms. I have two. One of them is tired."
+
+== sport | mon:rapidash mob:horse
+HORSE RACE "NOT FAIR," SAY HORSES, AFTER RAPIDASH ENTERS
+-
+
+The horse race of {town} had a new runner this year: a Rapidash, whose mane is on fire. It won by {n:40-300} blocks.
+
+"It is not a horse," said one horse. "It is a horse," said the Rapidash, "it is just more."
+
+== sport | mon:hitmonlee mon:hitmonchan
+HITMONLEE VS HITMONCHAN: THE KICK-OR-PUNCH QUESTION GOES ON
+-
+
+The yearly fight between Hitmonlee and Hitmonchan at the {town} hall ended in a draw again.
+
+Hitmonlee kicked. Hitmonchan punched. Then they had soup together, which they always do, and argued about which one is the better way to eat it.
+
+== sport | mon:poliwrath mon:politoed
+POLITOED WINS SINGING CONTEST, POLIWRATH WINS SWIMMING
+-
+
+The lake games near {place} had two winners from the same family on {day}. Politoed sang so well that the frogs in the reeds gave up singing.
+
+Poliwrath, its cousin, swam across the lake {n:4-12} times without stopping, and then asked if it could do it once more, "because it was nice".
