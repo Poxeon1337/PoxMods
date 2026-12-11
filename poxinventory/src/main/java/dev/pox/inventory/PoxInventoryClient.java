@@ -115,7 +115,7 @@ public class PoxInventoryClient implements ClientModInitializer {
 
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(LockManager::refresh));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
-			Sorter.stop();
+			Sorter.stopAll();
 			Highlighter.clear();
 			StorageMemory.onLeave();
 			LockManager.onLeave();

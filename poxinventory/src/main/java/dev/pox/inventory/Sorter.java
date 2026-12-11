@@ -38,14 +38,16 @@ public final class Sorter {
 	private static long retryAt;
 	/** titles of containers that turned out to hold more per slot than the client knows (this game session) */
 	private static final java.util.Set<String> bigScreens = new java.util.HashSet<>();
+	private static boolean retryFast;
 
 	public static float progress() {
 		if (careful != null) return careful.progress;
+		if (stepper != null) return stepper.progress;
 		return steps == null || steps.isEmpty() ? 0f : stepIndex / (float) steps.size();
 	}
 
 	public static boolean running() {
-		return steps != null || careful != null;
+		return steps != null || careful != null || stepper != null || retryRegion != null;
 	}
 
 	/**
@@ -106,11 +108,19 @@ public final class Sorter {
 		}
 		retried = false;
 		retryRegion = null;
-		boolean known = !(ref.inventory instanceof PlayerInventory) && bigScreens.contains(screen.getTitle().getString());
-		if (known || !Slots.isVanillaStorage(h) && !(ref.inventory instanceof PlayerInventory) && h.slots.size() - 36 <= 54) {
-			// screens of other mods (backpacks with own slot sizes ...): the client cannot predict the clicks,
-			// so sort slowly with swaps only and wait for the server after every click
-			startCareful(h, region);
+		boolean container = !(ref.inventory instanceof PlayerInventory);
+		String bag = container ? deltaBag(h) : null;
+		if (bag != null) {
+			// DeltaClient's bags: the game knows their real slot sizes and click rules (same code on both sides)
+			if (multiplier(region) > 1) startStepper(h, region); // Plasma Bag, 128 per slot: own click rules
+			else if (bag.equals("gem_bag")) pokeThenSort(mc, h, region); // the server packs gems into blocks
+			else start(h, region); // small / medium / large ... bags: like a chest
+			return true;
+		}
+		if (container && bigScreens.contains(screen.getTitle().getString())) {
+			// this window turned out to differ from what the client predicts
+			if (Slots.isVanillaStorage(h)) startCareful(h, region);
+			else startStepper(h, region);
 			return true;
 		}
 		start(h, region);
@@ -188,8 +198,11 @@ public final class Sorter {
 			for (int t = 0; t < nt; t++) if (max[t] > 1) max[t] *= factor;
 		}
 		big = factor > 1;
-		if (big) { // the client predicts these clicks wrong: the careful way, waiting for the server each time
-			startCareful(h, region);
+		if (big) {
+			// a game window (chest) with more than the client knows: careful, waiting for the server each time;
+			// a window of another mod knows its slot sizes: step by step from what the client shows
+			if (Slots.isVanillaStorage(h)) startCareful(h, region);
+			else startStepper(h, region);
 			return;
 		}
 		// a stack still larger than its max cannot be planned safely
@@ -261,6 +274,281 @@ public final class Sorter {
 		int[] rank = new int[nt];
 		for (int r = 0; r < nt; r++) rank[order[r]] = r;
 		return rank;
+	}
+
+	// ------------------------------------------------------------------ DeltaClient's bags
+
+	/** The type of a DeltaClient bag window ("plasma_bag", "gem_bag", "small_poke_bag" ...), else null. */
+	static String deltaBag(ScreenHandler h) {
+		try {
+			net.minecraft.util.Identifier id = Registries.SCREEN_HANDLER.getId(h.getType());
+			if (id != null && id.getNamespace().equals("delta") && (id.getPath().endsWith("_bag") || id.getPath().endsWith("backpack")))
+				return id.getPath();
+		} catch (RuntimeException e) { // windows without a type
+		}
+		return null;
+	}
+
+	/** How many normal stacks a slot of the region holds (Plasma Bag: 2). */
+	private static int multiplier(List<Slot> region) {
+		int m = region.get(0).getMaxItemCount(new ItemStack(net.minecraft.item.Items.COBBLESTONE));
+		return Math.max(1, m / 64);
+	}
+
+	/**
+	 * Gem bag: the server packs loose gems into blocks after every click (9 diamonds = 1 diamond block), the client
+	 * does not. One harmless click first (an empty slot, else a stack picked up and put back), then the normal sort
+	 * once the server has packed and sent the bag (nothing is packed again after that).
+	 */
+	private static void pokeThenSort(MinecraftClient mc, ScreenHandler h, List<Slot> region) {
+		Slot empty = null;
+		for (Slot sl : region) if (!sl.hasStack()) { empty = sl; break; }
+		// (a pick up and put back is no poke: the server may pack a block into the emptied slot in between)
+		if (!mc.player.isInCreativeMode()) {
+			// a middle click on a slot does nothing outside creative, but the server still packs the bag after it
+			mc.interactionManager.clickSlot(h.syncId, region.get(0).id, 2, SlotActionType.CLONE, mc.player);
+		} else if (empty != null) mc.interactionManager.clickSlot(h.syncId, empty.id, 0, SlotActionType.PICKUP, mc.player);
+		else {
+			start(h, region);
+			return;
+		}
+		retried = true; // a later difference stops the sort instead of starting over
+		retryFast = true;
+		retryRegion = region;
+		retrySync = h.syncId;
+		retryAt = System.currentTimeMillis() + Math.max(250, ping(mc) * 2 + 150);
+	}
+
+	// ------------------------------------------------------------------ step by step (exact client, own rules)
+
+	/*
+	 * For windows whose clicks the client predicts right but whose rules differ from a chest (DeltaClient's Plasma
+	 * Bag: 128 per slot; from a stack over 64 a click takes only 64; nothing of another kind can be dropped onto a
+	 * stack over 64). Each move is planned from what the client shows right now and only uses clicks these rules
+	 * allow; no waiting for the server, only the click delay.
+	 *  1. merge: the last stack of a kind onto the first not-full one (rest back).
+	 *  2. kinds into place: into an empty slot, or the stack in the way goes to an empty slot first; in a full bag
+	 *     two stacks are swapped (3 clicks, or 4 when one holds more than 64: its rest is swapped through).
+	 *  3. the partial stack of a kind to the end of its block (filled up from the last one).
+	 */
+	private static final class Stepper {
+		List<Slot> cells;
+		int syncId, ci, steps, samePlan, settles, from = -1;
+		int[] clicks; // negative entry -(c+1): click c only if something is on the cursor
+		String lastPlan = "";
+		long nextAt, settleAt;
+		float progress;
+	}
+
+	private static Stepper stepper;
+	private static final int[] STUCK = new int[0];
+
+	private static void startStepper(ScreenHandler h, List<Slot> region) {
+		Stepper st = new Stepper();
+		st.cells = region;
+		st.syncId = h.syncId;
+		st.nextAt = System.currentTimeMillis();
+		stepper = st;
+		pumpStepper(MinecraftClient.getInstance());
+	}
+
+	private static void stopStepper(MinecraftClient mc, String msg) {
+		Stepper st = stepper;
+		stepper = null;
+		if (st == null || mc.player == null || mc.interactionManager == null) return;
+		ScreenHandler h = mc.player.currentScreenHandler;
+		if (h != null && h.syncId == st.syncId && !h.getCursorStack().isEmpty()) {
+			int c = cursorHome(st, h.getCursorStack());
+			if (c >= 0) mc.interactionManager.clickSlot(h.syncId, st.cells.get(c).id, 0, SlotActionType.PICKUP, mc.player);
+		}
+		if (msg != null) mc.player.sendMessage(Text.literal("PoxInventory: " + msg), true);
+	}
+
+	/** Where the cursor stack can go: the slot it came from, a stack of its kind with room, an empty slot. */
+	private static int cursorHome(Stepper st, ItemStack cur) {
+		int n = st.cells.size();
+		if (st.from >= 0 && st.from < n) {
+			ItemStack f = st.cells.get(st.from).getStack();
+			if (f.isEmpty() || ItemStack.areItemsAndComponentsEqual(f, cur) && f.getCount() < st.cells.get(st.from).getMaxItemCount(f)) return st.from;
+		}
+		for (int i = 0; i < n; i++) {
+			ItemStack f = st.cells.get(i).getStack();
+			if (!f.isEmpty() && ItemStack.areItemsAndComponentsEqual(f, cur) && f.getCount() < st.cells.get(i).getMaxItemCount(f)) return i;
+		}
+		for (int i = n - 1; i >= 0; i--) if (!st.cells.get(i).hasStack()) return i;
+		return -1;
+	}
+
+	private static void pumpStepper(MinecraftClient mc) {
+		Stepper st = stepper;
+		ScreenHandler h = mc.player == null ? null : mc.player.currentScreenHandler;
+		if (h == null || mc.interactionManager == null || h.syncId != st.syncId || !(mc.currentScreen instanceof HandledScreen<?>)) {
+			stepper = null;
+			return;
+		}
+		long now = System.currentTimeMillis();
+		int delay = Config.sortDelay;
+		int guard = 0;
+		while (stepper == st && now >= st.nextAt && guard++ < 256) {
+			int cell = -1;
+			if (st.clicks != null && st.ci < st.clicks.length) {
+				int c = st.clicks[st.ci++];
+				if (c < 0) {
+					if (h.getCursorStack().isEmpty()) continue;
+					c = -c - 1;
+				}
+				cell = c;
+			} else if (!h.getCursorStack().isEmpty()) {
+				cell = cursorHome(st, h.getCursorStack());
+				if (cell < 0) {
+					stopStepper(mc, "sorting stopped (no room for the item on the cursor)");
+					return;
+				}
+				st.clicks = null;
+			} else {
+				st.clicks = null;
+				if (st.settleAt > 0 && now < st.settleAt) return;
+				int[] plan = planStepper(st);
+				if (plan == null) {
+					// done here: let the server answer once more, then look again (it may have corrected something)
+					if (st.settleAt == 0 && st.settles < 2) {
+						st.settles++;
+						st.settleAt = now + Math.max(250, ping(mc) * 2 + 100);
+						return;
+					}
+					if (st.settleAt > 0) {
+						st.settleAt = 0;
+						continue;
+					}
+					stepper = null;
+					return;
+				}
+				st.settleAt = 0;
+				if (plan == STUCK) {
+					stopStepper(mc, "sorting stopped (free one slot of the bag and sort again)");
+					return;
+				}
+				String key = java.util.Arrays.toString(plan);
+				if (key.equals(st.lastPlan)) {
+					if (++st.samePlan > 3) {
+						stopStepper(mc, "sorting stopped (the container refused a move)");
+						return;
+					}
+				} else {
+					st.lastPlan = key;
+					st.samePlan = 0;
+				}
+				if (++st.steps > st.cells.size() * 12) {
+					stopStepper(mc, "sorting stopped");
+					return;
+				}
+				st.clicks = plan;
+				st.ci = 0;
+				st.from = plan[0] < 0 ? -plan[0] - 1 : plan[0];
+				continue;
+			}
+			mc.interactionManager.clickSlot(h.syncId, st.cells.get(cell).id, 0, SlotActionType.PICKUP, mc.player);
+			st.nextAt = delay <= 0 ? now : st.nextAt + delay;
+			if (st.nextAt < now - 200) st.nextAt = now;
+		}
+	}
+
+	/** The clicks of the next move for what the client shows now, or null when everything is in place. */
+	private static int[] planStepper(Stepper s) {
+		int n = s.cells.size();
+		List<ItemStack> types = new ArrayList<>();
+		int[] type = new int[n], count = new int[n];
+		for (int i = 0; i < n; i++) {
+			ItemStack st = s.cells.get(i).getStack();
+			type[i] = -1;
+			if (st.isEmpty()) continue;
+			int t = -1;
+			for (int k = 0; k < types.size(); k++) if (ItemStack.areItemsAndComponentsEqual(types.get(k), st)) { t = k; break; }
+			if (t < 0) {
+				t = types.size();
+				types.add(st.copyWithCount(1));
+			}
+			type[i] = t;
+			count[i] = st.getCount();
+		}
+		int nt = types.size();
+		int[] base = new int[nt], cap = new int[nt];
+		for (int t = 0; t < nt; t++) {
+			base[t] = types.get(t).getMaxCount();
+			cap[t] = Math.max(1, s.cells.get(0).getMaxItemCount(types.get(t)));
+		}
+
+		// 1. merge
+		for (int t = 0; t < nt; t++) {
+			if (cap[t] <= 1) continue;
+			int target = -1, src = -1;
+			for (int i = 0; i < n; i++) {
+				if (type[i] != t) continue;
+				if (target < 0) {
+					if (count[i] < cap[t]) target = i;
+				} else src = i;
+			}
+			if (target >= 0 && src >= 0) return new int[] {src, target, -(src + 1)};
+		}
+
+		// 2. kinds into place
+		int[] rank = rank(types, type, count);
+		int[] stacksOf = new int[nt];
+		for (int i = 0; i < n; i++) if (type[i] >= 0) stacksOf[type[i]]++;
+		Integer[] byRank = new Integer[nt];
+		for (int t = 0; t < nt; t++) byRank[t] = t;
+		java.util.Arrays.sort(byRank, Comparator.comparingInt(t -> rank[t]));
+		int[] want = new int[n];
+		java.util.Arrays.fill(want, -1);
+		int[] blockStart = new int[nt], blockEnd = new int[nt];
+		int p = 0;
+		for (int r = 0; r < nt; r++) {
+			int t = byRank[r];
+			blockStart[t] = p;
+			for (int k = 0; k < stacksOf[t]; k++) want[p++] = t;
+			blockEnd[t] = p - 1;
+		}
+		int done = 0;
+		for (int i = 0; i < n; i++) if (type[i] == want[i]) done++;
+		s.progress = done / (float) Math.max(1, n);
+		for (int i = 0; i < n; i++) {
+			if (type[i] == want[i] || want[i] < 0) continue;
+			int w = want[i], j = -1;
+			for (int k = i + 1; k < n; k++) {
+				if (type[k] != w || want[k] == type[k]) continue; // never take a stack that is already in place
+				if (j < 0 || count[k] >= cap[w] && count[j] < cap[w]) j = k; // full stacks first, the partial one last
+			}
+			if (j < 0) for (int k = i + 1; k < n; k++) if (type[k] == w) { j = k; break; }
+			if (j < 0) return STUCK;
+			if (type[i] < 0) return new int[] {j, i, -(j + 1)};
+			int x = type[i];
+			// the stack in the way goes to an empty slot (or onto its kind with room) behind it
+			// (all of it at once: a rest left behind would be merged back first)
+			int e = -1;
+			for (int k = n - 1; k > i && e < 0; k--) if (k != j && type[k] < 0) e = k;
+			for (int k = n - 1; k > i && e < 0; k--) if (k != j && type[k] == x && count[k] + count[i] <= cap[x]) e = k;
+			if (e >= 0) {
+				if (count[i] > base[x]) return type[e] < 0 ? new int[] {i, e, i, e, -(i + 1)} : new int[] {i, e, -(i + 1), i, e, -(i + 1)};
+				return new int[] {i, e, -(i + 1)};
+			}
+			boolean bigI = count[i] > base[x], bigJ = count[j] > base[w];
+			if (!bigI && !bigJ) return new int[] {j, i, j};
+			if (bigI && !bigJ) return new int[] {i, j, i, j};
+			if (!bigI) return new int[] {j, i, j, i};
+			// both over a normal stack: first swap the one in the way with a small stack behind it
+			for (int k = n - 1; k > i; k--) {
+				if (k == j || type[k] < 0 || count[k] > base[type[k]]) continue;
+				return new int[] {i, k, i, k};
+			}
+			return STUCK; // no move left (every stack over a normal stack and no free slot)
+		}
+
+		// 3. the partial stack at the end of its block
+		for (int t = 0; t < nt; t++) {
+			int q = blockEnd[t];
+			for (int a = blockStart[t]; a < q; a++) if (count[a] < cap[t]) return new int[] {q, a, -(q + 1)};
+		}
+		return null;
 	}
 
 	// ------------------------------------------------------------------ careful sorting (server confirmed)
@@ -517,6 +805,10 @@ public final class Sorter {
 
 	/** Sends due clicks. Called every client tick and every frame of the open screen. */
 	public static void pump() {
+		if (stepper != null) {
+			pumpStepper(MinecraftClient.getInstance());
+			return;
+		}
 		if (careful != null) {
 			pumpCareful(MinecraftClient.getInstance());
 			return;
@@ -527,9 +819,14 @@ public final class Sorter {
 			MinecraftClient mc = MinecraftClient.getInstance();
 			ScreenHandler h = mc.player == null ? null : mc.player.currentScreenHandler;
 			if (h != null && h.syncId == retrySync && h.getCursorStack().isEmpty()) {
-				if (mc.currentScreen != null) bigScreens.add(mc.currentScreen.getTitle().getString());
-				startCareful(h, r); // larger slots than the client knew: the careful way
+				if (retryFast) start(h, r); // after the server had its turn (gem bag packing)
+				else {
+					if (mc.currentScreen != null) bigScreens.add(mc.currentScreen.getTitle().getString());
+					if (Slots.isVanillaStorage(h)) startCareful(h, r); // larger slots than the client knew
+					else startStepper(h, r);
+				}
 			}
+			retryFast = false;
 		}
 		if (steps == null) return;
 		MinecraftClient mc = MinecraftClient.getInstance();
@@ -590,6 +887,15 @@ public final class Sorter {
 			}
 		}
 		if (tell) mc.player.sendMessage(Text.literal("PoxInventory: sorting stopped (inventory changed)."), true);
+	}
+
+	/** Ends every kind of sorting (leaving the server). */
+	public static void stopAll() {
+		stop();
+		careful = null;
+		stepper = null;
+		retryRegion = null;
+		retryFast = false;
 	}
 
 	public static void stop() {
