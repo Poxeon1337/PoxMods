@@ -54,6 +54,7 @@ public final class Capture {
 		idsFor = null;
 		stateIds.clear();
 		stateIdsFor = null;
+		Shell.reset();
 	}
 
 	public static void enqueue(int cx, int cz) {
@@ -74,7 +75,7 @@ public final class Capture {
 	}
 
 	public static int pending() {
-		return queue.size() + sections.size();
+		return queue.size() + sections.size() + Shell.pending();
 	}
 
 	/** Works through the queue for at most {@code budgetNs}; re-reads the chunks around the player now and then. */
@@ -104,6 +105,8 @@ public final class Capture {
 			queued.remove(k);
 			try {
 				if (!ceiling && surface(w, chunk, store, r, cx, cz)) store.changed(cx, cz);
+				// 1.12.0: the building details of the chunk (unchanged sections are skipped by their fingerprint)
+				if (dev.pox.poxmap.Config.get().recordDetail && (!ceiling || full)) Shell.enqueueChunk(chunk, r.get(cx & 31, cz & 31));
 				// 1.9.8: a part waits only once; unchanged parts are skipped by their fingerprint (see unchanged)
 				if (full) for (int si = 0; si < chunk.getSectionArray().length; si++)
 					if (!chunk.getSectionArray()[si].isEmpty()) for (int part = 0; part < 4; part++) addSection(k, si, part);
@@ -130,6 +133,10 @@ public final class Capture {
 			} catch (Exception e) {
 				PoxMap.LOG.debug("[PoxMap] section skipped: " + e);
 			}
+		}
+		if (dev.pox.poxmap.Config.get().recordDetail) {
+			long left = budgetNs - (System.nanoTime() - start);
+			Shell.tick(mc, w, store, Math.max(budgetNs / 5, left), full);
 		}
 		if (!full) {
 			sections.clear();

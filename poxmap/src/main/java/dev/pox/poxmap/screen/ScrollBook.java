@@ -344,6 +344,11 @@ final class ScrollBook {
 			MapRenderer.forceStyle = c.inkMap ? 0 : -1;
 		});
 		y += 13;
+		// 1.12.0: how far buildings are drawn block by block
+		String[] ranges = {"off", "small", "medium", "large", "huge"};
+		Ink.draw(g, "detail", lk.italic(), x, y, lk.faded());
+		link(g, lk, ranges[c.detailRange], body, x + 32, y, lk.ink(), mx, my, live, () -> { c.detailRange = (c.detailRange + 1) % 5; c.save(); });
+		y += 13;
 		check(g, lk, "see through glass", c.seeThroughGlass, x, y, mx, my, live, () -> { c.seeThroughGlass = !c.seeThroughGlass; c.save(); MapRenderer.clear(); });
 		y += 11;
 		check(g, lk, "animations", c.scrollAnimations, x, y, mx, my, live, () -> { c.scrollAnimations = !c.scrollAnimations; c.save(); });

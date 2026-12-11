@@ -41,6 +41,13 @@ public final class Config {
 	public boolean scrollSounds = true;
 	/** The scroll shows the map drawn in ink (old style); off: the map as it looks in the game (colours / textures). */
 	public boolean inkMap = true;
+	/**
+	 * 1.12.0: buildings and terrain you saw are recorded block by block with their full state (stairs, fences,
+	 * windows, overhangs ...) and drawn with the real block models near the middle of the map.
+	 */
+	public boolean recordDetail = true;
+	/** How far from the middle of the map blocks are drawn one by one: 0 off, 1 small, 2 medium, 3 large, 4 huge. */
+	public int detailRange = 2;
 	/** Glass is see-through on the map (colour look and ink map): what is under or behind it is shown. */
 	public boolean seeThroughGlass = true;
 
@@ -137,6 +144,7 @@ public final class Config {
 	private void clamp() {
 		style = Math.max(-1, Math.min(1, style));
 		look = Math.max(0, Math.min(2, look));
+		detailRange = Math.max(0, Math.min(4, detailRange));
 		scrollSpeed = Math.max(0.5f, Math.min(2f, scrollSpeed));
 		detail = Math.max(0, Math.min(2, detail));
 		memoryMb = Math.max(16, Math.min(512, memoryMb));

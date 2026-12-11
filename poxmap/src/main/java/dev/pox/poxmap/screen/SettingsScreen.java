@@ -81,6 +81,14 @@ public class SettingsScreen extends KScreen {
 			"Slopes facing north-west are lighter, like on a map");
 		cy = sw(x, cy, w, "See through glass", () -> c().seeThroughGlass, v -> { c().seeThroughGlass = v; MapRenderer.clear(); },
 			"You can look through glass roofs and walls on the map: the glass is drawn light and see-through (colour look and the ink map)");
+		cy = sw(x, cy, w, "Record building details", () -> c().recordDetail, v -> c().recordDetail = v,
+			"Remembers the blocks you saw with their exact shape, so the map can draw them like in the game");
+		cy = note(x, cy, w, "Remembers every block you saw on buildings and ground with its exact shape (stairs, fences, "
+			+ "windows, overhangs), also behind glass. Load: disk low (about 1 KB per chunk), game low.");
+		cy = choice(x, cy, w, "Detail near", new String[] {"Off", "Small", "Medium", "Large", "Huge"}, () -> c().detailRange,
+			v -> c().detailRange = v, "Off: the simple map everywhere.\nSmall 64, Medium 128, Large 256, Huge 512 blocks around the middle.");
+		cy = note(x, cy, w, "How far from the middle of the map blocks are drawn with their real models; further out the map "
+			+ "stays simple. Graphics load: Small low, Medium medium, Large high, Huge very high.");
 		cy = choice(x, cy, w, "Detail far away", new String[] {"Less", "Normal", "More"}, () -> c().detail, v -> c().detail = v,
 			"How fine the ground stays when zoomed out. Less = faster");
 		cy = slider(x, cy, w, "Memory", 16, 512, 16, () -> c().memoryMb, v -> c().memoryMb = (int) v,
@@ -175,6 +183,25 @@ public class SettingsScreen extends KScreen {
 		root.children.remove(p);
 		root.children.add(0, p);
 		return cy;
+	}
+
+	/** A short explanation under a setting (dim, wrapped to the panel). */
+	private int note(int x, int cy, int w, String text) {
+		int max = w - 20;
+		StringBuilder line = new StringBuilder();
+		for (String word : text.split(" ")) {
+			String next = line.length() == 0 ? word : line + " " + word;
+			if (Gfx.width(next) > max && line.length() > 0) {
+				root.add(new Panel.Text(line.toString(), Theme.TEXT_MUTED)).bounds(x + 10, cy, max, 10);
+				cy += 10;
+				line = new StringBuilder(word);
+			} else line = new StringBuilder(next);
+		}
+		if (line.length() > 0) {
+			root.add(new Panel.Text(line.toString(), Theme.TEXT_MUTED)).bounds(x + 10, cy, max, 10);
+			cy += 10;
+		}
+		return cy + 4;
 	}
 
 	private int label(int x, int cy, int w, String text) {

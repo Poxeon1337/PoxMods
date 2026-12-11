@@ -73,6 +73,90 @@ public final class MapChunk {
 	/** Changes with every edit (meshes compare it). */
 	public int version;
 
+	/**
+	 * 1.12.0 building details: every block you could see from outside (or through glass), with its full state, so the
+	 * map can draw it with the real block model near the middle of the view. Replaced as a whole, never changed in
+	 * place (the mesh thread reads it without a lock).
+	 */
+	public static final class Detail {
+		public static final Detail EMPTY = new Detail(new int[0], new short[0], new byte[0], new int[0], new short[0]);
+		/** Packed positions ({@link #pack}), palette ids of the full states, open faces (bit = Direction id). */
+		public final int[] pos;
+		public final short[] st;
+		public final byte[] face;
+		/** The block entities among them (chests, signs ...), drawn by their own renderers. */
+		public final int[] entPos;
+		public final short[] entSt;
+
+		public Detail(int[] pos, short[] st, byte[] face, int[] entPos, short[] entSt) {
+			this.pos = pos;
+			this.st = st;
+			this.face = face;
+			this.entPos = entPos;
+			this.entSt = entSt;
+		}
+
+		public int size() {
+			return pos.length;
+		}
+
+		/** This detail with the blocks of y0..y1-1 replaced. */
+		public Detail replace(int y0, int y1, int[] npos, short[] nst, byte[] nface, int[] nep, short[] nes) {
+			int keep = 0;
+			for (int p : pos) { int y = py(p); if (y < y0 || y >= y1) keep++; }
+			int[] p2 = new int[keep + npos.length];
+			short[] s2 = new short[p2.length];
+			byte[] f2 = new byte[p2.length];
+			int k = 0;
+			for (int i = 0; i < pos.length; i++) {
+				int y = py(pos[i]);
+				if (y >= y0 && y < y1) continue;
+				p2[k] = pos[i]; s2[k] = st[i]; f2[k] = face[i]; k++;
+			}
+			System.arraycopy(npos, 0, p2, k, npos.length);
+			System.arraycopy(nst, 0, s2, k, nst.length);
+			System.arraycopy(nface, 0, f2, k, nface.length);
+			int ekeep = 0;
+			for (int p : entPos) { int y = py(p); if (y < y0 || y >= y1) ekeep++; }
+			int[] ep = new int[ekeep + nep.length];
+			short[] es = new short[ep.length];
+			k = 0;
+			for (int i = 0; i < entPos.length; i++) {
+				int y = py(entPos[i]);
+				if (y >= y0 && y < y1) continue;
+				ep[k] = entPos[i]; es[k] = entSt[i]; k++;
+			}
+			System.arraycopy(nep, 0, ep, k, nep.length);
+			System.arraycopy(nes, 0, es, k, nes.length);
+			return new Detail(p2, s2, f2, ep, es);
+		}
+
+		/** Same blocks in the range y0..y1-1 as the given lists (then nothing needs to change). */
+		public boolean same(int y0, int y1, int[] npos, short[] nst, byte[] nface, int[] nep) {
+			java.util.Map<Integer, Long> have = new java.util.HashMap<>();
+			int n = 0;
+			for (int i = 0; i < pos.length; i++) {
+				int y = py(pos[i]);
+				if (y < y0 || y >= y1) continue;
+				have.put(pos[i], ((long) st[i] << 8) | (face[i] & 0xFF));
+				n++;
+			}
+			if (n != npos.length) return false;
+			for (int i = 0; i < npos.length; i++) {
+				Long v = have.get(npos[i]);
+				if (v == null || v != (((long) nst[i] << 8) | (nface[i] & 0xFF))) return false;
+			}
+			int e = 0;
+			for (int p : entPos) { int y = py(p); if (y >= y0 && y < y1) e++; }
+			return e == nep.length;
+		}
+	}
+
+	/** Building details ({@code null} = never recorded: the map draws the simple columns there). */
+	public volatile Detail detail;
+	/** All heights of the chunk were read once: the details are complete and replace the simple columns. */
+	public volatile boolean detailDone;
+
 	public MapChunk() {
 		Arrays.fill(height, NONE);
 		Arrays.fill(bottom, NONE);
@@ -196,6 +280,8 @@ public final class MapChunk {
 		c.caveBlock = Arrays.copyOf(caveBlock, caveCount);
 		c.entPos = entPos;   // replaced as a whole, never changed in place
 		c.entState = entState;
+		c.detail = detail;
+		c.detailDone = detailDone;
 		return c;
 	}
 
@@ -207,7 +293,8 @@ public final class MapChunk {
 
 	/** Rough RAM use in bytes (for the memory limit). */
 	public int bytes() {
-		return 256 * 40 + 64 + cavePos.length * 10 + entPos.length * 6;
+		Detail d = detail;
+		return 256 * 40 + 64 + cavePos.length * 10 + entPos.length * 6 + (d == null ? 0 : d.pos.length * 7 + d.entPos.length * 6);
 	}
 
 	// ------------------------------------------------------------------ file format
@@ -230,6 +317,49 @@ public final class MapChunk {
 		for (int i = 0; i < entPos.length; i++) {
 			out.writeInt(entPos[i]);
 			out.writeShort(entState[i]);
+		}
+		// format 8: building details, sorted by position (small steps pack well)
+		Detail d = detail;
+		boolean has = d != null && detailDone;
+		out.writeBoolean(has);
+		if (has) {
+			int n = d.pos.length;
+			Integer[] order = new Integer[n];
+			for (int i = 0; i < n; i++) order[i] = i;
+			Arrays.sort(order, (a, b) -> Integer.compare(d.pos[a], d.pos[b]));
+			out.writeInt(n);
+			int prev = 0;
+			for (int k = 0; k < n; k++) {
+				int i = order[k];
+				varInt(out, d.pos[i] - prev);
+				prev = d.pos[i];
+				out.writeShort(d.st[i]);
+				out.writeByte(d.face[i]);
+			}
+			out.writeInt(d.entPos.length);
+			for (int i = 0; i < d.entPos.length; i++) {
+				out.writeInt(d.entPos[i]);
+				out.writeShort(d.entSt[i]);
+			}
+		}
+	}
+
+	private static void varInt(DataOutputStream out, int v) throws IOException {
+		while ((v & ~0x7F) != 0) {
+			out.writeByte((v & 0x7F) | 0x80);
+			v >>>= 7;
+		}
+		out.writeByte(v);
+	}
+
+	private static int readVarInt(DataInputStream in) throws IOException {
+		int v = 0, shift = 0;
+		while (true) {
+			int b = in.readUnsignedByte();
+			v |= (b & 0x7F) << shift;
+			if ((b & 0x80) == 0) return v;
+			shift += 7;
+			if (shift > 35) throw new IOException("bad varint");
 		}
 	}
 
@@ -261,7 +391,7 @@ public final class MapChunk {
 		}
 	}
 
-	/** @param format 1 = PoxMap 1.0.0 (no underside), 2 = with underside, 3 = with the underside's block and colour, 4 = second layer, 5 = block entities, 6 = block under the top, 7 = and the one under that */
+	/** @param format 1 = PoxMap 1.0.0 (no underside), 2 = with underside, 3 = with the underside's block and colour, 4 = second layer, 5 = block entities, 6 = block under the top, 7 = and the one under that, 8 = building details */
 	static MapChunk read(DataInputStream in, int format) throws IOException {
 		MapChunk c = new MapChunk();
 		int known = in.readUnsignedShort();
@@ -289,6 +419,30 @@ public final class MapChunk {
 				c.entPos[i] = in.readInt();
 				c.entState[i] = in.readShort();
 			}
+		}
+		if (format >= 8 && in.readBoolean()) {
+			int dn = in.readInt();
+			if (dn < 0 || dn > 16 * 16 * 4096) throw new IOException("bad detail count " + dn);
+			int[] pos = new int[dn];
+			short[] st = new short[dn];
+			byte[] face = new byte[dn];
+			int prev = 0;
+			for (int i = 0; i < dn; i++) {
+				prev += readVarInt(in);
+				pos[i] = prev;
+				st[i] = in.readShort();
+				face[i] = in.readByte();
+			}
+			int e = in.readInt();
+			if (e < 0 || e > 65536) throw new IOException("bad detail entity count " + e);
+			int[] ep = new int[e];
+			short[] es = new short[e];
+			for (int i = 0; i < e; i++) {
+				ep[i] = in.readInt();
+				es[i] = in.readShort();
+			}
+			c.detail = new Detail(pos, st, face, ep, es);
+			c.detailDone = true;
 		}
 		return c;
 	}

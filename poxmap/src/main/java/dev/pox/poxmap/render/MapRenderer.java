@@ -98,10 +98,11 @@ public final class MapRenderer {
 		done.clear();
 		gpuVerts = 0;
 		uvs = null;
+		DetailRenderer.clear();
 	}
 
 	public static long gpuVertices() {
-		return gpuVerts;
+		return gpuVerts + DetailRenderer.vertices();
 	}
 
 	// ------------------------------------------------------------------ texture coordinates per block
@@ -232,7 +233,7 @@ public final class MapRenderer {
 	}
 
 	/** Uploads a mesh into a vertex buffer (made / freed as needed); returns the buffer or null when empty. */
-	private static VertexBuffer put(VertexBuffer vb, Mesher.Mesh m) {
+	static VertexBuffer put(VertexBuffer vb, Mesher.Mesh m) {
 		if (m == null || m.verts == 0) {
 			if (vb != null) vb.close();
 			return null;
@@ -346,6 +347,36 @@ public final class MapRenderer {
 		} else if (shownLod >= 0 && (shownLod != lod || shownLayer != layer || shownCut != kcut) && shownStyle == style) {
 			show = keys(store, cx, cz, radius, shownLod, shownLayer, shownCut, style);
 		}
+		// 1.12.0 building details: groups near the middle are drawn block by block (cells) plus the simple columns
+		// of the chunks without details (layer 2); until all of a group is built, the simple group stays
+		int range = !caves && Config.get().detailRange > 0 ? DetailRenderer.RANGE[Config.get().detailRange] : 0;
+		List<Key> cells = new ArrayList<>();
+		if (range > 0) {
+			DetailRenderer.upload();
+			int[] req = {0};
+			List<Key> mixed = new ArrayList<>(show.size());
+			for (Key k : show) {
+				if (k.lod() == 0 && k.layer() == 0 && near(k, cx, cz, range)) {
+					Key k2 = new Key(k.gx(), k.gz(), 0, 2, 0, k.style());
+					Gpu g2 = gpu.get(k2);
+					int stamp = stamp(store, k2);
+					boolean stale = g2 == null || (g2.sourceVersion != stamp && now - g2.builtAt > 1500);
+					if (stale && !pending.contains(k2) && requests < 24) {
+						request(store, k2, false, stamp);
+						requests++;
+					}
+					List<Key> cs = DetailRenderer.cellsOf(store, k, style, req);
+					if (g2 != null && cs != null) {
+						mixed.add(k2);
+						cells.addAll(cs);
+						continue;
+					}
+				}
+				mixed.add(k);
+			}
+			show = mixed;
+		}
+		lastDetailCells = cells.size();
 		ShaderProgram shader = style == 1 ? GameRenderer.getPositionTexColorProgram() : GameRenderer.getPositionColorProgram();
 		if (shader == null) return;
 		if (style == 1) RenderSystem.setShaderTexture(0, SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
@@ -360,6 +391,7 @@ public final class MapRenderer {
 			g.vb.bind();
 			g.vb.draw(groupMatrix(mvAtOrigin, k, ox, oz), proj, shader);
 		}
+		if (!cells.isEmpty()) DetailRenderer.drawSolid(cells, mvAtOrigin, proj, ox, oz, shader);
 		if (anyChest && style == 1) {
 			// chests come from their own texture atlas
 			RenderSystem.setShaderTexture(0, net.minecraft.client.render.TexturedRenderLayers.CHEST_ATLAS_TEXTURE);
@@ -371,8 +403,9 @@ public final class MapRenderer {
 			}
 			RenderSystem.setShaderTexture(0, SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
 		}
+		if (!cells.isEmpty()) DetailRenderer.drawTranslucent(cells, mvAtOrigin, proj, ox, oz, shader);
 		// see-through glass over everything else, without hiding what is behind it
-		boolean anyGlass = false;
+		boolean anyGlass = !cells.isEmpty() && DetailRenderer.anyGlass(cells);
 		for (Key k : show) { Gpu g = gpu.get(k); if (g != null && (g.glass != null || g.glassFrame != null)) { anyGlass = true; break; } }
 		if (anyGlass && style == 0) {
 			RenderSystem.enableBlend();
@@ -385,6 +418,7 @@ public final class MapRenderer {
 				g.glass.bind();
 				g.glass.draw(groupMatrix(mvAtOrigin, k, ox, oz), proj, shader);
 			}
+			if (glassAlpha > 0.001f && !cells.isEmpty()) DetailRenderer.drawGlass(cells, mvAtOrigin, proj, ox, oz, shader, false);
 			RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
 			for (Key k : show) {
 				Gpu g = gpu.get(k);
@@ -392,13 +426,33 @@ public final class MapRenderer {
 				g.glassFrame.bind();
 				g.glassFrame.draw(groupMatrix(mvAtOrigin, k, ox, oz), proj, shader);
 			}
+			if (!cells.isEmpty()) DetailRenderer.drawGlass(cells, mvAtOrigin, proj, ox, oz, shader, true);
 			RenderSystem.depthMask(true);
 			RenderSystem.disableBlend();
 			RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
 		}
 		VertexBuffer.unbind();
 		trim();
+		DetailRenderer.trim();
 		lastDrawMs = (System.nanoTime() - t0) / 1e6;
+	}
+
+	/** Bench / settings: detail cells drawn in the last frame. */
+	public static int lastDetailCells;
+
+	/** Measured: detail cells built, ms spent (bench). */
+	public static String detailInfo() {
+		return "cells built " + DetailRenderer.built + ", " + String.format(java.util.Locale.ROOT, "%.1f", DetailRenderer.buildNanos / 1e6)
+			+ " ms, blocks " + DetailMesher.blocksDrawn + " (failed " + DetailMesher.blocksFailed + "), drawn now " + lastDetailCells
+			+ ", vertices " + DetailRenderer.vertices();
+	}
+
+	/** A group of the simple map lies (partly) within {@code range} blocks of the middle. */
+	private static boolean near(Key k, double cx, double cz, int range) {
+		int size = Mesher.groupSize(k.lod());
+		double x0 = k.gx() * (double) size, z0 = k.gz() * (double) size;
+		double dx = Math.max(0, Math.max(x0 - cx, cx - (x0 + size))), dz = Math.max(0, Math.max(z0 - cz, cz - (z0 + size)));
+		return dx * dx + dz * dz <= (double) range * range;
 	}
 
 	private static Matrix4f groupMatrix(Matrix4f mvAtOrigin, Key k, double ox, double oz) {

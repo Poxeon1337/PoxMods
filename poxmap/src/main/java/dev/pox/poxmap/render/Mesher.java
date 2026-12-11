@@ -43,6 +43,8 @@ final class Mesher {
 		Mesh chest;
 		/** See-through glass (colour look): drawn after the rest, with blending; its frame as 1 pixel lines. */
 		Mesh glass, glassFrame;
+		/** 1.12.0 building details: translucent blocks (stained glass, water, ice), drawn blended after the rest. */
+		Mesh trans;
 
 		Mesh to(short blk, MapRenderer.Uvs uvs) {
 			if (uvs == null || !uvs.chestAtlas(blk)) return this;
@@ -109,6 +111,8 @@ final class Mesher {
 		boolean voidDim = "DIM1".equals(store.dim);
 		Sub sub = new Sub(store);
 		boolean tex = uvs != null;
+		// layer 2 (1.12.0): the surface near the middle without the chunks drawn block by block (render.DetailMesher)
+		boolean skipDet = k.layer() == 2;
 		Mesh m = new Mesh(k, tex);
 		m.sourceVersion = version;
 		int minH = Integer.MAX_VALUE;
@@ -126,6 +130,7 @@ final class Mesher {
 			for (int x = 1; x <= n; x++) {
 				int i = z * w + x;
 				if (h[i] == MapChunk.NONE) continue;
+				if (skipDet && l2.det[i]) continue;
 				float top = h[i] + 1;
 				int rgb = c[i];
 				float lx = (x - 1) * s, lz = (z - 1) * s;
@@ -143,6 +148,7 @@ final class Mesher {
 					while (x + run <= n) {
 						int i2 = i + run;
 						if (h[i2] != h[i] || c[i2] != c[i] || wat[i2] != wat[i]) break;
+						if (skipDet && l2.det[i2]) break;
 						if (relief && wat[i] == 0) {
 							int j2 = (z - 1) * w + (x + run - 1);
 							int nh2 = h[j2] != MapChunk.NONE ? h[j2] : h[i2];
@@ -171,7 +177,10 @@ final class Mesher {
 				}
 			}
 		}
-		if (gh != null) glassPanes(m, gh, gc, h, w, n, s, base);
+		if (gh != null) {
+			if (skipDet) for (int q = 0; q < gh.length; q++) if (l2.det[q]) gh[q] = MapChunk.NONE;
+			glassPanes(m, gh, gc, h, w, n, s, base);
+		}
 		return m;
 	}
 
@@ -235,7 +244,7 @@ final class Mesher {
 		}
 	}
 
-	private static int lighten(int rgb) {
+	static int lighten(int rgb) {
 		int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
 		return ((r + 255) / 2 << 16) | ((g + 255) / 2 << 8) | ((b + 255) / 2);
 	}
@@ -408,8 +417,11 @@ final class Mesher {
 		final short[] mb, bb;
 		final int[] mc, bc;
 		final byte[] md, bd;
+		/** 1.12.0: the column's chunk has complete building details (drawn block by block near the middle). */
+		final boolean[] det;
 
 		Layers(int n) {
+			det = new boolean[n];
 			h = new short[n]; b = new short[n]; under = new short[n]; c = new int[n];
 			mb = new short[n]; mc = new int[n]; md = new byte[n];
 			bb = new short[n]; bc = new int[n]; bd = new byte[n];
@@ -602,6 +614,7 @@ final class Mesher {
 					l2.bb[k] = bestChunk.baseBlock[bi];
 					l2.bc[k] = bestChunk.baseColor[bi];
 					l2.bd[k] = bestChunk.baseDepth[bi];
+					l2.det[k] = bestChunk.detailDone;
 				}
 			}
 		}

@@ -80,8 +80,11 @@ public final class Entities {
 			if (!store.hasRegion(ccx >> 5, ccz >> 5)) { ccx |= 31; continue; }
 			MapChunk ch = store.chunk(ccx, ccz);
 			if (ch == null) continue;
-			int[] pos = ch.entPos;
-			short[] st = ch.entState;
+			// 1.12.0: with building details, the block entities seen through windows and doors too
+			MapChunk.Detail det = ch.detail;
+			boolean useDet = ch.detailDone && det != null;
+			int[] pos = useDet ? det.entPos : ch.entPos;
+			short[] st = useDet ? det.entSt : ch.entState;
 			for (int i = 0; i < pos.length && i < st.length; i++) {
 				int x = (ccx << 4) + MapChunk.px(pos[i]), z = (ccz << 4) + MapChunk.pz(pos[i]), y = MapChunk.py(pos[i]);
 				double dx = x + 0.5 - cx, dz = z + 0.5 - cz;

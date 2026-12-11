@@ -21,7 +21,8 @@ public final class Region {
 	private static final int MAGIC_4 = 0x50584D34; // "PXM4" (1.4.0): second layer (roofs, bridges, ships over islands)
 	private static final int MAGIC_5 = 0x50584D35; // "PXM5" (1.5.0): block entities (chests, beds, signs ...)
 	private static final int MAGIC_6 = 0x50584D36; // "PXM6" (1.6.0): the block under the top block
-	private static final int MAGIC = 0x50584D37;   // "PXM7" (1.6.1): and the block under that
+	private static final int MAGIC_7 = 0x50584D37; // "PXM7" (1.6.1): and the block under that
+	private static final int MAGIC = 0x50584D38;   // "PXM8" (1.12.0): building details (blocks with their full state)
 
 	public final int rx, rz;
 	final MapChunk[] chunks = new MapChunk[1024];
@@ -103,8 +104,8 @@ public final class Region {
 		try (InputStream raw = Files.newInputStream(file);
 			 DataInputStream in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(raw, 1 << 16)))) {
 			int magic = in.readInt();
-			if (magic != MAGIC && magic != MAGIC_6 && magic != MAGIC_5 && magic != MAGIC_4 && magic != MAGIC_3 && magic != MAGIC_2 && magic != MAGIC_1) throw new IOException("not a PoxMap region");
-			int format = magic == MAGIC ? 7 : magic == MAGIC_6 ? 6 : magic == MAGIC_5 ? 5 : magic == MAGIC_4 ? 4 : magic == MAGIC_3 ? 3 : magic == MAGIC_2 ? 2 : 1;
+			if (magic != MAGIC && magic != MAGIC_7 && magic != MAGIC_6 && magic != MAGIC_5 && magic != MAGIC_4 && magic != MAGIC_3 && magic != MAGIC_2 && magic != MAGIC_1) throw new IOException("not a PoxMap region");
+			int format = magic == MAGIC ? 8 : magic == MAGIC_7 ? 7 : magic == MAGIC_6 ? 6 : magic == MAGIC_5 ? 5 : magic == MAGIC_4 ? 4 : magic == MAGIC_3 ? 3 : magic == MAGIC_2 ? 2 : 1;
 			int n = in.readUnsignedShort();
 			for (int k = 0; k < n; k++) {
 				int i = in.readUnsignedShort();
