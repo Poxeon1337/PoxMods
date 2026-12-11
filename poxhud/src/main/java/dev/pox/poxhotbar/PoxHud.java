@@ -620,8 +620,9 @@ public final class PoxHud {
 			else if (p.isFrozen()) tint = 0xFFB0E8FF;
 		}
 
-		// plate + empty slots, bars
-		st.draw(g, "base", cx, b, 0, 0, Col.withAlpha(0xFFFFFFFF, bgA));
+		// plate + empty slots, bars (the offhand slot only when set or holding something)
+		boolean showOff = Config.offhandAlways || !off.isEmpty();
+		st.drawBase(g, cx, b, showOff, Col.withAlpha(0xFFFFFFFF, bgA));
 		int food = p.getHungerManager().getFoodLevel();
 		if (statusBars && Config.wings) {
 			st.bar(g, "arm", cx, b, Math.min(1f, p.getArmor() / 20f), 0xFFFFFFFF);
@@ -647,7 +648,7 @@ public final class PoxHud {
 		if (Config.armorGauge && statusBars) {
 			for (int k = 0; k < 4; k++) {
 				ItemStack a = armor.size() > 3 - k ? armor.get(3 - k) : ItemStack.EMPTY;
-				float gcx = cx + A_OFF - 4.5f, gcy = sy + 3.5f + k * 4.5f;
+				float gcx = cx + A_OFF - 4.5f + st.offShift(showOff), gcy = sy + 3.5f + k * 4.5f;
 				HudArt.disc(g, gcx, gcy, 1.9f, 0x99000000);
 				if (a.isEmpty()) continue;
 				float f = 1f;

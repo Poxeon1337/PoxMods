@@ -42,6 +42,8 @@ public final class ArtStyle {
 	public boolean hpShadow = true, numShadow = true;
 	public int armColor = 0xFFFFFFFF, foodColor = 0xFFFFFFFF, lvColor = 0xFFFFFFFF;
 	public String lvLabel = "LV";
+	/** Base plate without the offhand slot: atlas column of the cut and the width taken out (one slot step). */
+	public int offCut = -1, offStep = 78;
 	final Map<String, Layer> layers = new HashMap<>();
 	private DynTex tex;
 	private boolean failed;
@@ -90,6 +92,10 @@ public final class ArtStyle {
 						numShadow = !"0".equals(p[4]);
 					}
 					case "lv" -> lvLabel = p[1];
+					case "offcut" -> {
+						offCut = Integer.parseInt(p[1]);
+						if (p.length > 2) offStep = Integer.parseInt(p[2]);
+					}
 					case "layer" -> {
 						Layer l = new Layer();
 						l.u = Integer.parseInt(p[2]);
@@ -149,6 +155,27 @@ public final class ArtStyle {
 		Layer l = layers.get(key);
 		if (l == null || tex == null || Col.a(argb) == 0) return;
 		region(g, l, cx + l.x + dx, b + l.y + dy, 0, l.w, argb);
+	}
+
+	/**
+	 * The base plate; without the offhand slot the plate's left end (left of the cut) moves right by one slot step and
+	 * the columns of the offhand slot are left out, so the plate starts at the first slot (owner 2026-12-11).
+	 */
+	public void drawBase(DrawContext g, float cx, float b, boolean offhand, int argb) {
+		Layer l = layers.get("base");
+		if (l == null || tex == null || Col.a(argb) == 0) return;
+		float x = cx + l.x, y = b + l.y;
+		if (offhand || offCut <= 0 || offCut + offStep >= l.w) {
+			region(g, l, x, y, 0, l.w, argb);
+			return;
+		}
+		region(g, l, x, y, offCut + offStep, l.w, argb);
+		region(g, l, x + offStep / scale, y, 0, offCut, argb);
+	}
+
+	/** GUI px the plate's left end moves when the offhand slot is left out. */
+	public float offShift(boolean offhand) {
+		return offhand || offCut <= 0 ? 0 : offStep / scale;
 	}
 
 	/** Draws the atlas columns [c0, c1) (relative to the layer) of a layer. */
