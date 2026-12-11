@@ -17,6 +17,8 @@ public final class Config {
 	public static boolean tooltips = true;
 	public static boolean sounds = true;
 	public static boolean hoverSounds = true;
+	/** Background behind PoxHub's screens: CLEAR, DIM, BLUR, BLUR_DIM or SOLID. */
+	public static String background = "BLUR_DIM";
 
 	private static Path file() {
 		return FabricLoader.getInstance().getConfigDir().resolve("poxhub.properties");
@@ -35,6 +37,7 @@ public final class Config {
 		tooltips = get(p, "tooltips", tooltips);
 		sounds = get(p, "sounds", sounds);
 		hoverSounds = get(p, "hoverSounds", hoverSounds);
+		background = p.getProperty("background", background);
 	}
 
 	public static void save() {
@@ -45,6 +48,7 @@ public final class Config {
 		p.setProperty("tooltips", "" + tooltips);
 		p.setProperty("sounds", "" + sounds);
 		p.setProperty("hoverSounds", "" + hoverSounds);
+		p.setProperty("background", background);
 		try (Writer w = Files.newBufferedWriter(file())) {
 			p.store(w, "PoxHub");
 		} catch (Exception e) {
