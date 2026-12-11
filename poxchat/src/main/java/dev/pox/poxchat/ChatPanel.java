@@ -60,7 +60,7 @@ public final class ChatPanel {
 
 	/** How far the lines of the open chat move right (chat units): room for the side bar. */
 	public static double shift() {
-		return openActive() && Config.get().tabs ? SIDE : 0;
+		return openActive() && Config.get().tabs && !Config.get().tabsTop ? SIDE : 0;
 	}
 
 	/**
@@ -177,7 +177,8 @@ public final class ChatPanel {
 		int m = MathHelper.floor((ctx.getScaledWindowHeight() - 40) / f);
 		int lh = a.poxchat$lineHeight();
 		int n = hud.getVisibleLineCount();
-		int side = c.tabs ? SIDE : 0;
+		boolean topTabs = c.tabs && c.tabsTop;
+		int side = c.tabs && !topTabs ? SIDE : 0;
 		int left = -4, msgX = side, right = side + k + 4;
 		int msgBottom = m + 1, msgTop = m - n * lh - 1, headTop = msgTop - HEADER;
 		double[] mouse = raw(hud, mouseX, mouseY);
@@ -195,7 +196,10 @@ public final class ChatPanel {
 		int tabCount = 1 + ChatLogic.allTabs().size() - partnerCount;
 		int sideH = side == 0 ? 0 : 3 + searchH + 4 + ROW + tabCount * ROW
 			+ (partnerCount > 0 ? 3 + ROW + partnerCount * ROW : 0) + 3 + ROW + 2;
-		int top = Math.min(headTop - 1, msgBottom - sideH);
+		// tabs on top: rows of tab chips above the header, as wide as the panel
+		List<Chip> chips = topTabs ? chipLayout(left + 2, right - 2) : List.of();
+		int chipH = chips.isEmpty() ? 0 : chips.get(chips.size() - 1).row * (ROW + 2) + ROW + 4;
+		int top = topTabs ? headTop - chipH - 1 : Math.min(headTop - 1, msgBottom - sideH);
 		int inputH = Math.max(8, MathHelper.ceil(14 / sy));
 		int inputTop = msgBottom + 1, inputBottom = inputTop + inputH + 1, bottom = inputBottom + cmdH;
 
@@ -205,6 +209,10 @@ public final class ChatPanel {
 		inScreen(ctx, () -> {
 			Gfx.box(ctx, X0, Y0, X1 - X0, Y1 - Y0, PANEL, BORDER);
 			if (side > 0) ctx.fill(SX, Y0 + 1, SX + 1, IY, BORDER);
+			if (chipH > 0) {
+				int CY = syr(pm, headTop - 1);
+				ctx.fill(X0 + 1, CY, X1 - 1, CY + 1, BORDER);
+			}
 			ctx.fill(side > 0 ? SX + 1 : X0 + 1, HY, X1 - 1, HY + 1, BORDER);
 			ctx.fill(X0 + 1, IY - 1, X1 - 1, IY, BORDER);
 			ctx.fill(X0 + 1, IY, X1 - 1, cmdH > 0 ? IB : Y1 - 1, INPUT);
@@ -230,7 +238,8 @@ public final class ChatPanel {
 		ChatTab at = ChatLogic.tab(active);
 		ctx.drawText(Gfx.font(), active, msgX, headTop + 3, WHITE, false);
 		String what = at == null ? "everything" : describe(at);
-		ctx.drawText(Gfx.font(), Gfx.trim(what, k - Gfx.width(active) - 10), msgX + Gfx.width(active) + 8, headTop + 3, MUTED, false);
+		int searchW = topTabs ? Math.min(100, Math.max(50, k / 3)) : 0;
+		ctx.drawText(Gfx.font(), Gfx.trim(what, k - Gfx.width(active) - 10 - (searchW > 0 ? searchW + 28 : 0)), msgX + Gfx.width(active) + 8, headTop + 3, MUTED, false);
 
 		// lines (same rows as vanilla, so the game's own click / hover detection still matches; the game already
 		// wraps them to the chat's width, and only as many rows as fit are drawn)
@@ -271,6 +280,33 @@ public final class ChatPanel {
 		hits.addAll(cmdHits);
 		cmdHits.clear();
 		searchBox = null;
+		if (topTabs) {
+			for (Chip ch : chips) chip(ctx, ch, top + 3 + ch.row * (ROW + 2), active, mouse);
+			// header right: search field, history, settings
+			int hy = headTop + 1, hh = Math.max(10, HEADER - 2);
+			int gx1 = right - 2, gx0 = gx1 - 12;
+			Hit g = new Hit("gear", gx0, hy, gx1, hy + hh, false);
+			boolean gh = g.in(mouse[0], mouse[1]);
+			if (gh) ctx.fill(gx0, hy, gx1, hy + hh, HOVER);
+			Gfx.icon(ctx, Icon.GEAR, gx0 + 2, hy + (hh - 9) / 2, 9, gh ? WHITE : DIM, ACCENT);
+			hits.add(g);
+			int hx1 = gx0 - 1, hx0 = hx1 - 12;
+			Hit hist = new Hit("history", hx0, hy, hx1, hy + hh, false);
+			boolean hv = hist.in(mouse[0], mouse[1]);
+			if (hv) ctx.fill(hx0, hy, hx1, hy + hh, HOVER);
+			Gfx.icon(ctx, Icon.SEARCH, hx0 + 2, hy + (hh - 9) / 2, 9, hv ? WHITE : DIM, ACCENT);
+			hits.add(hist);
+			int bx1 = hx0 - 2, bx0 = bx1 - searchW;
+			ctx.fill(bx0, hy, bx1, hy + hh, INPUT);
+			boolean searching = search != null && search.isFocused();
+			int frame = searching ? 0xFF7EB0FF : BORDER;
+			ctx.fill(bx0, hy, bx1, hy + 1, frame);
+			ctx.fill(bx0, hy + hh - 1, bx1, hy + hh, frame);
+			ctx.fill(bx0, hy, bx0 + 1, hy + hh, frame);
+			ctx.fill(bx1 - 1, hy, bx1, hy + hh, frame);
+			if (preview || search == null) ctx.drawText(Gfx.font(), "Search...", bx0 + 3, hy + (hh - 8) / 2, MUTED, false);
+			else searchBox = new int[] {sxr(pm, bx0 + 3), syr(pm, hy + (hh - 8) / 2f), sxr(pm, bx1 - 2) - sxr(pm, bx0 + 3)};
+		}
 		if (side > 0) {
 			int y = top + 3;
 			// search: a real text field of the chat screen sits on this box (see attach); in a preview only the box
@@ -326,7 +362,7 @@ public final class ChatPanel {
 			return;
 		}
 		if (search != null) {
-			search.visible = side > 0 && searchBox != null;
+			search.visible = searchBox != null;
 			if (searchBox != null) {
 				search.setX(searchBox[0]);
 				search.setY(searchBox[1]);
@@ -483,6 +519,61 @@ public final class ChatPanel {
 	private static int prefixWidth() {
 		String p = prefixLabel();
 		return p.isEmpty() ? 0 : Gfx.width(p);
+	}
+
+	/** A tab on the top bar: x range and row (chat units). */
+	private record Chip(ChatTab tab, String name, int x0, int x1, int row) {}
+
+	private static int chipWidth(String name, int unread, boolean partner) {
+		String count = Config.get().unreadCounts && unread > 0 ? (unread > 99 ? "99+" : String.valueOf(unread)) : null;
+		return 6 + (partner ? 6 : 13) + Gfx.width(name) + (count == null ? 0 : Gfx.width(count) + 4) + (partner ? 9 : 0);
+	}
+
+	/** Tabs side by side, wrapping into more rows when the panel is too narrow. */
+	private static List<Chip> chipLayout(int x0, int x1) {
+		List<Chip> out = new ArrayList<>();
+		List<ChatTab> list = new ArrayList<>();
+		list.add(null);
+		for (ChatTab t : ChatLogic.allTabs()) if (!t.partnerTab) list.add(t);
+		for (ChatTab t : ChatLogic.allTabs()) if (t.partnerTab) list.add(t);
+		int x = x0, row = 0;
+		for (ChatTab t : list) {
+			String name = t == null ? ChatTab.ALL : t.name;
+			int w = Math.min(x1 - x0, chipWidth(name, t == null ? ChatLogic.unread(ChatTab.ALL) : t.unread, t != null && t.partnerTab));
+			if (x + w > x1 && x > x0) {
+				row++;
+				x = x0;
+			}
+			out.add(new Chip(t, name, x, x + w, row));
+			x += w + 2;
+		}
+		return out;
+	}
+
+	private static void chip(DrawContext ctx, Chip ch, int y, String active, double[] mouse) {
+		boolean partner = ch.tab != null && ch.tab.partnerTab;
+		int unread = ch.tab == null ? ChatLogic.unread(ChatTab.ALL) : ch.tab.unread;
+		Hit h = new Hit(ch.name, ch.x0, y, ch.x1, y + ROW, partner);
+		boolean on = ch.name.equals(active), hover = h.in(mouse[0], mouse[1]);
+		ctx.fill(ch.x0, y, ch.x1, y + ROW, on ? ACCENT : hover ? HOVER : 0xFF1F2227);
+		int fg = on || hover ? WHITE : DIM;
+		int tx = ch.x0 + 3;
+		if (!partner) {
+			Gfx.icon(ctx, ch.tab == null ? Icon.LIST : iconFor(ch.tab), tx, y + 2, 9, fg, on ? WHITE : ACCENT);
+			tx += 12;
+		} else {
+			ctx.fill(tx + 1, y + 4, tx + 5, y + 8, unread > 0 ? 0xFF34D399 : MUTED);
+			tx += 7;
+		}
+		String count = Config.get().unreadCounts && !on && unread > 0 ? (unread > 99 ? "99+" : String.valueOf(unread)) : null;
+		int room = ch.x1 - tx - 2 - (count == null ? 0 : Gfx.width(count) + 3) - (partner ? 9 : 0);
+		ctx.drawText(Gfx.font(), Gfx.trim(ch.name, room), tx, y + 2, fg, false);
+		if (count != null) ctx.drawText(Gfx.font(), count, ch.x1 - 3 - Gfx.width(count) - (partner ? 9 : 0), y + 2, on ? WHITE : 0xFF7EB0FF, false);
+		if (partner) {
+			boolean hc = hover && mouse[0] >= ch.x1 - 10;
+			ctx.drawText(Gfx.font(), "x", ch.x1 - 8, y + 2, hc ? 0xFFFF6B6B : hover ? DIM : MUTED, false);
+		}
+		hits.add(h);
 	}
 
 	private static int sideRow(DrawContext ctx, String name, Icon icon, int unread, boolean partner, int left, int side,

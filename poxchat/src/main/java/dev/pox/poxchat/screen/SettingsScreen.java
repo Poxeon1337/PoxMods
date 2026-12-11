@@ -100,6 +100,8 @@ public class SettingsScreen extends KScreen {
 		int cy = y + 22;
 		cy = sw(x, cy, w, "Tabs above the chat", () -> c.tabs, v -> c.tabs = v,
 			"A row of tabs above the open chat. Click a tab to see only its lines.\nRight click or the gear: these settings.", true);
+		cy = sw(x, cy, w, "Tabs side by side", () -> c.tabsTop, v -> c.tabsTop = v,
+			"In the PoxUI panel: the tabs in rows across the top of the chat\ninstead of a list on the left (search and settings move to the header).", true);
 		tabList = root.add(new ListView());
 		tabList.rowH = 22;
 		tabList.emptyText = "Only \"All\" - add a tab";

@@ -19,6 +19,8 @@ public final class Config {
 
 	// tabs
 	public boolean tabs = true;
+	/** In the panel: tabs side by side on top instead of a side bar on the left. */
+	public boolean tabsTop = false;
 	public List<ChatTab> tabList = new ArrayList<>();
 	/** Name of the tab that was open last. */
 	public String activeTab = ChatTab.ALL;
