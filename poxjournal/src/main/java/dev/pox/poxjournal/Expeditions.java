@@ -9,7 +9,7 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.RotationAxis;
-import pox.core.api.PoxHud;
+import dev.pox.poxjournal.core.PoxHud;
 
 import java.util.ArrayList;
 import java.util.List;

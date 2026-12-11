@@ -1,4 +1,4 @@
-# The Overworld Herald - stories about Minecraft mobs (format: see pokemon.txt).
+# The Azure Alcove Town Herald - stories about Minecraft mobs (format: see pokemon.txt).
 
 == feud | mob:creeper
 CREEPER INSISTS: "IT WAS AN ACCIDENT"

@@ -28,7 +28,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.RotationAxis;
 import org.lwjgl.glfw.GLFW;
-import pox.core.api.PoxWaypoints;
+import dev.pox.poxjournal.core.PoxWaypoints;
 
 import java.io.File;
 import java.time.LocalDate;
@@ -1956,7 +1956,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			Ink.draw(g, nl.get(n), hand, tx, ty + n * 11 * k, i.note.isEmpty() ? (hvNote ? theme.redInk() : theme.faded()) : theme.blueInk(), k);
 		speciesNote = new Rect(tx, ty - 2, tw, Math.max(1, nl.size()) * 11 * k);
 		// links
-		String[] links = i.dim != null && pox.core.api.PoxMapMarks.canShow() ? new String[] {"where it was met, on the map", "close"} : new String[] {"close"};
+		String[] links = i.dim != null && dev.pox.poxjournal.core.PoxMapMarks.canShow() ? new String[] {"where it was met, on the map", "close"} : new String[] {"close"};
 		float lx = r.x + r.w - pad;
 		float ly = r.y + r.h - pad - 6 * k;
 		speciesLinks.clear();
@@ -1992,7 +1992,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 			if (!speciesLinks.get(n).over(mx, my)) continue;
 			if (n == 0 && speciesLinks.size() == 2 && i != null) {
 				species = null;
-				if (!pox.core.api.PoxMapMarks.show(i.dim, i.x, i.y, i.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(i.dim));
+				if (!dev.pox.poxjournal.core.PoxMapMarks.show(i.dim, i.x, i.y, i.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(i.dim));
 				return true;
 			}
 		}
@@ -2062,7 +2062,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	@Override
 	public void showPiece(dev.pox.poxjournal.Atlas.Piece p) {
-		if (!pox.core.api.PoxMapMarks.show(p.dim, (p.x0 + p.x1) / 2, 64, (p.z0 + p.z1) / 2))
+		if (!dev.pox.poxjournal.core.PoxMapMarks.show(p.dim, (p.x0 + p.x1) / 2, 64, (p.z0 + p.z1) / 2))
 			note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(p.dim));
 	}
 
@@ -3231,7 +3231,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	@Override
 	public void moveHud() {
-		pox.core.api.PoxHud.openEditor(this);
+		dev.pox.poxjournal.core.PoxHud.openEditor(this);
 	}
 
 	@Override
@@ -3360,7 +3360,7 @@ public class BookScreen extends Screen implements Pages.Actions {
 
 	@Override
 	public void showOnMap(Entry e) {
-		if (!pox.core.api.PoxMapMarks.show(e.dim, e.x, e.y, e.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(e.dim));
+		if (!dev.pox.poxjournal.core.PoxMapMarks.show(e.dim, e.x, e.y, e.z)) note("The map opens there only in " + dev.pox.poxjournal.Names.dimension(e.dim));
 	}
 
 	@Override

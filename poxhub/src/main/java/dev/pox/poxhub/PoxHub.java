@@ -52,14 +52,6 @@ public final class PoxHub implements ClientModInitializer {
 		UiSettings.tooltips = Config.tooltips;
 		UiSettings.sounds = Config.sounds;
 		UiSettings.hoverSounds = Config.hoverSounds;
-		dev.pox.poxhub.core.PoxBackdrop.Mode m;
-		try {
-			m = dev.pox.poxhub.core.PoxBackdrop.Mode.valueOf(Config.background);
-		} catch (IllegalArgumentException e) {
-			m = dev.pox.poxhub.core.PoxBackdrop.Mode.BLUR_DIM;
-		}
-		dev.pox.poxhub.core.UiPrefs.backdrop = m;
-		dev.pox.poxhub.core.UiPrefs.backdropDim = 65;
 	}
 
 	/** The 20x20 PoxHub button: pause menu left of "Back to Game", title screen left of "Singleplayer". */

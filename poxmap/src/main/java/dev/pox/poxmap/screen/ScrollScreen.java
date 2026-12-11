@@ -311,9 +311,10 @@ public class ScrollScreen extends MapScreen {
 		}
 		if (phase == Phase.OPEN || book.shown()) book.render(g, lk, mx, my);
 		drawPlacingHand(g, lk);
+		cutter.draw(g, mx, my, lk);
 		if (menu != null) drawMenu(g, lk, mx, my);
 		if (edit != null) drawEdit(g, lk);
-		if (phase == Phase.OPEN && !book.shown() && menu == null && edit == null) {
+		if (phase == Phase.OPEN && !book.shown() && menu == null && edit == null && !cutter.active) {
 			String hint = "drag: turn    right drag: move    right click: notes    B: book    wheel: zoom";
 			Ink.draw(g, hint, lk.small(), 90, height - 10, 0x99E6D3A8);
 		}
@@ -577,6 +578,7 @@ public class ScrollScreen extends MapScreen {
 				})
 				.item("copy the place", () -> copyCoords(bx, by, bz))
 				.item("look here", () -> flyTo(bx + 0.5, by, bz + 0.5, true));
+			if (Cutter.available()) s.item("cut out for " + Cutter.label() + "…", cutter::enter);
 		}
 		menu = s;
 		sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.3f);
@@ -645,6 +647,7 @@ public class ScrollScreen extends MapScreen {
 	@Override
 	public boolean mouseClicked(double mx, double my, int button) {
 		if (hasPopup()) return super.mouseClicked(mx, my, button);
+		if (cutter.active && menu == null) return cutter.click(mx, my, button);
 		if (edit != null) {
 			endEdit(true);
 			return true;
@@ -686,6 +689,7 @@ public class ScrollScreen extends MapScreen {
 
 	@Override
 	public boolean keyPressed(int key, int scan, int mods) {
+		if (cutter.active && edit == null && menu == null && cutter.key(key)) return true;
 		if (edit != null) {
 			switch (key) {
 				case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> endEdit(true);

@@ -1,4 +1,4 @@
-# The Overworld Herald - stories about Pokemon.
+# The Azure Alcove Town Herald - stories about Pokemon.
 #
 # A story starts with "== <section> | <needs>". needs: what the player must have met, space separated; "a/b" = one of
 # them. mon:<id> = a Pokemon (Cobblemon id, letters and digits), mob:<id> = a Minecraft mob. Empty = always.

@@ -13,12 +13,12 @@ import net.minecraft.client.util.InputUtil;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import pox.core.api.PoxEvents;
+import dev.pox.poxjournal.core.PoxEvents;
 
 /**
  * PoxJournal: a diary per world / server that writes itself. Deaths (place and cause), finds, new biomes and
  * dimensions, Pokémon, builds, pictures, advancements and the play time per day go onto a timeline; the player adds
- * notes, tags and build projects. Searchable, filterable, also in the Pox phone app.
+ * notes, tags and build projects. Searchable, filterable.
  */
 public final class PoxJournal implements ClientModInitializer {
 	public static final String MOD_ID = "poxjournal";
@@ -59,18 +59,18 @@ public final class PoxJournal implements ClientModInitializer {
 		}));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Store.save());
 		// today's entries as marks on a map mod's map (setting, off unless switched on)
-		pox.core.api.PoxMapMarks.source(MOD_ID, PoxJournal::mapMarks);
+		dev.pox.poxjournal.core.PoxMapMarks.source(MOD_ID, PoxJournal::mapMarks);
 		// pieces cut out of a map mod's map are glued into the atlas
 		Atlas.register();
 	}
 
-	private static java.util.List<pox.core.api.PoxMapMarks.Mark> mapMarks(String dim) {
-		java.util.List<pox.core.api.PoxMapMarks.Mark> out = new java.util.ArrayList<>();
+	private static java.util.List<dev.pox.poxjournal.core.PoxMapMarks.Mark> mapMarks(String dim) {
+		java.util.List<dev.pox.poxjournal.core.PoxMapMarks.Mark> out = new java.util.ArrayList<>();
 		if (!Config.get().mapMarks || !Store.loaded() || Store.readingOther()) return out;
 		for (Entry e : Store.of(java.time.LocalDate.now())) {
 			if (!e.hasPos() || !dim.equals(e.dim)) continue;
 			String t = e.local().format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) + "  " + e.title;
-			out.add(new pox.core.api.PoxMapMarks.Mark(e.dim, e.x, e.y, e.z, dev.pox.poxjournal.book.Pages.ink(e.kind()) & 0xFFFFFF, t));
+			out.add(new dev.pox.poxjournal.core.PoxMapMarks.Mark(e.dim, e.x, e.y, e.z, dev.pox.poxjournal.book.Pages.ink(e.kind()) & 0xFFFFFF, t));
 		}
 		return out;
 	}

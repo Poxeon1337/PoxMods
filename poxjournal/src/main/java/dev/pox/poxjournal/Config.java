@@ -80,7 +80,7 @@ public final class Config {
 	public boolean mapMarks = false;
 	/** A short look back at the session after leaving a world. */
 	public boolean recap = true;
-	/** The Overworld Herald: a weekly paper (arrives on the book after a played week). */
+	/** The Azure Alcove Town Herald: a weekly paper (arrives on the book after a played week). */
 	public boolean herald = true;
 	/** The paper is tossed onto the book when a new one is there (else it just waits in its tab). */
 	public boolean heraldToss = true;

@@ -1,4 +1,4 @@
-# The Overworld Herald - columns: myths, letters, weather, sport, notices and ads (format: see pokemon.txt).
+# The Azure Alcove Town Herald - columns: myths, letters, weather, sport, notices and ads (format: see pokemon.txt).
 
 == myth |
 IS THERE A MEW UNDER THE OLD MINECART?

@@ -63,7 +63,7 @@ public final class Dex {
 		Info i = d.dex.computeIfAbsent(id, k -> new Info());
 		boolean changed = false;
 		if (i.res == null || i.res.isEmpty()) {
-			String r = pox.core.api.PoxEntities.speciesOf(e);
+			String r = dev.pox.poxjournal.core.PoxEntities.speciesOf(e);
 			if (r != null) {
 				i.res = r;
 				changed = true;
@@ -182,11 +182,11 @@ public final class Dex {
 
 	// ------------------------------------------------------------------ the model
 
-	/** Draws the species' model into the square (PoxCore's preview, turning slowly); false when it cannot. */
+	/** Draws the species' model into the square; false when it cannot. */
 	public static boolean drawModel(DrawContext g, Info i, int x, int y, int size) {
 		if (!Cobble.LOADED || i == null || i.res == null || i.res.isEmpty()) return false;
 		try {
-			return pox.core.api.PoxEntities.drawPreview(g, pox.core.api.PoxEntities.POKEMON, i.res, x, y, size, true);
+			return dev.pox.poxjournal.core.PoxEntities.drawPreview(g, dev.pox.poxjournal.core.PoxEntities.POKEMON, i.res, x, y, size, true);
 		} catch (Throwable t) {
 			return false;
 		}

@@ -5,7 +5,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
-import pox.core.api.PoxClippings;
+import dev.pox.poxjournal.core.PoxClippings;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The atlas: pieces the player cut out of a map mod's map (PoxCore {@link PoxClippings}) and glued into the journal,
+ * The atlas: pieces the player cut out of a map mod's map and glued into the journal,
  * each with the places marked on it. The pictures lie in config/poxjournal/atlas/&lt;world&gt;/&lt;id&gt;.png.
  */
 public final class Atlas {

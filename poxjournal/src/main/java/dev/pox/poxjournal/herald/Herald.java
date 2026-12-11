@@ -26,7 +26,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The Overworld Herald: a black and white weekly paper about the player's world. Each finished week gets one issue
+ * The Azure Alcove Town Herald: a black and white weekly paper about the player's world. Each finished week gets one issue
  * (made the first time the book is opened after it, kept for good): a front page story made from the week in the
  * journal, and stories from the pool - mostly about the mobs and Pokémon the player has met, with letters, myths, the
  * weather, sport, notices and small ads. The week still running can be read as an early edition.
@@ -150,7 +150,7 @@ public final class Herald {
 		Random rnd;
 		Set<String> ever = new HashSet<>(), week = new HashSet<>();
 		List<String> places = new ArrayList<>(), biomes = new ArrayList<>();
-		String player = "the adventurer", world = "Overworld", town = "Mossbrook";
+		String player = "the adventurer", world = "Overworld", town = TOWN;
 		Map<String, String> facts = new LinkedHashMap<>();
 	}
 
@@ -162,6 +162,10 @@ public final class Herald {
 		"An unlit cave is an invitation.", "Do not count your eggs before the chicken has stopped throwing them.", "Gold for the piglin, iron for the golem, bread for the rest of us.",
 		"The road home is always shorter than the road out.", "A wise trainer carries more potions than pride.", "What the river takes, the river keeps."};
 
+	/** The town that prints the paper and where most stories happen (the owner's server town). */
+	public static final String TOWN = "Azure Alcove Town";
+
+	/** Neighbouring villages, now and then the place of a story. */
 	private static final String[] TOWNS = {"Mossbrook", "Little Fernby", "Oakhollow", "Saltmarsh", "Thornbury", "Cobble Cross",
 		"Lower Puddleby", "Ashwick", "Brambledown", "Kettleford", "Willowmere", "Stonebridge"};
 	private static final String[] REPORTERS = {"Benny Quill", "our own reporter", "M. Featherstone", "the night desk",
@@ -193,7 +197,7 @@ public final class Herald {
 		} catch (Throwable ignored) {
 		}
 		if (d.name != null && !d.name.isBlank()) c.world = d.name;
-		c.town = TOWNS[Math.floorMod((Store.key() == null ? 7 : Store.key().hashCode()), TOWNS.length)];
+		c.town = TOWN;
 		for (Entry e : d.entries) {
 			if (e.title.startsWith("Waypoint: ")) c.places.add(e.title.substring(10));
 			if (e.title.startsWith("New biome: ")) c.biomes.add(e.title.substring(11));
@@ -429,7 +433,7 @@ public final class Herald {
 			String v = switch (k) {
 				case "player" -> c.player;
 				case "world" -> c.world;
-				case "town" -> c.rnd.nextInt(5) == 0 ? TOWNS[c.rnd.nextInt(TOWNS.length)] : c.town;
+				case "town" -> c.rnd.nextInt(6) == 0 ? TOWNS[c.rnd.nextInt(TOWNS.length)] : c.town;
 				case "day" -> weekdayName(DayOfWeek.of(1 + c.rnd.nextInt(7)));
 				case "reporter" -> REPORTERS[c.rnd.nextInt(REPORTERS.length)];
 				case "n" -> number(arg, c.rnd);

@@ -1,4 +1,4 @@
-# The Overworld Herald - the front page story, made from the player's own week. "== lead:<type>".
+# The Azure Alcove Town Herald - the front page story, made from the player's own week. "== lead:<type>".
 # Types: expedition, legend, boss, deaths, build, travel, biomes, catch, pictures, quiet.
 # Extra placeholders: {expedition} {days} {km} {deaths} {legend} {boss} {build} {biomes} {newbiome} {catches}
 # {newmon} {pictures} {hours} {mobs} {battles} {won}

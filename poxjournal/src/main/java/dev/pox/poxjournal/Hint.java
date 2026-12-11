@@ -9,13 +9,13 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.math.RotationAxis;
-import pox.core.api.PoxHud;
+import dev.pox.poxjournal.core.PoxHud;
 
 import java.time.format.DateTimeFormatter;
 
 /**
  * HUD note "new entry": a slip of the journal's paper with the entry in ink (the book's look, owner's exception from
- * PoxPanel), movable in PoxCore's "Move HUD". Shows the newest entry for a few seconds; only fades in and out.
+ * PoxPanel), movable in the shared "Move HUD". Shows the newest entry for a few seconds; only fades in and out.
  */
 public final class Hint {
 	private Hint() {}

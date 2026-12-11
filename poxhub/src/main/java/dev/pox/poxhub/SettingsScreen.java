@@ -4,7 +4,6 @@ import dev.pox.poxhub.ui.Gfx;
 import dev.pox.poxhub.ui.Icon;
 import dev.pox.poxhub.ui.KScreen;
 import dev.pox.poxhub.ui.Switch;
-import dev.pox.poxhub.ui.Theme;
 import dev.pox.poxhub.ui.TitleBar;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -37,28 +36,10 @@ public final class SettingsScreen extends KScreen {
 		y += 8;
 		headY2 = y;
 		y += 14;
-		y = background(y);
 		y = sw(y, "Tooltips", null, () -> Config.tooltips, v -> Config.tooltips = v);
 		y = sw(y, "Click sounds", null, () -> Config.sounds, v -> Config.sounds = v);
 		sw(y, "Hover sounds", null, () -> Config.hoverSounds, v -> Config.hoverSounds = v);
 	}
-
-	/** Background behind the PoxHub screens: a button that steps through the styles. */
-	private int background(int y) {
-		dev.pox.poxhub.core.PoxBackdrop.Mode[] modes = dev.pox.poxhub.core.PoxBackdrop.Mode.values();
-		int bw = 110;
-		root.add(new dev.pox.poxhub.ui.Button(dev.pox.poxhub.core.UiPrefs.backdrop.label, () -> {
-			dev.pox.poxhub.core.UiPrefs.backdrop = modes[(dev.pox.poxhub.core.UiPrefs.backdrop.ordinal() + 1) % modes.length];
-			Config.background = dev.pox.poxhub.core.UiPrefs.backdrop.name();
-			Config.save();
-			rebuild();
-		}).tip("Background\nWhat is behind the PoxHub screens: the game clear, dimmed, blurred, both, or a solid colour."))
-			.bounds(colX + colW - bw, y + 1, bw, 16);
-		bgLabelY = y;
-		return y + ROW + 2;
-	}
-
-	private int bgLabelY = -1;
 
 	private int sw(int y, String label, String desc, BooleanSupplier get, Consumer<Boolean> set) {
 		Switch s = new Switch(label, get, v -> {
@@ -74,7 +55,6 @@ public final class SettingsScreen extends KScreen {
 	protected void renderContent(DrawContext g, int mx, int my, float delta) {
 		Gfx.header(g, "PoxHub", colX, headY1, colW);
 		Gfx.header(g, "Look and sound", colX, headY2, colW);
-		if (bgLabelY >= 0) Gfx.text(g, "Background", colX + 4, bgLabelY + 5, Theme.TEXT);
 	}
 
 	@Override

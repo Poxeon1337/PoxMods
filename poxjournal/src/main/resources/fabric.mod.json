@@ -1,29 +1,39 @@
 {
-  "schemaVersion": 1,
-  "id": "poxjournal",
-  "version": "${version}",
-  "name": "PoxJournal",
-  "description": "A diary for every world and server that writes itself: deaths with place and cause, finds, new biomes and dimensions, Pokémon, builds, pictures, advancements and the play time per day on a timeline. Add notes, tags and build projects; search and filter, also in the Pox phone app. Fully client side.",
-  "authors": ["Poxeon"],
-  "license": "MIT",
-  "icon": "assets/poxjournal/icon.png",
-  "environment": "client",
-  "entrypoints": {
-    "client": [
-      "dev.pox.poxjournal.PoxJournal"
-    ],
-    "poxcore": [
-      "dev.pox.poxjournal.PoxJournalHub"
-    ]
-  },
-  "mixins": [
-    "poxjournal.mixins.json"
-  ],
-  "depends": {
-    "fabricloader": ">=0.15.0",
-    "minecraft": "~1.21.1",
-    "java": ">=21",
-    "fabric-api": "*",
-    "poxcore": ">=3.2.0"
-  }
+	"schemaVersion": 1,
+	"id": "poxjournal",
+	"version": "${version}",
+	"name": "PoxJournal",
+	"description": "A diary for every world and server that writes itself: deaths with place and cause, finds, new biomes and dimensions, Pokémon, builds, pictures, advancements and the play time per day on a timeline. Add notes, tags and build projects; search and filter. Fully client side.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxjournal/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxjournal.PoxJournal",
+			"dev.pox.poxjournal.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.poxjournal.core.PublicModMenu"
+		]
+	},
+	"mixins": [
+		"poxjournal.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"suggests": {
+		"modmenu": "*"
+	}
 }

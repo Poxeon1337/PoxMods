@@ -20,7 +20,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The Overworld Herald, as a real old newspaper: black ink on newsprint, a blackletter masthead, columns, rules and a
+ * The Azure Alcove Town Herald, as a real old newspaper: black ink on newsprint, the town's seal, a Rye and blackletter masthead, columns, rules and a
  * printed photo. Two pages (the front page and the inside). A new issue is tossed onto the book and unfolds; from the
  * book's tab it just unfolds. A click on a story opens it as a cutting to read in bigger print.
  */
@@ -61,7 +61,7 @@ public class HeraldScreen extends Screen {
 
 	/** issue: open at this one (null = the newest). */
 	public HeraldScreen(Screen parent, boolean toss, Herald.Issue issue) {
-		super(Text.literal("The Overworld Herald"));
+		super(Text.literal("The Azure Alcove Town Herald"));
 		this.parent = parent;
 		this.toss = toss && Config.get().heraldToss && BookScreen.animOk();
 		issues = Herald.issues();
@@ -83,7 +83,11 @@ public class HeraldScreen extends Screen {
 		return Style.EMPTY.withFont(Identifier.of("poxjournal", n));
 	}
 
-	static final Style BODY = font("news"), BOLD = font("news_bold"), ITAL = font("news_italic"), BLACK = font("black");
+	static final Style BODY = font("news"), BOLD = font("news_bold"), ITAL = font("news_italic"), RYE = font("rye"), COOK = font("cook");
+	/** The seal of Azure Alcove Town, the paper's publisher. */
+	static final Identifier CREST = Identifier.of("poxjournal", "textures/book/crest.png");
+	/** Ops of the front page's head (masthead, date line): the folded paper shows these. */
+	private int mastOps = 14;
 
 	// ------------------------------------------------------------------ geometry
 
@@ -259,27 +263,28 @@ public class HeraldScreen extends Screen {
 
 	private void front(Herald.Issue is, List<Op> o, List<Hit> h) {
 		float m = 12, cw = PW - 2 * m;
-		// ears and masthead
-		o.add(box(m, 10, 58, 26));
-		o.add(text("EVERY WEEK", BOLD, m + 4, 13, 0.62f, INK));
-		o.add(text("ALL THE NEWS", BODY, m + 4, 20, 0.62f, INK));
-		o.add(text("FIT TO PRINT", BODY, m + 4, 27, 0.62f, INK));
-		o.add(box(PW - m - 58, 10, 58, 26));
-		o.add(text("PRICE", BOLD, PW - m - 54, 13, 0.62f, INK));
-		o.add(text("ONE EMERALD", BODY, PW - m - 54, 20, 0.62f, INK));
-		o.add(text(is.early ? "EARLY EDITION" : "WEEKLY", BODY, PW - m - 54, 27, 0.62f, is.early ? 0xFF7A1F1A : INK));
-		String mast = "The Overworld Herald";
-		float ms = Math.min(1.25f, (cw - 132) / Math.max(1, w(mast, BLACK, 1)));
-		o.add(text(mast, BLACK, (PW - w(mast, BLACK, ms)) / 2f, 9, ms, INK));
-		o.add(hrule(m, 41, cw, 1.4f));
-		o.add(hrule(m, 43.2f, cw, 0.5f));
-		String info = "No. " + is.no + "   ·   Vol. " + is.monday.substring(0, 4) + "   ·   " + Herald.dateLine(is) + "   ·   Printed in the "
-			+ (dev.pox.poxjournal.Store.loaded() && !dev.pox.poxjournal.Store.data().name.isBlank() ? dev.pox.poxjournal.Store.data().name : "Overworld");
+		// the town's seal on the left, the price on the right, the name in two lines between
+		o.add(g -> Quad.rect(g, CREST, m - 2, 4, 50, 50, 0xFFFFFFFF));
+		o.add(box(PW - m - 58, 16, 58, 26));
+		o.add(text("PRICE", BOLD, PW - m - 54, 19, 0.62f, INK));
+		o.add(text("ONE EMERALD", BODY, PW - m - 54, 26, 0.62f, INK));
+		o.add(text(is.early ? "EARLY EDITION" : "WEEKLY", BODY, PW - m - 54, 33, 0.62f, is.early ? 0xFF7A1F1A : INK));
+		String town = "The Azure Alcove Town";
+		float ts = Math.min(0.95f, (cw - 140) / Math.max(1, w(town, RYE, 1)));
+		o.add(text(town, RYE, (PW - w(town, RYE, ts)) / 2f, 5, ts, INK));
+		// the blackletter's tall glyphs reach about 16 px above their line, so the line sits low under the town name
+		String mast = "Herald";
+		float ms = Math.min(1.25f, (cw - 140) / Math.max(1, w(mast, COOK, 1)));
+		o.add(text(mast, COOK, (PW - w(mast, COOK, ms)) / 2f, 33, ms, INK));
+		o.add(hrule(m, 55, cw, 1.4f));
+		o.add(hrule(m, 57.2f, cw, 0.5f));
+		String info = "No. " + is.no + "   ·   Vol. " + is.monday.substring(0, 4) + "   ·   " + Herald.dateLine(is) + "   ·   Printed in " + Herald.TOWN;
 		info = trimTo(info, ITAL, 0.68f, cw);
-		o.add(text(info, ITAL, (PW - w(info, ITAL, 0.68f)) / 2f, 45.5f, 0.68f, INK));
-		o.add(hrule(m, 52, cw, 0.5f));
-		o.add(hrule(m, 54, cw, 1.4f));
-		float y = 59;
+		o.add(text(info, ITAL, (PW - w(info, ITAL, 0.68f)) / 2f, 59.5f, 0.68f, INK));
+		o.add(hrule(m, 66, cw, 0.5f));
+		o.add(hrule(m, 68, cw, 1.4f));
+		mastOps = o.size();
+		float y = 73;
 		// the lead
 		Herald.Article lead = is.lead;
 		float hy = y;
@@ -293,7 +298,7 @@ public class HeraldScreen extends Screen {
 		y += 2;
 		float gap = 8, col = (cw - 2 * gap) / 3f;
 		float[] cx = {m, m + col + gap, m + 2 * (col + gap)};
-		float blockH = 150;
+		float blockH = 138;
 		String pic = is.picture;
 		float top = y;
 		if (pic != null) {
@@ -435,7 +440,7 @@ public class HeraldScreen extends Screen {
 	private void inside(Herald.Issue is, List<Op> o, List<Hit> h) {
 		float m = 12, cw = PW - 2 * m, gap = 8, col = (cw - 2 * gap) / 3f;
 		float[] cx = {m, m + col + gap, m + 2 * (col + gap)};
-		String head = "THE OVERWORLD HERALD";
+		String head = "THE AZURE ALCOVE TOWN HERALD";
 		o.add(text(head, BOLD, m, 10, 0.7f, INK));
 		String r = "No. " + is.no + "  ·  " + Herald.dateLine(is) + "  ·  Page 2";
 		o.add(text(r, ITAL, PW - m - w(r, ITAL, 0.7f), 10, 0.7f, INK));
@@ -671,7 +676,7 @@ public class HeraldScreen extends Screen {
 		m.scale(sc, sc, 1);
 		m.translate(0, 4, 0);
 		if (!ops.isEmpty()) {
-			int n = Math.min(14, ops.get(0).size());
+			int n = Math.min(mastOps, ops.get(0).size());
 			for (int i = 0; i < n; i++) ops.get(0).get(i).draw(g);
 		}
 		m.pop();

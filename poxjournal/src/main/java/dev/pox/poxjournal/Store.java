@@ -3,7 +3,7 @@ package dev.pox.poxjournal;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
-import pox.core.api.PoxWorld;
+import dev.pox.poxjournal.core.PoxWorld;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,7 +20,7 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * The journal of the current world / server: config/poxjournal/worlds/&lt;key&gt;.json (key from PoxCore
+ * The journal of the current world / server: config/poxjournal/worlds/&lt;key&gt;.json (key from the shared code
  * {@link PoxWorld}, the same as the to-do lists). Entries are kept until the player deletes them. Saved a few seconds
  * after a change and when leaving.
  */

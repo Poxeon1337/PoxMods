@@ -1,6 +1,0 @@
-{
-  "providers": [
-    { "type": "ttf", "file": "poxjournal:black.ttf", "size": 22, "oversample": 3.0, "shift": [0, 0] },
-    { "type": "reference", "id": "minecraft:default" }
-  ]
-}

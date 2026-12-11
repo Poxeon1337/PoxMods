@@ -42,7 +42,8 @@ import java.util.Locale;
  */
 public class MapScreen extends KScreen {
 	private static final int TITLE_H = 24, STATUS_H = 16, SIDE_W = 156;
-	private static final double MIN_PITCH = Math.toRadians(30), MAX_PITCH = Math.toRadians(90);
+	private static final double MIN_PITCH = Math.toRadians(30);
+	static final double MAX_PITCH = Math.toRadians(90);
 
 	/** Camera: target point, yaw, pitch (radians), zoom (GUI pixels per block). */
 	static final class Cam {
@@ -77,6 +78,9 @@ public class MapScreen extends KScreen {
 		super("PoxMap");
 		this.parent = parent;
 	}
+
+	/** Cutting a piece out for another mod (a journal's atlas). */
+	final Cutter cutter = new Cutter(this);
 
 	/** The map window in the chosen look: the old scroll (1.7.0) or the plain window. */
 	public static Screen open(Screen parent) {
@@ -315,6 +319,7 @@ public class MapScreen extends KScreen {
 				})
 				.item("Copy coordinates", null, () -> copyCoords(bx, by, bz))
 				.item("Center here", null, () -> flyTo(bx + 0.5, by, bz + 0.5, true));
+			if (Cutter.available()) m.separator().item("Cut out for " + Cutter.label() + "...", null, cutter::enter);
 		}
 		openPopup(m);
 	}
@@ -682,6 +687,7 @@ public class MapScreen extends KScreen {
 			lastCy = cy;
 			double fadeA = fade <= 0 ? 0 : fade <= 1 ? fade : 2 - fade;
 			if (inked) dev.pox.poxmap.scroll.InkPass.end(g, x, y, w, h, inkPixel(), (float) (1 - Math.max(0, Math.min(1, fadeA))));
+			if (cutter.wantsCapture()) cutter.capture(g, this);
 			drawWaypoints(g, this, mc, mx, my);
 			g.disableScissor();
 			if (!ink && fade > 0) {
@@ -915,6 +921,58 @@ public class MapScreen extends KScreen {
 			String r = String.format(Locale.ROOT, "%,d chunks", store.chunkTotal()) + (caves ? "  -  caves up to Y " + cut : "");
 			Gfx.textRight(g, r, width - 6, y0 + 4, Theme.GOOD);
 		}
+		cutter.draw(g, mx, my, null);
+	}
+
+	// ------------------------------------------------------------------ while cutting, the mouse marks the piece
+
+	@Override
+	public boolean mouseClicked(double mx, double my, int button) {
+		if (cutter.active && !hasPopup()) return cutter.click(mx, my, button);
+		return super.mouseClicked(mx, my, button);
+	}
+
+	@Override
+	public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
+		if (cutter.active && !hasPopup()) return cutter.dragged(mx, my);
+		return super.mouseDragged(mx, my, button, dx, dy);
+	}
+
+	@Override
+	public boolean mouseReleased(double mx, double my, int button) {
+		if (cutter.active && !hasPopup()) return cutter.released();
+		return super.mouseReleased(mx, my, button);
+	}
+
+	@Override
+	public boolean keyPressed(int key, int scan, int mods) {
+		if (cutter.active && !hasPopup() && cutter.key(key)) return true;
+		return super.keyPressed(key, scan, mods);
+	}
+
+	/** Test bench: cut this frame (GUI px) out for the receiving mod. */
+	public void benchCut(float x0, float y0, float x1, float y1) {
+		cutter.benchCut(x0, y0, x1, y1);
+	}
+
+	/** Test bench: start marking a piece. */
+	public void benchCutStart() {
+		cutter.benchStart();
+	}
+
+	/** Test bench: hold the cut at this moment (ms). */
+	public void benchCutAt(long ms) {
+		cutter.benchAt(ms);
+	}
+
+	/** Test bench: -1 not cutting, 0 marking, 1 / 2 cutting. */
+	public int benchCutPhase() {
+		return cutter.benchPhase();
+	}
+
+	/** Test bench: the map view's place (x, y, w, h). */
+	public int[] benchView() {
+		return view == null ? null : new int[] {view.x, view.y, view.w, view.h};
 	}
 
 	@Override

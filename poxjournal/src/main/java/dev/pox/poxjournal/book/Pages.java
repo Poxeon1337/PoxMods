@@ -12,7 +12,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.text.Style;
 import net.minecraft.util.Identifier;
-import pox.core.api.PoxWaypoints;
+import dev.pox.poxjournal.core.PoxWaypoints;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -806,7 +806,7 @@ public final class Pages {
 			acts.add(new String[] {"sticker", "stk"});
 			if (e.hasPos()) acts.add(new String[] {"copy place", "copy"});
 			if (e.hasPos() && PoxWaypoints.available()) acts.add(new String[] {"mark on map", "map"});
-			if (e.hasPos() && pox.core.api.PoxMapMarks.canShow()) acts.add(new String[] {"show on map", "show"});
+			if (e.hasPos() && dev.pox.poxjournal.core.PoxMapMarks.canShow()) acts.add(new String[] {"show on map", "show"});
 			if (pic) acts.add(new String[] {"look at it", "pic"});
 			if (e.open) acts.add(new String[] {"finish the build", "fin"});
 			acts.add(new String[] {"tear out", "tear"});
@@ -1642,8 +1642,8 @@ public final class Pages {
 			d -> c.writing = Math.max(0, Math.min(2, c.writing + d)));
 		toggle(a, "Stronger ink", () -> c.strongInk, v -> c.strongInk = v);
 		toggle(a, "A look back when you leave a world", () -> c.recap, v -> c.recap = v);
-		if (pox.core.api.PoxMapMarks.canShow()) toggle(a, "Today's entries as marks on the map", () -> c.mapMarks, v -> c.mapMarks = v);
-		toggle(a, "The Overworld Herald: a paper every week", () -> c.herald, v -> c.herald = v);
+		if (dev.pox.poxjournal.core.PoxMapMarks.canShow()) toggle(a, "Today's entries as marks on the map", () -> c.mapMarks, v -> c.mapMarks = v);
+		toggle(a, "The Azure Alcove Town Herald: a paper every week", () -> c.herald, v -> c.herald = v);
 		if (c.herald) toggle(a, "  The new paper is tossed onto the book", () -> c.heraldToss, v -> c.heraldToss = v);
 		toggle(a, "On an expedition: the compass on the screen", () -> c.expeditionCompass, v -> c.expeditionCompass = v);
 		toggle(a, "A light in the dark", () -> c.candle, v -> c.candle = v);
@@ -1657,7 +1657,7 @@ public final class Pages {
 		toggle(a, "A quiet page sound", () -> c.hintSound, v -> c.hintSound = v);
 		toggle(a, "Also for every new item", () -> c.hintItems, v -> c.hintItems = v);
 		stepper(a, "Shown for", () -> c.hintSeconds + " seconds", d -> c.hintSeconds = Math.max(2, Math.min(15, c.hintSeconds + d)));
-		if (pox.core.api.PoxHud.editorAvailable()) link(a, "place it on the screen (Move HUD)", a::moveHud);
+		if (dev.pox.poxjournal.core.PoxHud.editorAvailable()) link(a, "place it on the screen (Move HUD)", a::moveHud);
 		head("Entries");
 		toggle(a, "Ask before tearing a page out", () -> c.confirmDelete, v -> c.confirmDelete = v);
 		link(a, "open the folder with all journals", a::openFolder);
@@ -2189,7 +2189,7 @@ public final class Pages {
 		lines("Cut out on " + shortDate(pc.time) + ", " + pc.blocksWide() + " blocks wide.", small, 1, "atlas:" + pc.id, null, 9);
 		y += 6;
 		linkIn("write a caption", () -> a.captionPiece(pc), "atlas:" + pc.id, null);
-		if (pox.core.api.PoxMapMarks.canShow()) linkIn("show it on the map", () -> a.showPiece(pc), "atlas:" + pc.id, null);
+		if (dev.pox.poxjournal.core.PoxMapMarks.canShow()) linkIn("show it on the map", () -> a.showPiece(pc), "atlas:" + pc.id, null);
 		linkIn("take it out of the book", () -> a.removePiece(pc), "atlas:" + pc.id, null);
 		p.used = H - bottom;
 	}
