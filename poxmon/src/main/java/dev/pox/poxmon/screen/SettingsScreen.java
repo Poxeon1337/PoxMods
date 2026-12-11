@@ -42,6 +42,14 @@ public final class SettingsScreen extends Base {
 		s.sw("Clean-up hints", () -> c.cleanupHints, v -> c.cleanupHints = v, "Marks weaker copies of the same species (only a hint,\nnothing is released)");
 		s.sw("Marks", () -> c.pcMarks, v -> c.pcMarks = v, "Right click a Pokemon in PoxMon's PC: a colour and a note\n(e.g. sell, breeding, raid); searchable by colour and note");
 		s.sw("Highlight bar", () -> c.pcHighlightBar, v -> c.pcHighlightBar = v, "Buttons above the PC: 6 IVs, hidden ability, target species ...\nPokemon that do not match fade out");
+		root.add(new Button("Move buttons in PC", () -> {
+			dev.pox.poxmon.pc.PcOverlay.editMode = true;
+			client.setScreen(null);
+			if (client.player != null) client.player.sendMessage(net.minecraft.text.Text.literal(
+				"[PoxMon] Open Cobblemon's PC and drag the buttons and the search field where you want them, then press Done."), false);
+		}).withIcon(Icon.MOVE).tip("Place the filter buttons and the search field on Cobblemon's PC yourself\n(each one on its own; Reset in the PC puts them back)"))
+			.bounds(s.x + 8, s.cy + 2, 140, 16);
+		s.cy += 22;
 		s.end();
 
 		s = new Section("Breeding", left, colW, cols, ys, col);

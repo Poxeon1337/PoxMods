@@ -65,6 +65,101 @@ public final class PcOverlay {
 	}
 
 	static Filter active;
+
+	// ------------------------------------------------------------------ moving the buttons (owner 2026-12-11)
+
+	/** On while the player places the buttons (Settings > PC > Move buttons in PC). */
+	public static boolean editMode;
+	private static String dragKey;
+	private static int dragDx, dragDy;
+	private static int[] doneBtn = {0, 0, 0, 0}, resetBtn = {0, 0, 0, 0};
+	/** Every movable thing drawn this frame: key -> x, y, w, h. */
+	private static final Map<String, int[]> placed = new java.util.LinkedHashMap<>();
+	private static int baseX, baseY;
+
+	/** Where an element goes: its own place when the player moved it, else the normal one; kept on screen. */
+	private static int[] at(String key, int defX, int defY, int w, int h, int sw, int sh) {
+		int[] p = Config.get().pcButtonPos.get(key);
+		int x = p != null ? baseX + p[0] : defX, y = p != null ? baseY + p[1] : defY;
+		if (dragKey != null && dragKey.equals(key)) {
+			MinecraftClient mc = MinecraftClient.getInstance();
+			double sc = mc.getWindow().getScaleFactor();
+			x = (int) (mc.mouse.getX() / sc) - dragDx;
+			y = (int) (mc.mouse.getY() / sc) - dragDy;
+		}
+		x = Math.max(0, Math.min(x, sw - w));
+		y = Math.max(0, Math.min(y, sh - h));
+		placed.put(key, new int[] {x, y, w, h});
+		return new int[] {x, y};
+	}
+
+	/** Where an element was drawn last (bench): x, y, w, h, or null. */
+	public static int[] placedOf(String key) {
+		return placed.get(key);
+	}
+
+	public static void resetPositions() {
+		Config.get().pcButtonPos.clear();
+		Config.get().save();
+	}
+
+	private static void editOverlay(DrawContext g, int mx, int my, int sw) {
+		for (int[] r : placed.values()) Gfx.outline(g, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2, Theme.CONFLICT);
+		String t = "Drag the buttons where you want them";
+		int tw = Gfx.width(t), bw = 44, rw = 44, total = tw + 8 + bw + 4 + rw + 16;
+		int x = (sw - total) / 2, y = 2;
+		Gfx.box(g, x, y, total, 18, 0xE80E0F12, Theme.CONFLICT);
+		Gfx.text(g, t, x + 8, y + 5, Theme.WHITE);
+		int bx = x + 8 + tw + 8;
+		boolean hd = mx >= bx && my >= y + 2 && mx < bx + bw && my < y + 16;
+		Gfx.box(g, bx, y + 2, bw, 14, hd ? Theme.ROW_HOVER : Theme.SELECTED, Theme.ACCENT_LIGHT);
+		Gfx.textCentered(g, "Done", bx + bw / 2, y + 5, Theme.WHITE);
+		doneBtn = new int[] {bx, y + 2, bw, 14};
+		bx += bw + 4;
+		boolean hr = mx >= bx && my >= y + 2 && mx < bx + rw && my < y + 16;
+		Gfx.box(g, bx, y + 2, rw, 14, hr ? Theme.ROW_HOVER : Theme.PANEL_LIGHT, Theme.PANEL_BORDER);
+		Gfx.textCentered(g, "Reset", bx + rw / 2, y + 5, Theme.TEXT);
+		resetBtn = new int[] {bx, y + 2, rw, 14};
+	}
+
+	private static boolean in(int[] r, double mx, double my) {
+		return mx >= r[0] && my >= r[1] && mx < r[0] + r[2] && my < r[1] + r[3];
+	}
+
+	/** Clicks while placing: Done / Reset, or pick up a button. */
+	private static boolean editClick(double mx, double my, int button) {
+		if (button != 0) return true;
+		if (in(doneBtn, mx, my)) {
+			editMode = false;
+			dragKey = null;
+			Config.get().save();
+			return true;
+		}
+		if (in(resetBtn, mx, my)) {
+			resetPositions();
+			return true;
+		}
+		List<String> keys = new ArrayList<>(placed.keySet());
+		for (int i = keys.size() - 1; i >= 0; i--) {
+			int[] r = placed.get(keys.get(i));
+			if (in(r, mx, my)) {
+				dragKey = keys.get(i);
+				dragDx = (int) mx - r[0];
+				dragDy = (int) my - r[1];
+				return true;
+			}
+		}
+		return true; // nothing else reacts while placing
+	}
+
+	private static boolean editRelease(double mx, double my) {
+		if (dragKey == null) return false;
+		int[] r = placed.get(dragKey);
+		if (r != null) Config.get().pcButtonPos.put(dragKey, new int[] {(int) mx - dragDx - baseX, (int) my - dragDy - baseY});
+		Config.get().save();
+		dragKey = null;
+		return true;
+	}
 	private static final List<int[]> buttons = new ArrayList<>(); // x, y, w, h, filter ordinal
 	private static final Map<Object, Mon> cache = new IdentityHashMap<>();
 	private static Mon lastShown;
@@ -79,7 +174,8 @@ public final class PcOverlay {
 				PoxMon.LOG.warn("PoxMon: PC overlay error: {}", t.toString());
 			}
 		});
-		ScreenMouseEvents.allowMouseClick(screen).register((s, mx, my, button) -> !click(mx, my, button));
+		ScreenMouseEvents.allowMouseClick(screen).register((s, mx, my, button) -> editMode ? !editClick(mx, my, button) : !click(mx, my, button));
+		ScreenMouseEvents.allowMouseRelease(screen).register((s, mx, my, button) -> !(editMode && editRelease(mx, my)));
 		ScreenKeyboardEvents.allowKeyPress(screen).register((s, key, scan, mods) -> {
 			if (PcSearch.key(key, scan)) return false;
 			if (PoxMon.panelKey != null && PoxMon.panelKey.matchesKey(key, scan)) {
@@ -111,6 +207,9 @@ public final class PcOverlay {
 	private static void render(Screen s, DrawContext g, int mx, int my) {
 		Config c = Config.get();
 		int x0 = (s.width - BASE_W) / 2, y0 = (s.height - BASE_H) / 2;
+		baseX = x0;
+		baseY = y0;
+		placed.clear();
 		List<ClickableWidget> slots = slots(s);
 		Object storage = R.call(s, "getStorage");
 		currentStorage = storage;
@@ -136,10 +235,11 @@ public final class PcOverlay {
 		}
 		if (hovered == null) hovered = mon(R.call(s, "getPreviewPokemon$common"));
 		if (hovered != null) lastShown = hovered;
-		if (c.pcHighlightBar) bar(g, x0, y0, mx, my, s.width);
+		if (c.pcHighlightBar || editMode) bar(g, x0, y0, mx, my, s.width, s.height);
 		else buttons.clear();
 		if (c.pcPanel && lastShown != null) panel(g, lastShown, x0, y0, s.width, s.height);
 		searchRow(g, x0, y0, mx, my, s.width, s.height);
+		if (editMode) editOverlay(g, mx, my, s.width);
 		g.getMatrices().pop();
 	}
 
@@ -168,21 +268,21 @@ public final class PcOverlay {
 		ms.pop();
 	}
 
-	private static void bar(DrawContext g, int x0, int y0, int mx, int my, int sw) {
+	private static void bar(DrawContext g, int x0, int y0, int mx, int my, int sw, int sh) {
 		buttons.clear();
-		int y = y0 - 16;
-		if (y < 2) return;
-		int x = x0;
+		int dy = Math.max(2, y0 - 16);
+		int dx = x0;
 		for (Filter f : Filter.values()) {
 			if (f == Filter.TARGET && Config.get().target.species.isEmpty()) continue;
 			int w = Gfx.width(f.label) + 10;
-			if (x + w > x0 + BASE_W + PANEL_W) break;
+			int[] p = at(f.name(), dx, dy, w, 14, sw, sh);
+			int x = p[0], y = p[1];
+			dx += w + 3;
 			boolean on = active == f, hover = mx >= x && my >= y && mx < x + w && my < y + 14;
 			int fill = on ? Theme.SELECTED : hover ? Theme.ROW_HOVER : Theme.PANEL_LIGHT;
 			Gfx.box(g, x, y, w, 14, fill, on ? Theme.ACCENT_LIGHT : Theme.PANEL_BORDER);
 			Gfx.text(g, f.label, x + 5, y + 3, on || hover ? Theme.WHITE : Theme.TEXT);
 			buttons.add(new int[] {x, y, w, 14, f.ordinal()});
-			x += w + 3;
 		}
 	}
 
@@ -228,9 +328,12 @@ public final class PcOverlay {
 
 	private static void searchRow(DrawContext g, int x0, int y0, int mx, int my, int sw, int sh) {
 		boxButtons.clear();
-		int y = y0 + BASE_H + 3;
-		if (y + 14 > sh - 2) y = Math.max(2, y0 - 32);
+		int dy = y0 + BASE_H + 3;
+		if (dy + 14 > sh - 2) dy = Math.max(2, y0 - 32);
 		int fw = 130;
+		int[] p = at("search", x0, dy, fw, 14, sw, sh);
+		x0 = p[0];
+		int y = p[1];
 		field = new int[] {x0, y, fw, 14};
 		boolean hover = mx >= x0 && my >= y && mx < x0 + fw && my < y + 14;
 		Gfx.box(g, x0, y, fw, 14, Theme.INPUT_BG, PcSearch.focused ? Theme.ACCENT : hover ? Theme.ACCENT_LIGHT : Theme.PANEL_BORDER);

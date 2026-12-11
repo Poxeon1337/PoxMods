@@ -47,6 +47,11 @@ public final class Config {
 	public java.util.List<String> watchList = new java.util.ArrayList<>();
 	/** Marks in the PC (colour + note per Pokemon) shown and searchable. */
 	public boolean pcMarks = true;
+	/**
+	 * Own places of PoxMon's buttons on Cobblemon's PC (owner 2026-12-11, "Move buttons in PC"): key = filter name or
+	 * "search", value = {dx, dy} from the PC's top left corner. Missing = the normal place.
+	 */
+	public java.util.Map<String, int[]> pcButtonPos = new java.util.HashMap<>();
 	/** Tera raid helper (owner 2026-12-02): round + turn plan in wild battles where your Pokemon is in the strat. */
 	public boolean raidPanel = true;
 	/** Also in wild battles where your Pokemon is not in the strat. */

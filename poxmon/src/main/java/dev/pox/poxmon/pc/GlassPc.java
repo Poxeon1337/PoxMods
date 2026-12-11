@@ -83,6 +83,7 @@ public final class GlassPc extends KScreen {
 	/** Called for every opened screen: swaps Cobblemon's normal PC for this one. */
 	public static void maybeReplace(MinecraftClient mc, Screen screen) {
 		if (!Config.get().glassPc || !R.isInstance(screen, PcOverlay.PCGUI)) return;
+		if (PcOverlay.editMode) return; // placing the buttons of Cobblemon's PC: keep that one
 		if (classicOpen == screen) return;
 		Object conf = R.call(screen, "getConfiguration");
 		if (R.call(conf, "getSelectOverride") != null) return; // picking for something else (e.g. a pasture): keep Cobblemon's
