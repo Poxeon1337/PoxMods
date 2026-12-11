@@ -101,7 +101,7 @@ public class SettingsScreen extends KScreen {
 		cy = sw(x, cy, w, "Tabs above the chat", () -> c.tabs, v -> c.tabs = v,
 			"A row of tabs above the open chat. Click a tab to see only its lines.\nRight click or the gear: these settings.", true);
 		cy = sw(x, cy, w, "Tabs side by side", () -> c.tabsTop, v -> c.tabsTop = v,
-			"In the PoxUI panel: the tabs in rows across the top of the chat\ninstead of a list on the left (search and settings move to the header).", true);
+			"In the PoxUI panel: the tabs in rows under the chat lines, above the input field,\ninstead of a list on the left (search and settings move to the header).", true);
 		tabList = root.add(new ListView());
 		tabList.rowH = 22;
 		tabList.emptyText = "Only \"All\" - add a tab";
@@ -345,6 +345,10 @@ public class SettingsScreen extends KScreen {
 			"While the chat is closed, tabs show under it with their new lines,\nso you see at once where something came in.", false);
 		cy = sw(x, cy, w, "  Only tabs with new lines", () -> c.hudTabsOnlyNew, v -> c.hudTabsOnlyNew = v,
 			"On: only tabs with new lines (and the open tab). Off: all tabs.", false);
+		cy = sw(x, cy, w, "  \"All\" among them", () -> c.hudShowAll, v -> c.hudShowAll = v,
+			"Which other tabs show: \"Show on the HUD\" in each tab's editor.", false);
+		cy = slider(x, cy, w, "  At most", 1, 30, 1, () -> c.hudTabsMax, v -> c.hudTabsMax = (int) Math.round(v),
+			v -> (int) Math.round(v) + " tabs", "More tabs show as \"+N\"; tabs that do not fit go into a new row");
 		cy = sw(x, cy, w, "Animations", () -> c.animations, v -> c.animations = v,
 			"Cards move up calmly and fade (off: they jump to their place)", false);
 		cy = sw(x, cy, w, "Ignore other chat mods", () -> c.ignoreOtherChatMods, v -> c.ignoreOtherChatMods = v,

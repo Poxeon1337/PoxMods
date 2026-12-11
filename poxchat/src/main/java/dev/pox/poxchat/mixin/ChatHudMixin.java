@@ -39,6 +39,12 @@ public abstract class ChatHudMixin {
 		return original.call(x) - ChatPanel.shift();
 	}
 
+	/** The panel moved up (tabs under the lines): mouse rows follow (links, hover texts, scrolling). */
+	@WrapMethod(method = "toChatLineY")
+	private double poxchat$lineY(double y, Operation<Double> original) {
+		return original.call(y + ChatPanel.liftY());
+	}
+
 	/** Only lines of the open tab become visible (the others stay stored for the other tabs). */
 	@WrapMethod(method = "addVisibleMessage")
 	private void poxchat$visible(ChatHudLine line, Operation<Void> original) {

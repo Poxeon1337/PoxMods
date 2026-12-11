@@ -33,6 +33,9 @@ public class TabEditor extends Popup {
 	private String newValue = "";
 	private boolean newNot;
 	private ListView list;
+	/** The rule being changed (picked in the list), null: a new rule. */
+	private Rule editing;
+	private Button typeBtn, addBtn;
 	private TextBox nameBox, prefixBox, valueBox;
 
 	/** Edit a tab (a copy of it). */
@@ -66,7 +69,7 @@ public class TabEditor extends Popup {
 	@Override
 	protected void build(int sw, int sh) {
 		int w = Math.min(320, sw - 16);
-		int h = Math.min(tab != null ? 290 : 232, sh - 16);
+		int h = Math.min(tab != null ? 310 : 232, sh - 16);
 		center(sw, sh, w, h);
 		int cx = x + 8, cw = w - 16;
 		int cy = contentY() + 2;
@@ -86,6 +89,9 @@ public class TabEditor extends Popup {
 			add(new Switch("Also show these lines in \"All\"", () -> tab.alsoInAll, v -> tab.alsoInAll = v)
 				.desc("Off: the lines of this tab only show here")).bounds(cx - 4, cy, cw + 8, 18);
 			cy += 20;
+			add(new Switch("Show on the HUD", () -> tab.onHud, v -> tab.onHud = v)
+				.desc("Among the tabs shown under the closed chat (\"Tabs on the HUD\").\nOff: left out there, the tab works as before.")).bounds(cx - 4, cy, cw + 8, 18);
+			cy += 20;
 		} else {
 			Dialogs.Label info = new Dialogs.Label("Lines matching one of these rules are not shown in the chat"
 				+ " (they still go into the history if that is switched on). Your own lines are never hidden.", cw);
@@ -100,9 +106,25 @@ public class TabEditor extends Popup {
 		list.emptyText = "No rules yet";
 		list.bounds(cx, cy, cw, listH);
 		fillList();
+		// owner: rules can be changed - a click on a rule puts it into the fields below, "Save rule" writes it back
+		list.onSelect = row -> {
+			Rule r = (Rule) row.data;
+			editing = r;
+			newType = r.type;
+			newNot = r.not;
+			newValue = r.value == null ? "" : r.value;
+			if (valueBox != null) {
+				valueBox.setText(newValue);
+				valueBox.visible = newType.needsValue();
+			}
+			if (typeBtn != null) typeBtn.label = newType.label;
+			if (addBtn != null) addBtn.label = "Save rule";
+		};
+		if (editing != null && rules.contains(editing)) list.selected = rules.indexOf(editing);
+		else editing = null;
 		cy += listH + 4;
 
-		Button typeBtn = add(new Button(newType.label, null));
+		typeBtn = add(new Button(newType.label, null));
 		typeBtn.action = () -> {
 			Rule.Type[] all = Rule.Type.values();
 			newType = all[(newType.ordinal() + 1) % all.length];
@@ -121,8 +143,10 @@ public class TabEditor extends Popup {
 		valueBox.onChange(v -> newValue = v);
 		valueBox.onEnter = this::addRule;
 		valueBox.visible = newType.needsValue();
-		valueBox.bounds(cx + 126, cy, cw - 126 - 48, 16);
-		add(new Button("Add", this::addRule).withIcon(Icon.PLUS)).bounds(cx + cw - 44, cy, 44, 16);
+		valueBox.bounds(cx + 126, cy, cw - 126 - 68, 16);
+		addBtn = add(new Button(editing != null ? "Save rule" : "Add", this::addRule).withIcon(Icon.PLUS)
+			.tip("Adds the rule, or saves the changed rule\n(click a rule in the list to change it)"));
+		addBtn.bounds(cx + cw - 64, cy, 64, 16);
 		cy += 20;
 		add(new Button("Badge...", this::pickBadge).withIcon(Icon.TAG)
 			.tip("Server badges in front of lines (party, ads, ranks ...)\nare pictures of the server font and cannot be typed:\npick one seen in the chat.")).bounds(cx, cy, 70, 16);
@@ -152,17 +176,25 @@ public class TabEditor extends Popup {
 		if (newType.needsValue() && v.isEmpty()) return;
 		Rule r = new Rule(newType, newType.needsValue() ? v : "");
 		r.not = newNot;
-		rules.add(r);
+		int at = editing == null ? -1 : rules.indexOf(editing);
+		if (at >= 0) rules.set(at, r);
+		else rules.add(r);
+		editing = null;
+		addBtn.label = "Add";
 		valueBox.setText("");
 		newValue = "";
 		fillList();
+		list.selected = -1;
 	}
 
 	private void removeRule() {
 		ListView.Row r = list.selectedRow();
 		if (r == null) return;
 		rules.remove((Rule) r.data);
+		editing = null;
+		addBtn.label = "Add";
 		fillList();
+		list.selected = -1;
 	}
 
 	private void pickBadge() {

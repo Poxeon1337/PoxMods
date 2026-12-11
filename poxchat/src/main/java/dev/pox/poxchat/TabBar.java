@@ -22,7 +22,7 @@ import java.util.List;
 public final class TabBar {
 	private TabBar() {}
 
-	private static final int H = 11, GEAR = 12, CLOSE = 7;
+	private static final int H = 12, GEAR = 12, CLOSE = 7;
 	private static final int BG = 0xC0000000, HOVER = 0xD0373C45, ACTIVE = 0xF03B82F6, SEP = 0x40FFFFFF;
 
 	/** One tab (or the gear) on the bar, in chat coordinates; partner tabs have a close box. */
@@ -51,9 +51,9 @@ public final class TabBar {
 
 	/**
 	 * Drawn by the chat screen after the chat (not inside the chat's own render, so mods that measure the chat's
-	 * size - PoxHud's "Move HUD" - do not count the bar). It fills the room between the chat and its input field
-	 * (as wide as the chat): tabs flow into as many rows as they need, the rows share that room; the gear always
-	 * follows the last tab. Only when the rows need more room than there is does the bar reach up over the chat.
+	 * size - PoxHud's "Move HUD" - do not count the bar). It sits right under the chat lines (as wide as the chat):
+	 * tabs flow into as many rows of 12 px as they need; the gear always follows the last tab. Only when the rows
+	 * need more room than there is down to the input field does the bar reach up over the chat.
 	 * @param fieldY y of the chat input field (its background starts 2 px above)
 	 */
 	public static void render(DrawContext ctx, int mouseX, int mouseY, int fieldY) {
@@ -104,8 +104,10 @@ public final class TabBar {
 			x = left;
 		}
 		int gearRow = row, gearX = x, rows = row + 1;
-		int rowH = Math.max(H, (bottom - chatBottom) / rows);
-		int top = bottom - rows * rowH;
+		// owner: rows keep their own height (they used to stretch over all the room down to the input field, which
+		// looked very different with a lower field); the bar sits right under the chat lines
+		int rowH = H;
+		int top = Math.min(chatBottom, bottom - rows * rowH);
 
 		hits.clear();
 		ctx.getMatrices().push();

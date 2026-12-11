@@ -31,6 +31,8 @@ public final class ChatTab {
 	public String sendPrefix = "";
 	/** The lines of this tab also show in "All". */
 	public boolean alsoInAll = true;
+	/** Shown among the tabs on the HUD (off: left out there, the tab works as before). */
+	public boolean onHud = true;
 	public boolean enabled = true;
 
 	public transient int unread;
@@ -83,6 +85,7 @@ public final class ChatTab {
 		for (Rule r : rules) t.rules.add(r.copy());
 		t.sendPrefix = sendPrefix;
 		t.alsoInAll = alsoInAll;
+		t.onHud = onHud;
 		t.enabled = enabled;
 		return t;
 	}

@@ -59,6 +59,13 @@ public final class ChatPanel {
 	}
 
 	/** How far the lines of the open chat move right (chat units): room for the side bar. */
+	/** Screen pixels the panel is moved up by (tabs under the lines need more room than there is), 0 = none. */
+	private static float liftScreen;
+
+	public static double liftY() {
+		return openActive() ? liftScreen : 0;
+	}
+
 	public static double shift() {
 		return openActive() && Config.get().tabs && !Config.get().tabsTop ? SIDE : 0;
 	}
@@ -130,38 +137,72 @@ public final class ChatPanel {
 	private static void drawHudTabs(ChatHud hud, DrawContext ctx) {
 		Config c = Config.get();
 		if (!c.tabs) return;
-		ChatHudAccess a = (ChatHudAccess) hud;
 		float f = (float) hud.getChatScale();
 		int k = MathHelper.ceil(hud.getWidth() / f);
 		int m = MathHelper.floor((ctx.getScaledWindowHeight() - 40) / f);
-		int lh = a.poxchat$lineHeight();
 		String active = ChatLogic.activeTabName();
 		List<String[]> chips = new ArrayList<>();
-		List<ChatTab> tabs = new ArrayList<>(ChatLogic.allTabs());
 		int allNew = ChatLogic.unread(ChatTab.ALL);
-		if (!c.hudTabsOnlyNew || active.equals(ChatTab.ALL)) chips.add(new String[] {ChatTab.ALL, active.equals(ChatTab.ALL) ? "" : "" + allNew});
-		for (ChatTab t : tabs) {
+		if (c.hudShowAll && (!c.hudTabsOnlyNew || active.equals(ChatTab.ALL)))
+			chips.add(new String[] {ChatTab.ALL, active.equals(ChatTab.ALL) ? "" : "" + allNew});
+		for (ChatTab t : ChatLogic.allTabs()) {
 			boolean on = t.name.equals(active);
+			// per tab (tab editor): left out of the HUD tabs, the tab itself keeps working
+			if (!t.onHud && !on) continue;
 			if (c.hudTabsOnlyNew && !on && t.unread == 0) continue;
 			chips.add(new String[] {t.name, on || t.unread == 0 ? "" : t.unread > 99 ? "99+" : "" + t.unread});
 		}
 		if (chips.isEmpty() || c.hudTabsOnlyNew && chips.size() == 1 && chips.get(0)[0].equals(active)) return;
+		// at most hudTabsMax chips, the rest as "+N"
+		int more = 0;
+		if (chips.size() > c.hudTabsMax) {
+			more = chips.size() - c.hudTabsMax;
+			chips = new ArrayList<>(chips.subList(0, c.hudTabsMax));
+		}
+		// player feedback: chips that do not fit go into a new row under the others (no cut-off)
+		int left = -4, right = k + 8, rowH = 12;
+		List<int[]> place = new ArrayList<>(); // x, row, w
+		int x = left, row = 0;
+		for (String[] ch : chips) {
+			String count = ch[1].equals("0") ? "" : ch[1];
+			int w = Math.min(right - left, 4 + 11 + Gfx.width(ch[0]) + (count.isEmpty() ? 0 : 3 + Gfx.width(count)) + 4);
+			if (x > left && x + w > right) {
+				x = left;
+				row++;
+			}
+			place.add(new int[] {x, row, w});
+			x += w + 2;
+		}
+		String plus = more > 0 ? "+" + more : null;
+		int plusW = plus == null ? 0 : Gfx.width(plus) + 8;
+		if (plus != null && x > left && x + plusW > right) {
+			x = left;
+			row++;
+		}
+		int rows = row + 1;
+		int y0 = m + 3, maxY = MathHelper.floor(ctx.getScaledWindowHeight() / f) - 2;
+		if (y0 + rows * rowH > maxY) y0 = maxY - rows * rowH;
 		ctx.getMatrices().push();
 		ctx.getMatrices().scale(f, f, 1);
 		ctx.getMatrices().translate(4, 0, 50);
-		int y = m + 3, x = -4; // in the room of the input field, under the cards / lines
-		for (String[] ch : chips) {
+		for (int i = 0; i < chips.size(); i++) {
+			String[] ch = chips.get(i);
+			int[] pl = place.get(i);
+			int cx = pl[0], y = y0 + pl[1] * rowH, w = pl[2];
 			boolean on = ch[0].equals(active);
 			String count = ch[1].equals("0") ? "" : ch[1];
-			int w = 4 + 11 + Gfx.width(ch[0]) + (count.isEmpty() ? 0 : 3 + Gfx.width(count)) + 4;
-			if (x + w > k + 8) break;
-			ctx.fill(x, y, x + w, y + 11, on ? SELECTED : fade(PANEL, c.cardOpacity / 100f));
+			ctx.fill(cx, y, cx + w, y + 11, on ? SELECTED : fade(PANEL, c.cardOpacity / 100f));
 			ChatTab t = ChatLogic.tab(ch[0]);
 			Icon icon = ch[0].equals(ChatTab.ALL) ? Icon.LIST : t != null && !t.partnerTab ? iconFor(t) : Icon.USER;
-			Gfx.icon(ctx, icon, x + 3, y + 1, 9, on ? WHITE : DIM, ACCENT);
-			ctx.drawText(Gfx.font(), ch[0], x + 15, y + 2, on ? WHITE : TEXT, false);
-			if (!count.isEmpty()) ctx.drawText(Gfx.font(), count, x + 15 + Gfx.width(ch[0]) + 3, y + 2, 0xFF34D399, false);
-			x += w + 2;
+			Gfx.icon(ctx, icon, cx + 3, y + 1, 9, on ? WHITE : DIM, ACCENT);
+			String label = Gfx.trim(ch[0], w - 19 - (count.isEmpty() ? 0 : 3 + Gfx.width(count)));
+			ctx.drawText(Gfx.font(), label, cx + 15, y + 2, on ? WHITE : TEXT, false);
+			if (!count.isEmpty()) ctx.drawText(Gfx.font(), count, cx + 15 + Gfx.width(label) + 3, y + 2, 0xFF34D399, false);
+		}
+		if (plus != null) {
+			int y = y0 + row * rowH;
+			ctx.fill(x, y, x + plusW, y + 11, fade(PANEL, c.cardOpacity / 100f));
+			ctx.drawText(Gfx.font(), plus, x + 4, y + 2, DIM, false);
 		}
 		ctx.getMatrices().pop();
 	}
@@ -196,12 +237,28 @@ public final class ChatPanel {
 		int tabCount = 1 + ChatLogic.allTabs().size() - partnerCount;
 		int sideH = side == 0 ? 0 : 3 + searchH + 4 + ROW + tabCount * ROW
 			+ (partnerCount > 0 ? 3 + ROW + partnerCount * ROW : 0) + 3 + ROW + 2;
-		// tabs on top: rows of tab chips above the header, as wide as the panel
+		// tabs side by side (owner 2026-12-11: under the lines, above the input field): rows of tab chips, as wide as
+		// the panel
 		List<Chip> chips = topTabs ? chipLayout(left + 2, right - 2) : List.of();
 		int chipH = chips.isEmpty() ? 0 : chips.get(chips.size() - 1).row * (ROW + 2) + ROW + 4;
-		int top = topTabs ? headTop - chipH - 1 : Math.min(headTop - 1, msgBottom - sideH);
+		int top = topTabs ? headTop - 1 : Math.min(headTop - 1, msgBottom - sideH);
 		int inputH = Math.max(8, MathHelper.ceil(14 / sy));
-		int inputTop = msgBottom + 1, inputBottom = inputTop + inputH + 1, bottom = inputBottom + cmdH;
+		int chipTop = msgBottom + 1;
+		int inputTop = msgBottom + 1 + chipH, inputBottom = inputTop + inputH + 1, bottom = inputBottom + cmdH;
+		// tabs under the lines make the panel taller than the room under the chat: the whole panel moves up so the
+		// input field and the command row stay on screen (mouse positions follow through liftScreen / toChatLineY)
+		liftScreen = 0;
+		if (chipH > 0 && !preview) {
+			// measured in the chat's own (unmoved) units, so the lift is the same wherever "Move HUD" puts the chat
+			// (a mod that moves the chat sees one fixed size and keeps it on screen itself)
+			float over = bottom - (ctx.getScaledWindowHeight() / f - 1);
+			if (over > 0) {
+				float lift = over;
+				ctx.getMatrices().translate(0, -lift, 0);
+				pm = new Matrix4f(ctx.getMatrices().peek().getPositionMatrix());
+				liftScreen = lift * sy;
+			}
+		}
 
 		// frame, side bar, header, input in crisp screen pixels
 		int X0 = sxr(pm, left), X1 = sxr(pm, right), Y0 = syr(pm, top), Y1 = syr(pm, bottom);
@@ -209,10 +266,7 @@ public final class ChatPanel {
 		inScreen(ctx, () -> {
 			Gfx.box(ctx, X0, Y0, X1 - X0, Y1 - Y0, PANEL, BORDER);
 			if (side > 0) ctx.fill(SX, Y0 + 1, SX + 1, IY, BORDER);
-			if (chipH > 0) {
-				int CY = syr(pm, headTop - 1);
-				ctx.fill(X0 + 1, CY, X1 - 1, CY + 1, BORDER);
-			}
+			if (chipH > 0) ctx.fill(X0 + 1, MB, X1 - 1, MB + 1, BORDER);
 			ctx.fill(side > 0 ? SX + 1 : X0 + 1, HY, X1 - 1, HY + 1, BORDER);
 			ctx.fill(X0 + 1, IY - 1, X1 - 1, IY, BORDER);
 			ctx.fill(X0 + 1, IY, X1 - 1, cmdH > 0 ? IB : Y1 - 1, INPUT);
@@ -281,7 +335,7 @@ public final class ChatPanel {
 		cmdHits.clear();
 		searchBox = null;
 		if (topTabs) {
-			for (Chip ch : chips) chip(ctx, ch, top + 3 + ch.row * (ROW + 2), active, mouse);
+			for (Chip ch : chips) chip(ctx, ch, chipTop + 2 + ch.row * (ROW + 2), active, mouse);
 			// header right: search field, history, settings
 			int hy = headTop + 1, hh = Math.max(10, HEADER - 2);
 			int gx1 = right - 2, gx0 = gx1 - 12;
@@ -695,6 +749,7 @@ public final class ChatPanel {
 
 	public static void closed() {
 		shown = false;
+		liftScreen = 0;
 		search = null;
 		ChatLogic.setSearch("");
 	}

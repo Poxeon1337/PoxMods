@@ -19,7 +19,7 @@ public final class Config {
 
 	// tabs
 	public boolean tabs = true;
-	/** In the panel: tabs side by side on top instead of a side bar on the left. */
+	/** In the panel: tabs side by side under the lines (owner 2026-12-11; was on top) instead of a side bar on the left. */
 	public boolean tabsTop = false;
 	public List<ChatTab> tabList = new ArrayList<>();
 	/** Name of the tab that was open last. */
@@ -53,6 +53,10 @@ public final class Config {
 	public boolean hudTabs = false;
 	/** Tabs on the HUD: only tabs with new lines (and the open one). */
 	public boolean hudTabsOnlyNew = true;
+	/** Tabs on the HUD: "All" among them. */
+	public boolean hudShowAll = true;
+	/** Tabs on the HUD: at most this many, the rest as "+N". */
+	public int hudTabsMax = 10;
 	/** Command buttons in the panel's side bar (owner: none by default, made by the player). */
 	public List<QuickCommand> commands = new ArrayList<>();
 	/** The row of command buttons under the input field. */
@@ -173,6 +177,7 @@ public final class Config {
 		cardSeconds = Math.max(3, Math.min(60, cardSeconds));
 		cardScale = Math.max(50, Math.min(200, cardScale == 0 ? 100 : cardScale));
 		cardOpacity = Math.max(0, Math.min(100, cardOpacity));
+		hudTabsMax = Math.max(1, Math.min(30, hudTabsMax == 0 ? 10 : hudTabsMax));
 		highlightColor &= 0xFFFFFF;
 	}
 }
