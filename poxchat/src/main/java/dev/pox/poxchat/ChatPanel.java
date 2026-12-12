@@ -59,11 +59,16 @@ public final class ChatPanel {
 	}
 
 	/** How far the lines of the open chat move right (chat units): room for the side bar. */
-	/** Screen pixels the panel is moved up by (tabs under the lines need more room than there is), 0 = none. */
-	private static float liftScreen;
+	/** Chat units the panel is moved up by (tabs under the lines need more room than there is), 0 = none. */
+	private static float liftChat;
 
-	public static double liftY() {
-		return openActive() ? liftScreen : 0;
+	/**
+	 * The lift in chat rows, taken off toChatLineY's result: in rows it does not matter whether a mod that moves or
+	 * scales the chat (PoxHud) converts the mouse before or after (a screen-pixel offset was wrong for a scaled chat:
+	 * clicks hit the row above).
+	 */
+	public static double liftRows(int lineHeight) {
+		return openActive() && lineHeight > 0 ? liftChat / lineHeight : 0;
 	}
 
 	public static double shift() {
@@ -246,8 +251,8 @@ public final class ChatPanel {
 		int chipTop = msgBottom + 1;
 		int inputTop = msgBottom + 1 + chipH, inputBottom = inputTop + inputH + 1, bottom = inputBottom + cmdH;
 		// tabs under the lines make the panel taller than the room under the chat: the whole panel moves up so the
-		// input field and the command row stay on screen (mouse positions follow through liftScreen / toChatLineY)
-		liftScreen = 0;
+		// input field and the command row stay on screen (mouse rows follow through liftRows / toChatLineY)
+		liftChat = 0;
 		if (chipH > 0 && !preview) {
 			// measured in the chat's own (unmoved) units, so the lift is the same wherever "Move HUD" puts the chat
 			// (a mod that moves the chat sees one fixed size and keeps it on screen itself)
@@ -256,7 +261,7 @@ public final class ChatPanel {
 				float lift = over;
 				ctx.getMatrices().translate(0, -lift, 0);
 				pm = new Matrix4f(ctx.getMatrices().peek().getPositionMatrix());
-				liftScreen = lift * sy;
+				liftChat = lift;
 			}
 		}
 
@@ -335,7 +340,12 @@ public final class ChatPanel {
 		cmdHits.clear();
 		searchBox = null;
 		if (topTabs) {
-			for (Chip ch : chips) chip(ctx, ch, chipTop + 2 + ch.row * (ROW + 2), active, mouse);
+			chipCenters.clear();
+			for (Chip ch : chips) {
+				int cy = chipTop + 2 + ch.row * (ROW + 2);
+				chip(ctx, ch, cy, active, mouse);
+				chipCenters.put(ch.name, new int[] {sxr(pm, (ch.x0 + ch.x1) / 2f), syr(pm, cy + ROW / 2f)});
+			}
 			// header right: search field, history, settings
 			int hy = headTop + 1, hh = Math.max(10, HEADER - 2);
 			int gx1 = right - 2, gx0 = gx1 - 12;
@@ -576,6 +586,9 @@ public final class ChatPanel {
 	}
 
 	/** A tab on the top bar: x range and row (chat units). */
+	/** Where each tab chip was drawn last (screen pixels, centre): lets tests click exactly what the player sees. */
+	public static final java.util.Map<String, int[]> chipCenters = new java.util.LinkedHashMap<>();
+
 	private record Chip(ChatTab tab, String name, int x0, int x1, int row) {}
 
 	private static int chipWidth(String name, int unread, boolean partner) {
@@ -749,7 +762,7 @@ public final class ChatPanel {
 
 	public static void closed() {
 		shown = false;
-		liftScreen = 0;
+		liftChat = 0;
 		search = null;
 		ChatLogic.setSearch("");
 	}
