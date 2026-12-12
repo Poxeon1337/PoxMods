@@ -114,6 +114,39 @@ public final class PickBlock {
         return null;
     }
 
+    /** Missing plan blocks with a real block state near a point, lowest first, then nearest (PoxShapesApi). */
+    public static java.util.List<dev.poxshapes.api.PoxShapesApi.Spot> missingNear(double px, double py, double pz, double radius, int max) {
+        java.util.List<dev.poxshapes.api.PoxShapesApi.Spot> out = new java.util.ArrayList<>();
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.world == null || ShapeManager.shapes.isEmpty() || max <= 0) return out;
+        int[] layers = ShapeManager.layerRange();
+        int r = (int) Math.ceil(radius), cx = (int) Math.floor(px), cy = (int) Math.floor(py), cz = (int) Math.floor(pz);
+        double r2 = radius * radius;
+        java.util.List<double[]> found = new java.util.ArrayList<>();
+        java.util.List<net.minecraft.block.BlockState> states = new java.util.ArrayList<>();
+        for (int y = cy - r; y <= cy + r; y++) {
+            if (y < mc.world.getBottomY() || y >= mc.world.getTopY()) continue;
+            for (int x = cx - r; x <= cx + r; x++) {
+                for (int z = cz - r; z <= cz + r; z++) {
+                    double dx = x + 0.5 - px, dy = y + 0.5 - py, dz = z + 0.5 - pz, d = dx * dx + dy * dy + dz * dz;
+                    if (d > r2) continue;
+                    Target t = missingAt(mc, x, y, z, layers, true);
+                    if (t == null) continue;
+                    net.minecraft.block.BlockState st = t.state();
+                    if (st == null) continue;
+                    found.add(new double[]{y, d, x, z, states.size()});
+                    states.add(st);
+                }
+            }
+        }
+        found.sort((a, b) -> a[0] != b[0] ? Double.compare(a[0], b[0]) : Double.compare(a[1], b[1]));
+        for (double[] f : found) {
+            if (out.size() >= max) break;
+            out.add(new dev.poxshapes.api.PoxShapesApi.Spot((int) f[2], (int) f[0], (int) f[3], states.get((int) f[4])));
+        }
+        return out;
+    }
+
     /** Puts the block in the main hand. @return true if it is in the hand now (false: not there or moved this tick) */
     public static boolean select(MinecraftClient mc, Block block, boolean quiet) {
         ClientPlayerEntity p = mc.player;

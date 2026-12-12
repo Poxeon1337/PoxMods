@@ -1,0 +1,38 @@
+{
+	"schemaVersion": 1,
+	"id": "poxprinter",
+	"version": "${version}",
+	"name": "PoxPrinter",
+	"description": "Prints PoxShapes plans: while it is on, the missing blocks around you are put down by themselves, turned the right way.",
+	"authors": [
+		"Poxeon"
+	],
+	"license": "MIT",
+	"icon": "assets/poxprinter/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.pox.poxprinter.PoxPrinterClient",
+			"dev.pox.poxprinter.core.PublicHub"
+		],
+		"modmenu": [
+			"dev.pox.poxprinter.core.PublicModMenu"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.15.0",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*",
+		"poxshapes": ">=1.7.0"
+	},
+	"contact": {
+		"homepage": "https://github.com/Poxeon1337/PoxMods",
+		"sources": "https://github.com/Poxeon1337/PoxMods",
+		"issues": "https://github.com/Poxeon1337/PoxMods/issues"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"accessWidener": "poxprinter.accesswidener"
+}

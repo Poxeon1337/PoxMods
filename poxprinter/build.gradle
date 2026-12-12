@@ -1,0 +1,13 @@
+base { archivesName = 'PoxPrinter' }
+
+evaluationDependsOn(':poxshapes')
+
+dependencies {
+	// prints the plans of PoxShapes (through dev.poxshapes.api.PoxShapesApi).
+	// Not bundled: PoxShapes is its own mod (fabric.mod.json depends on it).
+	implementation project(path: ':poxshapes', configuration: 'namedElements')
+}
+
+loom {
+	accessWidenerPath = file("src/main/resources/poxprinter.accesswidener")
+}

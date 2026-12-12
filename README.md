@@ -35,6 +35,7 @@ The file name of each jar says which Minecraft version and loader it is for.
 | PoxJournal | An old leather journal that writes down your adventures by itself. | - |
 | PoxMap | Minimap and world map with waypoints, drawn as an old parchment scroll. | - |
 | PoxShapes | Building helper: circles, spheres, domes and more as a ghost outline, plus project lists. | - |
+| PoxPrinter | Prints PoxShapes plans: the missing blocks around you are put down by themselves, turned the right way. | PoxShapes |
 | PoxMon | Helpers for Cobblemon: team planner, damage calculator and hints. | Cobblemon (optional) |
 | PoxHud | Move and resize every HUD part, plus a to-do list (also places the HUD parts of the other Pox mods). | - |
 | PoxBattle | Battle simulator, team builder and Pokedex for Cobblemon, made for the Cobblemon Delta server. | Cobblemon |

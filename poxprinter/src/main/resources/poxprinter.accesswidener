@@ -1,0 +1,3 @@
+accessWidener v2 named
+# backdrop: blur behind the screens
+accessible field net/minecraft/client/render/GameRenderer blurPostProcessor Lnet/minecraft/client/gl/PostEffectProcessor;

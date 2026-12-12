@@ -1,0 +1,62 @@
+{
+ "ui.click_soft": {
+  "sounds": [
+   "poxprinter:ui/click_soft"
+  ]
+ },
+ "ui.release_soft": {
+  "sounds": [
+   "poxprinter:ui/release_soft"
+  ]
+ },
+ "ui.hover_tick": {
+  "sounds": [
+   "poxprinter:ui/hover_tick"
+  ]
+ },
+ "ui.danger": {
+  "sounds": [
+   "poxprinter:ui/danger"
+  ]
+ },
+ "ui.blocked": {
+  "sounds": [
+   "poxprinter:ui/blocked"
+  ]
+ },
+ "ui.broken": {
+  "sounds": [
+   "poxprinter:ui/broken"
+  ]
+ },
+ "ui.crack": {
+  "sounds": [
+   "poxprinter:ui/crack"
+  ]
+ },
+ "ui.repair": {
+  "sounds": [
+   "poxprinter:ui/repair"
+  ]
+ },
+ "ui.notch": {
+  "sounds": [
+   "poxprinter:ui/notch"
+  ]
+ },
+ "ui.zap": {
+  "sounds": [
+   "poxprinter:ui/zap"
+  ]
+ },
+ "ui.popout": {
+  "sounds": [
+   "poxprinter:ui/popout"
+  ]
+ },
+ "ui.ploink": {
+  "sounds": [
+   "poxprinter:ui/ploink"
+  ]
+ }
+}
