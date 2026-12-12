@@ -26,6 +26,9 @@
 		"fabric-api": "*",
 		"poxshapes": ">=1.7.0"
 	},
+	"mixins": [
+		"poxprinter.mixins.json"
+	],
 	"contact": {
 		"homepage": "https://github.com/Poxeon1337/PoxMods",
 		"sources": "https://github.com/Poxeon1337/PoxMods",

@@ -13,7 +13,6 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.network.packet.c2s.play.ClientCommandC2SPacket;
-import net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.state.property.Properties;
 import net.minecraft.util.ActionResult;
@@ -47,10 +46,21 @@ public final class Printer {
 
 	private static double budget;
 	private static int swapWait;
+	/**
+	 * The direction the server is told the player looks in while blocks that face a direction are printed (-1 none).
+	 * It goes out with the game's own movement packet (`ClientPlayerEntityMixin`), and the blocks are placed one
+	 * tick later: servers that check the look of a placement against the movement packets then see the right one.
+	 * The camera never turns.
+	 */
+	public static int lookDir = -1;
+	/** Yaw / pitch sent for lookDir; how many movement packets carried it already. */
+	public static float lookYaw, lookPitch;
+	public static int lookSent;
 	private static final int[][] OFF = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
 
 	public static void toggle(MinecraftClient mc) {
 		on = !on;
+		lookDir = -1;
 		printed = 0;
 		lacking = null;
 		waiting = null;
@@ -65,18 +75,21 @@ public final class Printer {
 	/** End of every client tick. */
 	public static void tick(MinecraftClient mc) {
 		ClientPlayerEntity p = mc.player;
-		if (!on || p == null || mc.world == null || mc.interactionManager == null || mc.getNetworkHandler() == null) { budget = 0; return; }
-		if (mc.currentScreen != null || p.isSpectator() || p.isUsingItem()) return;
+		if (!on || p == null || mc.world == null || mc.interactionManager == null || mc.getNetworkHandler() == null) { budget = 0; lookDir = -1; return; }
+		if (mc.currentScreen != null || p.isSpectator() || p.isUsingItem()) { lookDir = -1; return; }
 		if (swapWait > 0) { swapWait--; return; }
 		budget = Math.min(budget + Config.speed / 20.0, Math.max(1.0, Config.speed / 20.0) + 1);
 		if (budget < 1) return;
 		double reach = Math.min(Config.reach, p.getBlockInteractionRange());
 		Vec3d eye = p.getEyePos();
 		List<PoxShapesApi.Spot> spots = PoxShapesApi.missingNear(eye.x, eye.y, eye.z, reach, 512);
-		if (spots.isEmpty()) { waiting = "Nothing to print in reach"; lacking = null; return; }
+		if (spots.isEmpty()) { waiting = "Nothing to print in reach"; lacking = null; lookDir = -1; return; }
 		Set<Block> none = new HashSet<>();
 		String lack = null;
 		int done = 0;
+		boolean lookWanted = false;
+		int nextLook = -1;
+		float nextPitch = 0;
 		for (PoxShapesApi.Spot s : spots) {
 			if (budget < 1) break;
 			BlockState want = s.state();
@@ -88,11 +101,26 @@ public final class Printer {
 			int[] side = new int[1];
 			BlockPos np = neighbour(mc, pos, want, side);
 			if (np == null) continue;                                    // nothing to click on yet
+			int look = Config.turn ? PoxShapesApi.placeHow(want)[0] : -1;
+			if (look >= 0) {
+				lookWanted = true;
+				if (look != lookDir || lookSent < 1) {                     // the server has to see this look first
+					if (nextLook < 0 && look != lookDir) { nextLook = look; nextPitch = aimPitch(p, look, pos); }
+					continue;
+				}
+			}
 			int hold = hold(mc, b);
 			if (hold < 0) { none.add(b); if (lack == null) lack = b.getName().getString(); continue; }
 			if (hold == 0) { swapWait = 1; break; }                       // moved into the hotbar: placed next tick
-			if (place(mc, pos, want, np, side[0])) { budget--; done++; printed++; }
+			if (place(mc, pos, want, np, side[0], look)) { budget--; done++; printed++; }
 		}
+		if (nextLook >= 0 && (lookDir < 0 || done == 0)) {
+			float[] r = rotationFor(nextLook);
+			lookDir = nextLook;
+			lookYaw = Float.isNaN(r[0]) ? p.getYaw() : r[0];
+			lookPitch = nextLook <= 1 ? r[1] : nextPitch;
+			lookSent = 0;
+		} else if (!lookWanted) lookDir = -1;
 		lacking = lack;
 		waiting = done > 0 ? null : lack != null ? "No " + lack + " in the inventory" : "Waiting for blocks to build on";
 	}
@@ -151,23 +179,27 @@ public final class Printer {
 		return -1;
 	}
 
-	private static boolean place(MinecraftClient mc, BlockPos pos, BlockState want, BlockPos np, int side) {
+	/** Pitch that looks at the block (for horizontal looks), so the look also points at what is placed. */
+	private static float aimPitch(ClientPlayerEntity p, int look, BlockPos pos) {
+		if (look <= 1) return rotationFor(look)[1];
+		Vec3d eye = p.getEyePos();
+		double dx = pos.getX() + 0.5 - eye.x, dy = pos.getY() + 0.5 - eye.y, dz = pos.getZ() + 0.5 - eye.z;
+		return (float) Math.max(-89, Math.min(89, -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))));
+	}
+
+	private static boolean place(MinecraftClient mc, BlockPos pos, BlockState want, BlockPos np, int side, int look) {
 		ClientPlayerEntity p = mc.player;
 		int[] so = OFF[side];
 		double hx = np.getX() + 0.5 + so[0] * 0.5, hy = np.getY() + 0.5 + so[1] * 0.5, hz = np.getZ() + 0.5 + so[2] * 0.5;
 		if (so[1] == 0) hy = np.getY() + PoxShapesApi.placeHeight(want);
 		BlockHitResult hit = new BlockHitResult(new Vec3d(hx, hy, hz), Direction.byId(side), np, false);
-		int look = PoxShapesApi.placeHow(want)[0];
 		float yaw = p.getYaw(), pitch = p.getPitch();
 		boolean turned = false, sneaked = false;
 		var net = mc.getNetworkHandler();
 		try {
-			if (look >= 0 && Config.turn) {
-				float[] r = rotationFor(look);
-				float ny = Float.isNaN(r[0]) ? yaw : r[0];
-				net.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(ny, r[1], p.isOnGround()));
-				p.setYaw(ny);
-				p.setPitch(r[1]);
+			if (look >= 0) {                                               // the server has this look already (movement packet)
+				p.setYaw(lookYaw);                                         // the game's own guess of the result uses it too
+				p.setPitch(lookPitch);
 				turned = true;
 			}
 			if (Config.sneak && !p.isSneaking() && opens(mc, np)) {
@@ -188,7 +220,6 @@ public final class Printer {
 			if (turned) {
 				p.setYaw(yaw);
 				p.setPitch(pitch);
-				net.sendPacket(new PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround()));
 			}
 		}
 	}
