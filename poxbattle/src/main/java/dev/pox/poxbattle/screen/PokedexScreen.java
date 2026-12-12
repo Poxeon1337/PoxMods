@@ -149,8 +149,12 @@ public class PokedexScreen extends PbScreen {
 		if (!b0.types().isEmpty()) fp.headColor = Col.shade(TypeChips.COLORS.getOrDefault(b0.types().get(0), 0), 0.82f);
 		int fx = x + 8, fy = top + 20;
 		for (Data.Species f : forms) {
-			String label = d.isBondForm(f.name()) ? "Bond" : f.forme() != null && !f.forme().isEmpty() ? f.forme()
-				: f == forms.get(0) ? "Normal" : f.name();
+			String first = forms.get(0).name() + "-";
+			// a form of a form says both ("ATOM-Mega", "Delta-Mega"): its own forme name alone is just "Mega"
+			String label = d.isBondForm(f.name()) ? "Bond"
+				: f != forms.get(0) && f.base() != null && !f.base().equals(forms.get(0).name()) && f.name().startsWith(first) ? f.name().substring(first.length())
+				: f.forme() != null && !f.forme().isEmpty() ? f.forme()
+				: f == forms.get(0) ? "Normal" : f.name().startsWith(first) ? f.name().substring(first.length()) : f.name();
 			int bw = Gfx.width(label) + 14;
 			if (fx + bw > x + w - 8) { fx = x + 8; fy += 18; }
 			Button fb = root.add(new Button(label, () -> { form = f.name(); skin = ""; rebuild(); }));
@@ -219,6 +223,17 @@ public class PokedexScreen extends PbScreen {
 				exp.tip("Save this model in the look shown: picture, Blockbench files or 3D file");
 				exp.bounds(ex, by, Gfx.width("Export") + 24, 14);
 				nx += Gfx.width("Export") + 28;
+			}
+			{
+				// the model's poses and animations: a drop-down of what this model has
+				int ax = nx - 2, ay = by + 15;
+				Button an = root.add(new Button("Animation", () -> animationMenu(ax, ay)).withIcon(Icon.PLAY));
+				an.enabledWhen(() -> Config.get().models && Config.get().modelAnimations);
+				an.activeWhen(() -> !pose.isEmpty());
+				an.tip(Config.get().modelAnimations ? "Show the model in another pose (walking, sleeping, flying ...)\nor play one of its animations (cry, attacks, fainting ...)"
+					: "Turn on \"Pokemon animations\" in the settings first");
+				an.bounds(ax, by, Gfx.width("Animation") + 24, 14);
+				nx += Gfx.width("Animation") + 28;
 			}
 			if (!useNote.isEmpty()) root.add(new Panel.Text(useNote, Theme.GOOD)).bounds(nx, by + 3, 200, 10);
 		}
@@ -453,6 +468,46 @@ public class PokedexScreen extends PbScreen {
 	}
 
 	private String useNote = "";
+	/** Pose type the big model is shown in ("" = the usual one) and the form it was chosen for. */
+	private String pose = "", posedForm = "";
+
+	private static final Map<String, String> ANIM_NAMES = Map.ofEntries(Map.entry("cry", "Cry"), Map.entry("faint", "Faint"),
+		Map.entry("physical", "Physical attack"), Map.entry("special", "Special attack"), Map.entry("status", "Status move"),
+		Map.entry("recoil", "Hit"), Map.entry("win", "Win"), Map.entry("lose", "Lose"), Map.entry("blink", "Blink"),
+		Map.entry("sleep", "Fall asleep"), Map.entry("eat", "Eat"), Map.entry("happy", "Happy"), Map.entry("sad", "Sad"));
+
+	private static String animName(String id) {
+		String n = ANIM_NAMES.get(id);
+		if (n != null) return n;
+		String t = id.replace('_', ' ').replace('-', ' ').trim();
+		return t.isEmpty() ? id : Character.toUpperCase(t.charAt(0)) + t.substring(1);
+	}
+
+	/** Test bench: what the big model can do; "pose:FLY" / "play:cry" do that; "menu" opens the drop-down. */
+	public String benchAnim(String what) {
+		if (what.startsWith("pose:")) { pose = what.substring(5); posedForm = form; Models.pose("dex", pose); }
+		else if (what.startsWith("play:")) Models.play("dex", what.substring(5));
+		else if (what.equals("menu")) animationMenu(width / 3, 60);
+		return String.valueOf(Models.moves("dex"));
+	}
+
+	private void animationMenu(int x, int y) {
+		List<List<String>> mv = Models.moves("dex");
+		Menu m = new Menu(x, y);
+		m.item("Normal (as in the Pokedex)", pose.isEmpty() ? "on" : null, () -> { pose = ""; Models.pose("dex", ""); });
+		for (String[] pt : Models.POSE_TYPES) {
+			if (!mv.get(0).contains(pt[0]) || pt[0].equals("STAND") && mv.get(0).size() == 1) continue;
+			String type = pt[0];
+			m.item(pt[1], type.equals(pose) ? "on" : null, () -> { pose = type; posedForm = form; Models.pose("dex", type); });
+		}
+		if (!mv.get(1).isEmpty()) {
+			m.separator();
+			for (String a : mv.get(1)) m.item("Play: " + animName(a), null, () -> Models.play("dex", a));
+		}
+		if (mv.get(0).isEmpty() && mv.get(1).isEmpty()) m.item("This model has no other poses or animations", null, () -> {}, () -> false);
+		openPopup(m);
+	}
+
 
 	private void useInTeam(Data.Species cur) {
 		String teamName = Config.get().team;
@@ -675,6 +730,8 @@ public class PokedexScreen extends PbScreen {
 			Gfx.box(g, x, y, w, h, Theme.INPUT_BG, Theme.PANEL_BORDER);
 			g.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 			// the free part of the picture: below the Shiny / Radiant buttons, above the turn buttons, left of the skins
+			if (!pose.isEmpty() && !form.equals(posedForm)) pose = "";
+			if (pose.isEmpty()) Models.pose("dex", "");
 			Models.live = true;
 			boolean drawn = Models.drawTurnable(g, "dex", form, look(), x, y + 20, w - rightFree, h - 20 - 22, 0.92f, yaw, pitch, zoom);
 			Models.live = false;

@@ -68,7 +68,7 @@ public final class Checklist {
 
 	public static List<Item> of(List<TeamSet> team, Analysis.Result r, Data d) { return of(team, r, d, 100); }
 
-	/** level: the level of the rules in use (Ranked: 50); all numbers and limits are for that level. */
+	/** level: the level of the rules in use (Ranked: 100); all numbers and limits are for that level. */
 	public static List<Item> of(List<TeamSet> team, Analysis.Result r, Data d, int level) {
 		final int lv = level > 0 ? level : 100;
 		final int WALL = wallAt(lv), BREAKER = statAt(BREAKER100, lv), CLEANER = statAt(CLEANER100, lv);

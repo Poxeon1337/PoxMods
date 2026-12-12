@@ -10,7 +10,7 @@ public final class TeamSet {
 	public String nickname = "", species = "", item = "", ability = "", nature = "Serious", gender = "", teraType = "";
 	/** Cobblemon aspect of a look (Delta skins such as "galaxy"), only for the models; "" = normal. Not sent to the engine. */
 	public String skin = "";
-	public int level = 0;   // 0 = by the rules (Ranked: 50)
+	public int level = 0;   // 0 = by the rules (Ranked: 100)
 	public boolean shiny;
 	public final int[] evs = new int[6];
 	public final int[] ivs = {31, 31, 31, 31, 31, 31};

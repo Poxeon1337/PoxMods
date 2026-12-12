@@ -47,8 +47,8 @@ public final class Rules {
 	}
 
 	public static final Rules RANKED = new Rules("Ranked",
-		"Delta ranked: Lv 50, Sleep / OHKO / Species / Evasion / Endless Battle clause, Tera off, Mega on, signature Z-Moves only",
-		50, false, true, true, true,
+		"Delta ranked: Lv 100, Sleep / OHKO / Species / Evasion / Endless Battle clause, Tera off, Mega on, signature Z-Moves only",
+		100, false, true, true, true,
 		ids("Baton Pass", "Rage Fist", "Last Respects", "Shed Tail", "Dire Claw", "Blood Moon"),
 		ids("Arena Trap", "Shadow Tag", "Moody", "Power Construct", "Good as Gold", "Sand Veil", "Snow Cloak"));
 	public static final Rules FREE = new Rules("Free", "Anything goes: levels as built, Tera and Mega on, no bans",

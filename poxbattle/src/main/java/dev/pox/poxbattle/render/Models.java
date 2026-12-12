@@ -52,6 +52,45 @@ public final class Models {
 		}
 	}
 
+	/** The pose type drawn per key ("dex" ...) instead of the profile pose: "WALK", "SLEEP" ... (see {@link #pose}). */
+	private static final Map<String, Object> POSE_FOR = new HashMap<>();
+	private static final Map<String, String> POSE_NAME = new HashMap<>();
+	private static Class<?> poseTypeClass;
+
+	/** Draws the model under this key in another pose type ("WALK", "SLEEP", "FLY" ...); "" = the usual profile pose. */
+	public static void pose(String key, String type) {
+		if (type == null || type.isEmpty() || poseTypeClass == null) { POSE_FOR.remove(key); POSE_NAME.remove(key); return; }
+		try { POSE_FOR.put(key, poseTypeClass.getField(type).get(null)); POSE_NAME.put(key, type); } catch (Throwable t) { POSE_FOR.remove(key); POSE_NAME.remove(key); }
+	}
+
+	/** The pose types to offer, in this order, with their names for the player. */
+	public static final String[][] POSE_TYPES = {{"STAND", "Standing"}, {"WALK", "Walking"}, {"SLEEP", "Sleeping"}, {"HOVER", "Hovering"},
+		{"FLY", "Flying"}, {"FLOAT", "Floating"}, {"SWIM", "Swimming"}, {"GLIDE", "Gliding"}};
+
+	/**
+	 * What the model last drawn live under this key can do: [0] = the pose types it has a pose for ("WALK" ...),
+	 * [1] = the names of its animations that can be played ("cry", "physical" ...). Empty lists when it was not drawn
+	 * live yet (animations switched off) or the game's classes are different.
+	 */
+	@SuppressWarnings("unchecked")
+	public static List<List<String>> moves(String key) {
+		List<String> poses = new ArrayList<>(), anims = new ArrayList<>();
+		Object st = LIVE_STATE.get(key);
+		if (st != null) try {
+			Object model = st.getClass().getMethod("getCurrentModel").invoke(st);
+			if (model != null) {
+				Set<String> types = new HashSet<>();
+				for (Object pz : ((Map<String, ?>) model.getClass().getMethod("getPoses").invoke(model)).values())
+					for (Object t : (Set<?>) pz.getClass().getMethod("getPoseTypes").invoke(pz)) types.add(String.valueOf(t));
+				for (String[] pt : POSE_TYPES) if (types.contains(pt[0])) poses.add(pt[0]);
+				anims.addAll(new TreeSet<>(((Map<String, ?>) model.getClass().getMethod("getAnimations").invoke(model)).keySet()));
+			}
+		} catch (Throwable t) {
+			warnOnce("moves of " + key, "could not read the model's poses: " + t);
+		}
+		return List.of(poses, anims);
+	}
+
 	/** Whether the model under this key is in a played animation right now (test bench, and to hold a fainting model). */
 	public static boolean playing(String key) {
 		Object st = LIVE_STATE.get(key);
@@ -112,6 +151,7 @@ public final class Models {
 				variations = null;   // cannot tell: draw everything
 			}
 			poseProfile = cPose.getField("PROFILE").get(null);
+			poseTypeClass = cPose;
 			transformProfile = cTransform.getField("PROFILE").get(null);
 			ready = draw != null && renderable != null;
 			if (!ready) broken = true;
@@ -222,6 +262,9 @@ public final class Models {
 			// the form as Cobblemon names it: Delta may list a look as its own Pokemon ("Absovoir-Flare", #2136)
 			// where Cobblemon has one Pokemon with looks ("absovoir" #2139, aspects flare / plasma)
 			String formeName = sp == null || sp.forme() == null ? "" : sp.forme();
+			// some entries of the data have no forme name ("Celebi-Delta", "Keldeo-Delta"): the rest of the name is it
+			if (formeName.isEmpty() && sp != null && !sp.name().equals(base) && sp.name().startsWith(base + "-"))
+				formeName = sp.name().substring(base.length() + 1);
 			// Bond forms: the game's form "bond" is what the Pokemon turns into (the data names that after the ability,
 			// "Crawdaunt-Crush"); the data's "<name>-Bond" is the normal Pokemon before it changes
 			if (sp != null && Data.get().isBondForm(sp.name())) formeName = "Bond";
@@ -282,8 +325,74 @@ public final class Models {
 					if (asp.isEmpty() && used.contains(full)) asp.add(full);
 				if (asp.isEmpty()) for (String part : formeName.split("-")) { String id = Data.toId(part); if (used.contains(id)) asp.add(id); }
 			}
+			// the species data's aspects that no look uses (offline, or the pack names them differently: Cobblemon's
+			// "resolute-form" against the pack's "resolute"): the form's name decides, as for unknown forms
+			if (!asp.isEmpty() && !formeName.isEmpty()) {
+				boolean anyUsed = false;
+				for (String a : asp) if (used.contains(a)) anyUsed = true;
+				if (!anyUsed) {
+					String low = formeName.toLowerCase(Locale.ROOT);
+					Set<String> guess = new HashSet<>();
+					for (String full : new String[]{low.replace('-', '_'), low, Data.toId(formeName)}) if (guess.isEmpty() && used.contains(full)) guess.add(full);
+					if (guess.isEmpty()) for (String part : formeName.split("-")) { String id = Data.toId(part); if (used.contains(id)) guess.add(id); }
+					if (!guess.isEmpty()) { asp.clear(); asp.addAll(guess); }
+				}
+			}
+			// a part of the form's name that only appears inside a longer aspect of the looks: "Delta-Autumn" ->
+			// "snor-autumn", "Ruby" -> "ruby_underground" (only when that part matched nothing else, and only one look has it)
+			if (!formeName.isEmpty()) for (String part : formeName.split("-")) {
+				String id = Data.toId(part);
+				if (id.length() < 3 || asp.contains(id)) continue;
+				boolean inAsp = false;
+				for (String a : asp) for (String t : a.split("[-_]")) if (t.equals(id)) inAsp = true;
+				if (inAsp) continue;
+				List<String> found = new ArrayList<>();
+				for (String a : used) {
+					if (a.equals(id)) continue;
+					for (String t : a.split("[-_]")) if (t.equals(id)) { found.add(a); break; }
+				}
+				if (found.size() == 1) { asp.add(found.get(0)); all.add(found.get(0)); }
+			}
+			// a form of a form whose look has an aspect of its own, named the other way round: "ATOM-Mega" is drawn for
+			// the aspects "atom" + "mega-atom", not "mega" (that one is the plain Mega's look)
+			String[] parts = formeName.split("-");
+			for (int i = 0; i < parts.length; i++) for (int j = 0; j < parts.length; j++) {
+				if (i == j) continue;
+				String x = Data.toId(parts[i]), y = Data.toId(parts[j]);
+				for (String joined : new String[]{x + "-" + y, x + "_" + y}) {
+					if (!used.contains(joined) || asp.contains(joined)) continue;
+					asp.add(joined);
+					all.add(joined);
+					if (used.contains(y)) asp.add(y);
+					boolean together = false;   // does any look ask for the joined aspect and the plain one at once?
+					for (Set<String> v : variantSets(species)) if (v.contains(joined) && v.contains(x)) together = true;
+					if (!together) asp.remove(x);
+				}
+			}
+			fill(species, asp);
 			return Optional.of(new Resolved(species, asp, all, serverOnly));
 		});
+	}
+
+	/**
+	 * The form's look may ask for more aspects than the form has: Delta Chatot's look is made for ["delta", "male"],
+	 * Mega Ruby Diancie's for ["mega-ruby", "ruby_underground"]. When no look fits the form's aspects alone, the look
+	 * that has all of them and needs the fewest more gives those (gender included).
+	 */
+	private static void fill(Object species, Set<String> asp) {
+		if (asp.isEmpty()) return;
+		List<Set<String>> sets = variantSets(species);
+		for (Set<String> v : sets) if (asp.containsAll(v) && !java.util.Collections.disjoint(v, asp)) return;   // a look fits already
+		Set<String> best = null;
+		for (Set<String> v : sets) {
+			if (!v.containsAll(asp)) continue;
+			Set<String> more = new HashSet<>(v);
+			more.removeAll(asp);
+			more.remove("shiny");
+			if (more.contains("female") && sets.stream().anyMatch(o -> o.containsAll(asp) && o.contains("male"))) continue;   // male first
+			if (best == null || more.size() < best.size()) best = more;
+		}
+		if (best != null) asp.addAll(best);
 	}
 
 	/** Every aspect any model variant of the species uses. */
@@ -626,7 +735,7 @@ public final class Models {
 				pt = last == null ? 0f : Math.min(3f, (now - last) / 50_000_000f);
 				LIVE_STATE.put(side, state);
 			}
-			draw.invoke(null, r.get(), m, rot, poseProfile, state, pt, 20f, transformProfile, true, 1f, 1f, 1f, 1f, 0f, 0f, 15);
+			draw.invoke(null, r.get(), m, rot, POSE_FOR.getOrDefault(side, poseProfile), state, pt, 20f, transformProfile, true, 1f, 1f, 1f, 1f, 0f, 0f, 15);
 			return true;
 		} catch (Throwable t) {
 			Throwable c = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null ? t.getCause() : t;
@@ -664,7 +773,12 @@ public final class Models {
 		for (Map.Entry<String, Object[]> e : todo) {
 			if (n++ >= 12) { PENDING.put(e.getKey(), e.getValue()); continue; }   // spread a long list over frames
 			Object[] v = e.getValue();
-			FRAMES.put(e.getKey(), Optional.ofNullable(measure((String) v[0], (Set<String>) v[1], (Float) v[2], v.length > 3 ? (Float) v[3] : 13f)));
+			pose("measure", v.length > 4 ? (String) v[4] : "");
+			try {
+				FRAMES.put(e.getKey(), Optional.ofNullable(measure((String) v[0], (Set<String>) v[1], (Float) v[2], v.length > 3 ? (Float) v[3] : 13f)));
+			} finally {
+				pose("measure", "");
+			}
 		}
 	}
 
@@ -754,10 +868,12 @@ public final class Models {
 		if (speciesName == null || speciesName.isEmpty() || !init()) return false;
 		float[][] f = new float[TURN_VIEWS.length][];
 		boolean missing = false;
+		// another pose (walking, sleeping ...) sits elsewhere: measured on its own
+		String posed = POSE_NAME.getOrDefault(key, "");
 		for (int i = 0; i < TURN_VIEWS.length; i++) {
-			String fk = speciesName + "|" + new TreeSet<>(extra) + "|" + TURN_VIEWS[i][0] + "|p" + TURN_VIEWS[i][1];
+			String fk = speciesName + "|" + new TreeSet<>(extra) + "|" + TURN_VIEWS[i][0] + "|p" + TURN_VIEWS[i][1] + (posed.isEmpty() ? "" : "|" + posed);
 			Optional<float[]> o = FRAMES.get(fk);
-			if (o == null) { PENDING.putIfAbsent(fk, new Object[]{speciesName, extra, TURN_VIEWS[i][0], TURN_VIEWS[i][1]}); missing = true; continue; }
+			if (o == null) { PENDING.putIfAbsent(fk, new Object[]{speciesName, extra, TURN_VIEWS[i][0], TURN_VIEWS[i][1], posed}); missing = true; continue; }
 			if (o.isEmpty() || o.get().length < 7) return false;
 			f[i] = o.get();
 		}
@@ -922,6 +1038,34 @@ public final class Models {
 	}
 
 	private static Object this_forms(Object species) throws Exception { return forms.invoke(species); }
+
+	/**
+	 * Test bench: every Pokemon of the battle data whose look is not its own. One line each:
+	 * "SAME name (as base)" = drawn exactly like its base Pokemon, "NONE name" = no model at all,
+	 * followed by the aspects the game's looks of that Pokemon use, so a missing match can be seen.
+	 */
+	public static String benchLooks() {
+		if (!init() || variations() == null) return "models not available";
+		StringBuilder b = new StringBuilder();
+		int n = 0;
+		for (Data.Species sp : new TreeMap<>(Data.get().speciesById).values()) {
+			String base = sp.base() == null || sp.base().isEmpty() ? sp.name() : sp.base();
+			String line = "FORM\t" + sp.name() + "\t" + base + "\t" + sp.num();
+			try {
+				Optional<Resolved> r = resolve(sp.name());
+				if (r.isEmpty()) line += "\t-\tno species";
+				else {
+					Set<String> asp = new HashSet<>(r.get().formAspects());
+					complete(r.get().species(), asp, Set.of());
+					line += "\t" + resourceId.invoke(r.get().species()) + "\t" + String.join(",", new TreeSet<>(asp));
+				}
+			} catch (Throwable t) { line += "\t-\terror " + t; }
+			b.append('\n').append(line);
+			n++;
+		}
+		return n + " Pokemon" + b;
+	}
+
 
 	/** Forget the pose states (new battle). */
 	public static void reset() { STATES.clear(); LAST_DRAW.clear(); LIVE_STATE.clear(); }
