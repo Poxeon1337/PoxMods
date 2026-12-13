@@ -58,6 +58,21 @@ public final class Config {
 	public boolean raidAlways = false;
 	public boolean switchPreview = true;
 
+	// research (owner 2026-12-14: Pokedex with research %, pinned Pokemon with their tasks on the HUD)
+	public boolean researchHud = true;
+	/** 0 = list (open / close each Pokemon), 1 = compact (names + %), 2 = one Pokemon with all tasks. */
+	public int researchStyle = 0;
+	/** Pinned species ids, in the order shown on the HUD. */
+	public java.util.List<String> researchPinned = new java.util.ArrayList<>();
+	/** Species ids opened in the list style. */
+	public java.util.Set<String> researchOpen = new java.util.HashSet<>();
+	/** The Pokemon shown in the "one Pokemon" style (index into the pinned list). */
+	public int researchPage = 0;
+	public boolean researchHideDone = false;
+	public boolean researchUnpinDone = false;
+	/** The Pokedex opened last ("cobblemon:kanto"). */
+	public String researchDex = "";
+
 	// over time (owner's picks 2026-11-29)
 	public boolean catchRating = true;
 	public boolean counterPanel = true;

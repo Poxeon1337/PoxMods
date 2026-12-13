@@ -25,7 +25,7 @@ public final class PoxMon implements ClientModInitializer {
 	public static final String MOD_ID = "poxmon";
 	public static final Logger LOG = LoggerFactory.getLogger("PoxMon");
 
-	public static KeyBinding plannerKey, calcKey, panelKey, raidKey;
+	public static KeyBinding plannerKey, calcKey, panelKey, raidKey, researchKey, researchNextKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -45,6 +45,10 @@ public final class PoxMon implements ClientModInitializer {
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		raidKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.raid", InputUtil.Type.KEYSYM,
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		researchKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.research", InputUtil.Type.KEYSYM,
+			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		researchNextKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.researchnext", InputUtil.Type.KEYSYM,
+			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		// raid plugins may tell a stat reset in a server message instead of the battle log (player chat never counts)
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((msg, overlay) -> {
 			if (!overlay) dev.pox.poxmon.battle.RaidHud.chat(msg.getString());
@@ -53,6 +57,8 @@ public final class PoxMon implements ClientModInitializer {
 			while (raidKey.wasPressed()) dev.pox.poxmon.battle.RaidHud.nextRound();
 			while (plannerKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new PlannerScreen(null));
 			while (calcKey.wasPressed()) BattleHelp.toggleDamage();
+			while (researchKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new dev.pox.poxmon.screen.ResearchScreen(null));
+			while (researchNextKey.wasPressed()) dev.pox.poxmon.track.ResearchHud.keyNext();
 			try {
 				dev.pox.poxmon.battle.BattleLog.tick();
 				dev.pox.poxmon.track.Tracker.tick(mc);
@@ -64,6 +70,9 @@ public final class PoxMon implements ClientModInitializer {
 		});
 		ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
 			try {
+				if (screen instanceof net.minecraft.client.gui.screen.ChatScreen)
+					net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register(
+						(s, mx, my, b) -> !dev.pox.poxmon.track.ResearchHud.click(mx, my, b));
 				PcOverlay.attach(screen);
 				Daycare.attach(screen);
 				BattleHelp.attach(screen);
@@ -78,6 +87,7 @@ public final class PoxMon implements ClientModInitializer {
 				dev.pox.poxmon.track.Tracker.hud(g);
 				dev.pox.poxmon.track.SpawnAlert.hud(g);
 				dev.pox.poxmon.battle.RaidHud.hud(g, t);
+				dev.pox.poxmon.track.ResearchHud.hud(g);
 			} catch (Throwable e) {
 				LOG.warn("PoxMon: hud failed: {}", e.toString());
 			}
@@ -86,6 +96,7 @@ public final class PoxMon implements ClientModInitializer {
 		dev.pox.poxmon.battle.RaidHud.declarePanel();
 		dev.pox.poxmon.track.Tracker.declarePanels();
 		dev.pox.poxmon.track.SpawnAlert.declarePanel();
+		dev.pox.poxmon.track.ResearchHud.declarePanel();
 	}
 
 	public static void applyUiSettings() {

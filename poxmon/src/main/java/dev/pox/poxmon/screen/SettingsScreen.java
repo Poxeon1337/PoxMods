@@ -96,6 +96,30 @@ public final class SettingsScreen extends Base {
 		s.cy += 22;
 		s.end();
 
+		s = new Section("Research", left, colW, cols, ys, col);
+		s.sw("Research HUD", () -> c.researchHud, v -> c.researchHud = v, "Pinned Pokemon with their research tasks on the HUD");
+		{
+			String[] names = {"List", "Compact", "One"};
+			String[] tips = {"Each Pokemon opens and closes: click it while the chat is open",
+				"Only names and research %", "One Pokemon with all its tasks; click its name in the chat\n(or the key in Controls) for the next one"};
+			int bx = s.x + 8, bw = (colW - 16 - 8) / 3;
+			for (int i = 0; i < 3; i++) {
+				int k = i;
+				root.add(new Button(names[i], () -> {
+					c.researchStyle = k;
+					c.save();
+				}).activeWhen(() -> c.researchStyle == k).tip("HUD style: " + tips[i])).bounds(bx + i * (bw + 4), s.cy + 2, bw, 16);
+			}
+			s.cy += 22;
+		}
+		s.sw("Hide done tasks", () -> c.researchHideDone, v -> c.researchHideDone = v, "A task that is done lights up green for a moment, then hides");
+		s.sw("Unpin at 100%", () -> c.researchUnpinDone, v -> c.researchUnpinDone = v, "A Pokemon leaves the HUD when all its research is done");
+		root.add(new Button("Open research", () -> client.setScreen(new ResearchScreen(this))).withIcon(Icon.GLOBE)
+			.tip("Pokedexes with research %, pin Pokemon to the HUD\n(also a key in Controls)"))
+			.bounds(s.x + 8, s.cy + 2, 120, 16);
+		s.cy += 22;
+		s.end();
+
 		s = new Section("Interface", left, colW, cols, ys, col);
 		s.sw("Tooltips", () -> c.tooltips, v -> c.tooltips = v, null);
 		s.sw("Click sounds", () -> c.uiSounds, v -> c.uiSounds = v, null);
