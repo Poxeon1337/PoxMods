@@ -52,8 +52,8 @@ public class SettingsScreen extends KScreen {
 		cy += ROW;
 		cy = sw(x, cy, w, "Turn the view for facing blocks", () -> Config.turn, v -> Config.turn = v,
 			"Turn the view for facing blocks\nTells the server the right look direction for stairs,\nfurnaces ... while placing them.");
-		cy = sw(x, cy, w, "Sneak on chests, doors ...", () -> Config.sneak, v -> Config.sneak = v,
-			"Sneak on chests, doors ...\nWhen a block is put against a chest, crafting table, door ...\nthe printer sneaks so it does not open it.");
+		cy = sw(x, cy, w, "Sneak while placing", () -> Config.sneak, v -> Config.sneak = v,
+			"Sneak while placing\nThe printer holds sneak for each block it puts down, so the block\nit clicks on (chest, door, trapdoor, lever ...) is never opened\nor switched instead.");
 		cy = sw(x, cy, w, "Panel on the HUD", () -> Config.hud, v -> Config.hud = v,
 			"Panel on the HUD\nWhile the printer is on: blocks printed and what it waits for.");
 		cy = sw(x, cy, w, "Sound when switched", () -> Config.toggleSound, v -> Config.toggleSound = v, null);

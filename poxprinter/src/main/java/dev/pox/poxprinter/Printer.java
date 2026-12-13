@@ -403,7 +403,7 @@ public final class Printer {
 				p.setPitch(lookPitch);
 				turned = true;
 			}
-			if (Config.sneak && !p.isSneaking() && opens(mc, np)) {
+			if (Config.sneak && !p.isSneaking()) {                          // always: a click never opens, switches or flips what it lands on
 				net.sendPacket(new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY));
 				p.setSneaking(true);
 				sneaked = true;
