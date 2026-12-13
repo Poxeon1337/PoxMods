@@ -1492,15 +1492,83 @@ public final class ShapeRenderer {
                 }
             }
             if (quads > 0) return true;
-            // fallback: a cube with the block's texture
             net.minecraft.client.texture.Sprite sp = null;
             try { sp = model.getParticleSprite(); } catch (Throwable ignored) {}
             if (sp == null) return false;
+            // blocks the game draws with their own renderer (signs, banners, heads, chests, beds ...): their shape in
+            // the block's texture, so a sign looks like a sign and not like a block of planks
+            if (!modelOk && shapeBoxes(mbb, ms, st, sp)) return true;
+            // fallback: a cube with the block's texture
             spriteCube(mbb, ms.peek(), sp);
             return true;
         } finally {
             ms.pop();
         }
+    }
+
+    /**
+     * The look of a block that has no model of its own: signs (standing, on the wall, hanging) as a board on a post /
+     * chains, turned like the block; other blocks as the boxes of their outline. @return false if there is nothing
+     */
+    private static boolean shapeBoxes(BufferBuilder bb, MatrixStack ms, BlockState st, net.minecraft.client.texture.Sprite sp) {
+        net.minecraft.block.Block b = st.getBlock();
+        java.util.List<float[]> boxes = new java.util.ArrayList<>();
+        float turn = 0;
+        if (b instanceof net.minecraft.block.WallHangingSignBlock) {
+            boxes.add(new float[]{1, 0, 7, 15, 10, 9});
+            boxes.add(new float[]{0, 14, 6, 16, 16, 10});
+            boxes.add(new float[]{3, 10, 7.5f, 4, 14, 8.5f});
+            boxes.add(new float[]{12, 10, 7.5f, 13, 14, 8.5f});
+            turn = -st.get(net.minecraft.state.property.Properties.HORIZONTAL_FACING).asRotation();
+        } else if (b instanceof net.minecraft.block.HangingSignBlock) {
+            boxes.add(new float[]{1, 0, 7, 15, 10, 9});
+            boxes.add(new float[]{3, 10, 7.5f, 4, 16, 8.5f});
+            boxes.add(new float[]{12, 10, 7.5f, 13, 16, 8.5f});
+            turn = -st.get(net.minecraft.state.property.Properties.ROTATION) * 22.5f;
+        } else if (b instanceof net.minecraft.block.WallSignBlock) {
+            boxes.add(new float[]{0, 4.5f, 0, 16, 12.5f, 2});           // against the wall behind it (facing south: the north side)
+            turn = -st.get(net.minecraft.state.property.Properties.HORIZONTAL_FACING).asRotation();
+        } else if (b instanceof net.minecraft.block.AbstractSignBlock) {
+            boxes.add(new float[]{0, 7, 7, 16, 15, 9});
+            boxes.add(new float[]{7, 0, 7, 9, 7, 9});
+            turn = -st.get(net.minecraft.state.property.Properties.ROTATION) * 22.5f;
+        } else {
+            try {
+                for (net.minecraft.util.math.Box x : st.getOutlineShape(net.minecraft.world.EmptyBlockView.INSTANCE, net.minecraft.util.math.BlockPos.ORIGIN).getBoundingBoxes())
+                    boxes.add(new float[]{(float) x.minX * 16, (float) x.minY * 16, (float) x.minZ * 16, (float) x.maxX * 16, (float) x.maxY * 16, (float) x.maxZ * 16});
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+        if (boxes.isEmpty()) return false;
+        ms.push();
+        try {
+            if (turn != 0) {
+                ms.translate(0.5f, 0, 0.5f);
+                ms.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(turn));
+                ms.translate(-0.5f, 0, -0.5f);
+            }
+            for (float[] x : boxes) spriteBox(bb, ms.peek(), x[0] / 16, x[1] / 16, x[2] / 16, x[3] / 16, x[4] / 16, x[5] / 16, sp);
+        } finally {
+            ms.pop();
+        }
+        return true;
+    }
+
+    /** A box inside the block (0..1) with the sprite cut to its size on each face. */
+    private static void spriteBox(BufferBuilder bb, MatrixStack.Entry e, float x0, float y0, float z0, float x1, float y1, float z1,
+                                  net.minecraft.client.texture.Sprite sp) {
+        float du = sp.getMaxU() - sp.getMinU(), dv = sp.getMaxV() - sp.getMinV();
+        java.util.function.BiFunction<Float, Float, float[]> uv = (a, c) -> new float[]{sp.getMinU() + du * a, sp.getMinU() + du * c};
+        float[] ux = uv.apply(x0, x1), uz = uv.apply(z0, z1);
+        float vy0 = sp.getMinV() + dv * (1 - y1), vy1 = sp.getMinV() + dv * (1 - y0);
+        float vz0 = sp.getMinV() + dv * z0, vz1 = sp.getMinV() + dv * z1;
+        sv(bb, e, x0, y0, z0, ux[0], vz1, 0, -1, 0); sv(bb, e, x1, y0, z0, ux[1], vz1, 0, -1, 0); sv(bb, e, x1, y0, z1, ux[1], vz0, 0, -1, 0); sv(bb, e, x0, y0, z1, ux[0], vz0, 0, -1, 0);
+        sv(bb, e, x0, y1, z0, ux[0], vz0, 0, 1, 0); sv(bb, e, x0, y1, z1, ux[0], vz1, 0, 1, 0); sv(bb, e, x1, y1, z1, ux[1], vz1, 0, 1, 0); sv(bb, e, x1, y1, z0, ux[1], vz0, 0, 1, 0);
+        sv(bb, e, x0, y0, z0, ux[1], vy1, 0, 0, -1); sv(bb, e, x0, y1, z0, ux[1], vy0, 0, 0, -1); sv(bb, e, x1, y1, z0, ux[0], vy0, 0, 0, -1); sv(bb, e, x1, y0, z0, ux[0], vy1, 0, 0, -1);
+        sv(bb, e, x0, y0, z1, ux[0], vy1, 0, 0, 1); sv(bb, e, x1, y0, z1, ux[1], vy1, 0, 0, 1); sv(bb, e, x1, y1, z1, ux[1], vy0, 0, 0, 1); sv(bb, e, x0, y1, z1, ux[0], vy0, 0, 0, 1);
+        sv(bb, e, x0, y0, z0, uz[0], vy1, -1, 0, 0); sv(bb, e, x0, y0, z1, uz[1], vy1, -1, 0, 0); sv(bb, e, x0, y1, z1, uz[1], vy0, -1, 0, 0); sv(bb, e, x0, y1, z0, uz[0], vy0, -1, 0, 0);
+        sv(bb, e, x1, y0, z0, uz[1], vy1, 1, 0, 0); sv(bb, e, x1, y1, z0, uz[1], vy0, 1, 0, 0); sv(bb, e, x1, y1, z1, uz[0], vy0, 1, 0, 0); sv(bb, e, x1, y0, z1, uz[0], vy1, 1, 0, 0);
     }
 
     /** A unit cube (0..1) with one sprite on all six faces, full bright, normals per face. */
