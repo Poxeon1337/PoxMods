@@ -62,6 +62,14 @@ public final class PoxShapesApi {
 		return dev.poxshapes.PlaceHint.plan(state).hitY;
 	}
 
+	/**
+	 * The block state a shown plan wants at a place, whatever stands there now (null: no plan block there, or not a
+	 * real block, or outside the shown layers). Since PoxShapes 1.50.0.
+	 */
+	public static net.minecraft.block.BlockState plannedAt(int x, int y, int z) {
+		return dev.poxshapes.PickBlock.plannedAt(x, y, z);
+	}
+
 	/** Tells PoxShapes a block is about to be placed here for its plan (counts it for the build statistics). */
 	public static void placing(int x, int y, int z) {
 		dev.poxshapes.BuildWatch.expect(x, y, z);

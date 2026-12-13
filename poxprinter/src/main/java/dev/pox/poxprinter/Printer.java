@@ -51,6 +51,13 @@ public final class Printer {
 	 * thinks and the wrong block would be put down. Gives up after PICK_WAIT ticks.
 	 */
 	private static Item picking;
+	/**
+	 * Blocks the printer put down lately (position -> tick). Nothing is built against them until the server had time to
+	 * answer: if the server turned one down (too fast, a protected area ...), a click on it would land in its empty
+	 * place and put the next block there - the wrong block in the wrong place.
+	 */
+	private static final java.util.Map<Long, Long> fresh = new java.util.HashMap<>();
+	private static long ticks;
 	private static int pickTicks;
 	private static final int PICK_WAIT = 40;
 	/**
@@ -68,6 +75,7 @@ public final class Printer {
 	public static void toggle(MinecraftClient mc) {
 		on = !on;
 		lookDir = -1;
+		fresh.clear();
 		picking = null;
 		printed = 0;
 		lacking = null;
@@ -89,12 +97,13 @@ public final class Printer {
 			if (inHotbar(p, picking) < 0 && ++pickTicks < PICK_WAIT) { waiting = "Taking " + picking.getName().getString() + " out of the inventory"; return; }
 			picking = null;
 		}
+		ticks++;
+		if (fresh.size() > 512 || ticks % 100 == 0) fresh.values().removeIf(t -> ticks - t > 200);
 		budget = Math.min(budget + Config.speed / 20.0, Math.max(1.0, Config.speed / 20.0) + 1);
 		if (budget < 1) return;
 		double reach = Math.min(Config.reach, p.getBlockInteractionRange());
 		Vec3d eye = p.getEyePos();
 		List<PoxShapesApi.Spot> spots = PoxShapesApi.missingNear(eye.x, eye.y, eye.z, reach, 512);
-		if (spots.isEmpty()) { waiting = "Nothing to print in reach"; lacking = null; lookDir = -1; return; }
 		Set<Block> none = new HashSet<>();
 		String lack = null;
 		int done = 0;
@@ -104,19 +113,22 @@ public final class Printer {
 		for (PoxShapesApi.Spot s : spots) {
 			if (budget < 1) break;
 			BlockState want = s.state();
+			if (want.contains(Properties.SLAB_TYPE) && want.get(Properties.SLAB_TYPE) == SlabType.DOUBLE)
+				want = want.with(Properties.SLAB_TYPE, SlabType.BOTTOM);   // double slab: first the lower one, then the second on it
 			Block b = want.getBlock();
 			if (none.contains(b) || skip(want)) continue;
 			BlockPos pos = new BlockPos(s.x(), s.y(), s.z());
 			if (!want.canPlaceAt(mc.world, pos)) continue;                // a torch without its wall yet ...: later
 			if (!want.getCollisionShape(mc.world, pos).isEmpty() && p.getBoundingBox().intersects(new Box(pos))) continue;
-			int[] side = new int[1];
-			BlockPos np = neighbour(mc, pos, want, side);
-			if (np == null) continue;                                    // nothing to click on yet
 			int look = Config.turn ? PoxShapesApi.placeHow(want)[0] : -1;
+			float[] rot = look < 0 ? new float[]{p.getYaw(), p.getPitch()} : look == lookDir ? new float[]{lookYaw, lookPitch} : lookFor(p, look, pos);
+			int[] side = new int[1];
+			BlockPos np = neighbour(mc, pos, want, side, rot);
+			if (np == null) continue;                                    // nothing to click on yet that gives the right block
 			if (look >= 0) {
 				lookWanted = true;
 				if (look != lookDir || lookSent < 1) {                     // the server has to see this look first
-					if (nextLook < 0 && look != lookDir) { nextLook = look; nextPitch = aimPitch(p, look, pos); }
+					if (nextLook < 0 && look != lookDir) { nextLook = look; nextPitch = rot[1]; }
 					continue;
 				}
 			}
@@ -126,14 +138,39 @@ public final class Printer {
 			if (place(mc, pos, want, np, side[0], look)) { budget--; done++; printed++; }
 		}
 		if (nextLook >= 0 && (lookDir < 0 || done == 0)) {
-			float[] r = rotationFor(nextLook);
 			lookDir = nextLook;
-			lookYaw = Float.isNaN(r[0]) ? p.getYaw() : r[0];
-			lookPitch = nextLook <= 1 ? r[1] : nextPitch;
+			lookYaw = Float.isNaN(rotationFor(nextLook)[0]) ? p.getYaw() : rotationFor(nextLook)[0];
+			lookPitch = nextPitch;
 			lookSent = 0;
 		} else if (!lookWanted) lookDir = -1;
+		// double slabs: a single slab of the right kind stands there -> click it to put the second one in
+		if (budget >= 1 && picking == null) {
+			int rr = (int) Math.ceil(reach);
+			BlockPos.Mutable q = new BlockPos.Mutable();
+			outer:
+			for (int y = (int) Math.floor(eye.y) - rr; y <= (int) Math.floor(eye.y) + rr; y++) {
+				for (int x = (int) Math.floor(eye.x) - rr; x <= (int) Math.floor(eye.x) + rr; x++) {
+					for (int z = (int) Math.floor(eye.z) - rr; z <= (int) Math.floor(eye.z) + rr; z++) {
+						if (budget < 1) break outer;
+						q.set(x, y, z);
+						BlockState real = mc.world.getBlockState(q);
+						if (!real.contains(Properties.SLAB_TYPE) || real.get(Properties.SLAB_TYPE) == SlabType.DOUBLE) continue;
+						if (eye.squaredDistanceTo(x + 0.5, y + 0.5, z + 0.5) > reach * reach) continue;
+						BlockState want = PoxShapesApi.plannedAt(x, y, z);
+						Long ft = fresh.get(q.asLong());
+						if (ft != null && ticks - ft < confirmTicks(mc)) continue;   // the first slab has to be on the server first
+						if (want == null || want.getBlock() != real.getBlock() || !want.contains(Properties.SLAB_TYPE)
+							|| want.get(Properties.SLAB_TYPE) != SlabType.DOUBLE || none.contains(real.getBlock())) continue;
+						int hold = hold(mc, real.getBlock());
+						if (hold < 0) { none.add(real.getBlock()); if (lack == null) lack = real.getBlock().getName().getString(); continue; }
+						if (hold == 0) break outer;
+						if (second(mc, q.toImmutable(), real)) { budget--; done++; printed++; }
+					}
+				}
+			}
+		}
 		lacking = lack;
-		waiting = done > 0 ? null : lack != null ? "No " + lack + " in the inventory" : "Waiting for blocks to build on";
+		waiting = done > 0 ? null : lack != null ? "No " + lack + " in the inventory" : spots.isEmpty() ? "Nothing to print in reach" : "Waiting for blocks to build on";
 	}
 
 	/** Blocks that cannot be printed right, so they are left out (as with other printers). */
@@ -142,30 +179,89 @@ public final class Printer {
 		if (b.asItem() == Items.AIR) return true;
 		if (st.contains(Properties.DOUBLE_BLOCK_HALF) && st.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) return true;  // comes with the lower half
 		if (st.contains(Properties.BED_PART) && st.get(Properties.BED_PART) == BedPart.HEAD) return true;
-		if (st.contains(Properties.SLAB_TYPE) && st.get(Properties.SLAB_TYPE) == SlabType.DOUBLE) return true;
 		if (st.contains(Properties.ROTATION)) return true;                // standing signs, banners, heads
 		String id = Registries.BLOCK.getId(b).getPath();
 		return id.contains("sign") || id.equals("vine") || id.endsWith("lichen") || id.equals("sculk_vein") || id.endsWith("_banner");
 	}
 
 	/** A solid neighbour to click on, on a side that gives the right result. @return its position (side[0] = face clicked) or null */
-	private static BlockPos neighbour(MinecraftClient mc, BlockPos pos, BlockState want, int[] side) {
+	/** The look that will be sent for a direction (yaw, pitch). */
+	private static float[] lookFor(ClientPlayerEntity p, int look, BlockPos pos) {
+		float[] r = rotationFor(look);
+		return new float[]{Float.isNaN(r[0]) ? p.getYaw() : r[0], aimPitch(p, look, pos)};
+	}
+
+	/** Ticks to wait before a block the printer put down may carry the next one: the server's answer has to be back. */
+	private static int confirmTicks(MinecraftClient mc) {
+		int ping = 100;
+		var e = mc.getNetworkHandler() == null || mc.player == null ? null : mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+		if (e != null && e.getLatency() > 0) ping = e.getLatency();
+		return Math.max(2, Math.min(40, (int) Math.ceil(ping / 50.0) + 2));
+	}
+
+	/** Where on the neighbour's side the click goes. */
+	private static Vec3d hitPoint(BlockPos np, int side, BlockState want) {
+		int[] so = OFF[side];
+		double hx = np.getX() + 0.5 + so[0] * 0.5, hy = np.getY() + 0.5 + so[1] * 0.5, hz = np.getZ() + 0.5 + so[2] * 0.5;
+		if (so[1] == 0) hy = np.getY() + PoxShapesApi.placeHeight(want);
+		return new Vec3d(hx, hy, hz);
+	}
+
+	/**
+	 * A neighbour to click on. Each one is tried the way the game itself would place the block (same click, same
+	 * look): only a click that puts exactly the wanted block, turned the right way, into the right place is taken. So
+	 * a slab next to another slab of the same kind is not merged into it, an upper slab never comes out as a lower one.
+	 * @return its position (side[0] = face clicked) or null
+	 */
+	private static BlockPos neighbour(MinecraftClient mc, BlockPos pos, BlockState want, int[] side, float[] rot) {
 		int[] how = PoxShapesApi.placeHow(want);
 		double hy = PoxShapesApi.placeHeight(want);
 		java.util.List<Integer> order = new java.util.ArrayList<>();
 		for (int i = 1; i < how.length; i++) order.add(how[i]);
 		if (hy > 0.6 && order.size() == 1 && order.get(0) == 1) for (int d = 2; d < 6; d++) order.add(d);   // upper half: a side works too
 		if (hy < 0.4) order.remove(Integer.valueOf(1));                    // lower half: never the block above
+		int wait = confirmTicks(mc);
+		ClientPlayerEntity p = mc.player;
+		ItemStack stack = new ItemStack(want.getBlock());
 		for (int d : order) {
 			if (hy > 0.6 && d == 0) continue;                              // upper half: never on top of the block below
 			BlockPos q = pos.add(OFF[d][0], OFF[d][1], OFF[d][2]);
 			BlockState st = mc.world.getBlockState(q);
-			if (st == null || st.isAir() || st.isReplaceable() || !st.getFluidState().isEmpty() && st.isReplaceable()) continue;
+			if (st == null || st.isAir() || st.isReplaceable()) continue;
 			if (st.getOutlineShape(mc.world, q).isEmpty()) continue;
-			side[0] = d ^ 1;
+			Long t = fresh.get(q.asLong());
+			if (t != null && ticks - t < wait) continue;                   // just put down: the server may not have it yet
+			int s = d ^ 1;
+			if (!predicts(mc, p, stack, q, s, want, pos, rot)) continue;
+			side[0] = s;
 			return q;
 		}
 		return null;
+	}
+
+	private static final net.minecraft.state.property.Property<?>[] KEY = {Properties.FACING, Properties.HORIZONTAL_FACING, Properties.HOPPER_FACING,
+		Properties.AXIS, Properties.HORIZONTAL_AXIS, Properties.BLOCK_HALF, Properties.SLAB_TYPE, Properties.BLOCK_FACE, Properties.ORIENTATION,
+		Properties.HANGING, Properties.ATTACHMENT, Properties.DOUBLE_BLOCK_HALF};
+
+	/** Does this click put exactly the wanted block (the parts that matter) into the wanted place? */
+	private static boolean predicts(MinecraftClient mc, ClientPlayerEntity p, ItemStack stack, BlockPos q, int side, BlockState want, BlockPos pos, float[] rot) {
+		float yaw = p.getYaw(), pitch = p.getPitch();
+		try {
+			p.setYaw(rot[0]);
+			p.setPitch(rot[1]);
+			BlockHitResult hit = new BlockHitResult(hitPoint(q, side, want), Direction.byId(side), q, false);
+			net.minecraft.item.ItemPlacementContext ctx = new net.minecraft.item.ItemPlacementContext(p, Hand.MAIN_HAND, stack, hit);
+			if (!ctx.getBlockPos().equals(pos) || !ctx.canPlace()) return false;          // would land in the clicked block (a slab merging ...)
+			BlockState got = want.getBlock().getPlacementState(ctx);
+			if (got == null) return false;
+			for (var k : KEY) if (want.contains(k) && (!got.contains(k) || !got.get(k).equals(want.get(k)))) return false;
+			return true;
+		} catch (Exception e) {
+			return true;                                                   // a block that cannot be tried: as before
+		} finally {
+			p.setYaw(yaw);
+			p.setPitch(pitch);
+		}
 	}
 
 	/** Puts the block in the main hand. @return 1 in the hand, 0 moved from the inventory (wait a tick), -1 not there */
@@ -202,6 +298,21 @@ public final class Printer {
 		return (float) Math.max(-89, Math.min(89, -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))));
 	}
 
+	/** Puts the second slab into a single one: a click on its open side (top of a lower slab, bottom of an upper one). */
+	private static boolean second(MinecraftClient mc, BlockPos pos, BlockState real) {
+		ClientPlayerEntity p = mc.player;
+		if (!p.getMainHandStack().isOf(real.getBlock().asItem())) return false;
+		boolean lower = real.get(Properties.SLAB_TYPE) == SlabType.BOTTOM;
+		Direction side = lower ? Direction.UP : Direction.DOWN;
+		BlockHitResult hit = new BlockHitResult(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5), side, pos, false);
+		PoxShapesApi.placing(pos.getX(), pos.getY(), pos.getZ());
+		ActionResult r = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit);
+		if (!r.isAccepted()) return false;
+		p.swingHand(Hand.MAIN_HAND);
+		fresh.put(pos.asLong(), ticks);
+		return true;
+	}
+
 	static int inHotbar(ClientPlayerEntity p, Item item) {
 		for (int i = 0; i < 9; i++) if (p.getInventory().getStack(i).isOf(item)) return i;
 		return -1;
@@ -210,10 +321,7 @@ public final class Printer {
 	private static boolean place(MinecraftClient mc, BlockPos pos, BlockState want, BlockPos np, int side, int look) {
 		ClientPlayerEntity p = mc.player;
 		if (!p.getMainHandStack().isOf(want.getBlock().asItem())) return false;   // never with another block in the hand
-		int[] so = OFF[side];
-		double hx = np.getX() + 0.5 + so[0] * 0.5, hy = np.getY() + 0.5 + so[1] * 0.5, hz = np.getZ() + 0.5 + so[2] * 0.5;
-		if (so[1] == 0) hy = np.getY() + PoxShapesApi.placeHeight(want);
-		BlockHitResult hit = new BlockHitResult(new Vec3d(hx, hy, hz), Direction.byId(side), np, false);
+		BlockHitResult hit = new BlockHitResult(hitPoint(np, side, want), Direction.byId(side), np, false);
 		float yaw = p.getYaw(), pitch = p.getPitch();
 		boolean turned = false, sneaked = false;
 		var net = mc.getNetworkHandler();
@@ -232,6 +340,7 @@ public final class Printer {
 			ActionResult r = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit);
 			if (!r.isAccepted()) return false;
 			p.swingHand(Hand.MAIN_HAND);
+			fresh.put(pos.asLong(), ticks);
 			return true;
 		} finally {
 			if (sneaked) {

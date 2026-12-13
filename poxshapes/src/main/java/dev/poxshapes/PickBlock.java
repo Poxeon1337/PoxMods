@@ -114,6 +114,28 @@ public final class PickBlock {
         return null;
     }
 
+    /** The block state a shown plan wants at a place, whatever stands there now (PoxShapesApi.plannedAt). */
+    public static net.minecraft.block.BlockState plannedAt(int x, int y, int z) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.world == null) return null;
+        int[] layers = ShapeManager.layerRange();
+        if (layers != null && (y < layers[0] || y > layers[1])) return null;
+        for (Shape s : ShapeManager.shapes) {
+            if (!ShapeManager.shown(s)) continue;
+            ShapeRuntime rt = s.rt;
+            if (rt.paletteBlocks == null) continue;
+            Section sec = rt.at(x, y, z);
+            if (sec == null) continue;
+            int i = Section.index(x & 15, y & 15, z & 15);
+            if (!sec.has(i)) continue;
+            int pv = sec.palAt(i) - 1;
+            if (pv < 0 || pv >= rt.paletteBlocks.length || !(rt.paletteBlocks[pv] instanceof Block)) continue;
+            net.minecraft.block.BlockState st = new Target(s, x, y, z, pv).state();
+            if (st != null) return st;
+        }
+        return null;
+    }
+
     /** Missing plan blocks with a real block state near a point, lowest first, then nearest (PoxShapesApi). */
     public static java.util.List<dev.poxshapes.api.PoxShapesApi.Spot> missingNear(double px, double py, double pz, double radius, int max) {
         java.util.List<dev.poxshapes.api.PoxShapesApi.Spot> out = new java.util.ArrayList<>();

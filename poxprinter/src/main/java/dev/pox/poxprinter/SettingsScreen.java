@@ -60,7 +60,7 @@ public class SettingsScreen extends KScreen {
 		String k = PoxPrinterClient.toggleKey == null ? "-" : PoxPrinterClient.toggleKey.getBoundKeyLocalizedText().getString();
 		root.add(new Panel.Text(Gfx.trim("On/off key: " + k + "   (Controls > PoxPrinter)", w - 16), Theme.TEXT_DIM)).bounds(x + 8, cy + 2, w - 16, 12);
 		cy += 14;
-		root.add(new Panel.Text(Gfx.trim("Left out: signs, banners, heads, vines, double slabs", w - 16), Theme.TEXT_MUTED)).bounds(x + 8, cy + 2, w - 16, 12);
+		root.add(new Panel.Text(Gfx.trim("Left out: signs, banners, heads, vines", w - 16), Theme.TEXT_MUTED)).bounds(x + 8, cy + 2, w - 16, 12);
 		cy += 18;
 		return finish(p, x, y, w, cy);
 	}
