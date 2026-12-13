@@ -272,8 +272,11 @@ public final class StorageMemory {
 			return;
 		}
 		// the block that was clicked (the crosshair may already be on the next box when the server answers)
+		if (Sorter.deltaBag(screen.getScreenHandler()) != null) return; // a bag opened from the hand: no block
 		BlockPos pos = clickedFor(mc, screen.getScreenHandler());
 		if (pos == null) {
+			// windows of other mods (backpacks ...) also open without a block: only a clicked block counts there
+			if (!Slots.isVanillaStorage(screen.getScreenHandler())) return;
 			HitResult hit = mc.crosshairTarget;
 			if (!(hit instanceof BlockHitResult bhr)) return;
 			pos = bhr.getBlockPos();
@@ -582,23 +585,49 @@ public final class StorageMemory {
 		if (Config.autoUnmark) SearchScreen.onContainerSaved(e, beforeItems);
 	}
 
-	/** Removes remembered containers that are gone (block broken), checked when the chunk is loaded. */
+	/** first time a remembered container looked gone (pos -> ms); forgotten only when still gone 10 s later */
+	private static final Map<Long, Long> gone = new java.util.HashMap<>();
+
+	/**
+	 * Removes remembered containers whose block is gone (broken / replaced). Only in chunks the server really sent
+	 * (no cached chunks of other mods such as Bobby: they have the blocks but no block entities) and only by the block
+	 * itself (some containers of other mods have no block entity on the client); a container has to look gone twice,
+	 * 10 s apart, before it is forgotten.
+	 */
 	private static void forgetBroken(MinecraftClient mc) {
 		if (!ensure()) return;
 		Map<Long, Entry> d = dims.get(String.valueOf(mc.world.getRegistryKey().getValue()));
-		if (d == null || d.isEmpty()) return;
+		if (d == null || d.isEmpty()) {
+			gone.clear();
+			return;
+		}
 		Vec3d p = mc.player.getPos();
+		long now = System.currentTimeMillis();
 		boolean changed = false;
+		java.util.Set<Long> still = new java.util.HashSet<>();
 		for (Iterator<Entry> it = d.values().iterator(); it.hasNext(); ) {
 			Entry e = it.next();
 			BlockPos bp = e.blockPos();
-			if (p.squaredDistanceTo(bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5) > 96 * 96) continue;
+			if (p.squaredDistanceTo(bp.getX() + 0.5, bp.getY() + 0.5, bp.getZ() + 0.5) > 64 * 64) continue;
 			if (!mc.world.isChunkLoaded(bp.getX() >> 4, bp.getZ() >> 4)) continue;
-			if (mc.world.getBlockEntity(bp) == null) {
+			net.minecraft.world.chunk.WorldChunk chunk = mc.world.getChunk(bp.getX() >> 4, bp.getZ() >> 4);
+			if (chunk == null || chunk.getClass() != net.minecraft.world.chunk.WorldChunk.class || chunk.isEmpty()) continue;
+			BlockState state = mc.world.getBlockState(bp);
+			String id = String.valueOf(Registries.BLOCK.getId(state.getBlock()));
+			boolean there = id.equals(e.block) || mc.world.getBlockEntity(bp) != null
+				|| e.block.isEmpty() && !state.isAir() // old entries without a block id
+				|| e.block.endsWith("shulker_box") && id.endsWith("shulker_box"); // dyed / undyed
+			if (there) continue;
+			Long first = gone.get(e.pos);
+			if (first == null) first = now;
+			if (now - first >= 10_000) {
 				it.remove();
 				changed = true;
-			}
+				PoxInventoryClient.LOG.info("[PoxInventory] forgot " + e.block + " at " + bp.getX() + " " + bp.getY() + " " + bp.getZ() + " (now " + id + ")");
+			} else still.add(e.pos);
+			gone.put(e.pos, first);
 		}
+		gone.keySet().retainAll(still);
 		if (changed) {
 			dirty = true;
 			flush();
