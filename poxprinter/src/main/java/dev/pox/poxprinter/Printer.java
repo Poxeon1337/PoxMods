@@ -45,7 +45,14 @@ public final class Printer {
 	public static String waiting;
 
 	private static double budget;
-	private static int swapWait;
+	/**
+	 * A block asked from the inventory into the hotbar: nothing is placed until the server's answer has arrived (the
+	 * block shows up in the hotbar), else with a slow connection the hand could hold another block than the game
+	 * thinks and the wrong block would be put down. Gives up after PICK_WAIT ticks.
+	 */
+	private static Item picking;
+	private static int pickTicks;
+	private static final int PICK_WAIT = 40;
 	/**
 	 * The direction the server is told the player looks in while blocks that face a direction are printed (-1 none).
 	 * It goes out with the game's own movement packet (`ClientPlayerEntityMixin`), and the blocks are placed one
@@ -61,6 +68,7 @@ public final class Printer {
 	public static void toggle(MinecraftClient mc) {
 		on = !on;
 		lookDir = -1;
+		picking = null;
 		printed = 0;
 		lacking = null;
 		waiting = null;
@@ -77,7 +85,10 @@ public final class Printer {
 		ClientPlayerEntity p = mc.player;
 		if (!on || p == null || mc.world == null || mc.interactionManager == null || mc.getNetworkHandler() == null) { budget = 0; lookDir = -1; return; }
 		if (mc.currentScreen != null || p.isSpectator() || p.isUsingItem()) { lookDir = -1; return; }
-		if (swapWait > 0) { swapWait--; return; }
+		if (picking != null) {
+			if (inHotbar(p, picking) < 0 && ++pickTicks < PICK_WAIT) { waiting = "Taking " + picking.getName().getString() + " out of the inventory"; return; }
+			picking = null;
+		}
 		budget = Math.min(budget + Config.speed / 20.0, Math.max(1.0, Config.speed / 20.0) + 1);
 		if (budget < 1) return;
 		double reach = Math.min(Config.reach, p.getBlockInteractionRange());
@@ -111,7 +122,7 @@ public final class Printer {
 			}
 			int hold = hold(mc, b);
 			if (hold < 0) { none.add(b); if (lack == null) lack = b.getName().getString(); continue; }
-			if (hold == 0) { swapWait = 1; break; }                       // moved into the hotbar: placed next tick
+			if (hold == 0) break;                                         // asked from the inventory: placed when it is in the hotbar
 			if (place(mc, pos, want, np, side[0], look)) { budget--; done++; printed++; }
 		}
 		if (nextLook >= 0 && (lookDir < 0 || done == 0)) {
@@ -165,16 +176,20 @@ public final class Printer {
 		if (stack.isEmpty()) return -1;
 		if (p.getMainHandStack().isOf(item)) return 1;
 		PlayerInventory inv = p.getInventory();
-		for (int i = 0; i < 9; i++) {
-			if (inv.getStack(i).isOf(item)) { inv.selectedSlot = i; return 1; }
-		}
+		int h = inHotbar(p, item);
+		if (h >= 0) { inv.selectedSlot = h; return 1; }
 		if (p.isCreative()) {
 			inv.addPickBlock(stack);
 			mc.interactionManager.clickCreativeStack(p.getMainHandStack(), 36 + inv.selectedSlot);
 			return 1;
 		}
 		for (int i = 9; i < inv.main.size(); i++) {
-			if (inv.getStack(i).isOf(item)) { mc.interactionManager.pickFromInventory(i); return 0; }
+			if (inv.getStack(i).isOf(item)) {
+				mc.interactionManager.pickFromInventory(i);
+				picking = item;
+				pickTicks = 0;
+				return 0;
+			}
 		}
 		return -1;
 	}
@@ -187,8 +202,14 @@ public final class Printer {
 		return (float) Math.max(-89, Math.min(89, -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))));
 	}
 
+	static int inHotbar(ClientPlayerEntity p, Item item) {
+		for (int i = 0; i < 9; i++) if (p.getInventory().getStack(i).isOf(item)) return i;
+		return -1;
+	}
+
 	private static boolean place(MinecraftClient mc, BlockPos pos, BlockState want, BlockPos np, int side, int look) {
 		ClientPlayerEntity p = mc.player;
+		if (!p.getMainHandStack().isOf(want.getBlock().asItem())) return false;   // never with another block in the hand
 		int[] so = OFF[side];
 		double hx = np.getX() + 0.5 + so[0] * 0.5, hy = np.getY() + 0.5 + so[1] * 0.5, hz = np.getZ() + 0.5 + so[2] * 0.5;
 		if (so[1] == 0) hy = np.getY() + PoxShapesApi.placeHeight(want);
