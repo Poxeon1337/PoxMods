@@ -57,6 +57,13 @@ public final class ResearchScreen extends Base {
 		else buildDex();
 	}
 
+	/** Darkened background (owner 2026-12-14): the world and the HUD stay faintly visible, the tiles read clearly. */
+	@Override
+	protected void drawBackdrop(DrawContext g, float delta) {
+		super.drawBackdrop(g, delta);
+		Gfx.fill(g, 0, 0, width, height, 0xD00E0F12);
+	}
+
 	// ------------------------------------------------------------------ step 1: Pokedexes
 
 	private int sideW() {
