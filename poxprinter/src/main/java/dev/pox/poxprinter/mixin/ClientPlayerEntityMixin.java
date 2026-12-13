@@ -14,7 +14,11 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class ClientPlayerEntityMixin {
 	@WrapMethod(method = "sendMovementPackets")
 	private void poxprinter$look(Operation<Void> original) {
-		if (Printer.lookDir < 0) { original.call(); return; }
+		if (Printer.lookDir < 0) {
+			original.call();
+			Printer.serverFake = false;
+			return;
+		}
 		ClientPlayerEntity p = (ClientPlayerEntity) (Object) this;
 		float yaw = p.getYaw(), pitch = p.getPitch();
 		p.setYaw(Printer.lookYaw);
@@ -22,6 +26,9 @@ public abstract class ClientPlayerEntityMixin {
 		try {
 			original.call();
 			Printer.lookSent++;
+			Printer.serverFake = true;
+			Printer.sentYaw = Printer.lookYaw;
+			Printer.sentPitch = Printer.lookPitch;
 		} finally {
 			p.setYaw(yaw);
 			p.setPitch(pitch);
