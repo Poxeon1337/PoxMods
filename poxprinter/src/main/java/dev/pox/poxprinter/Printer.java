@@ -89,7 +89,7 @@ public final class Printer {
 	 * look for it, else a trapdoor, stairs ... the player places would face the printer's direction.
 	 */
 	public static void beforeHandClick(ClientPlayerEntity p, net.minecraft.client.network.ClientPlayNetworkHandler net) {
-		handPause = 10;
+		handPause = 20;
 		lookDir = -1;
 		if (serverFake && net != null) {
 			net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(p.getYaw(), p.getPitch(), p.isOnGround()));
@@ -127,8 +127,15 @@ public final class Printer {
 		}
 		if (!on || p == null || mc.world == null || mc.interactionManager == null || mc.getNetworkHandler() == null) { budget = 0; lookDir = -1; return; }
 		if (mc.currentScreen != null || p.isSpectator() || p.isUsingItem()) { lookDir = -1; return; }
-		if (mc.options.useKey.isPressed()) handPause = 10;                    // the player places by hand: own look only
-		if (handPause > 0) { handPause--; lookDir = -1; }
+		// the player uses or hits something by hand: the printer keeps still for a second, so a chest opens at the first
+		// click and nothing of the printer's (look, sneak, hand) gets in between
+		if (mc.options.useKey.isPressed()) handPause = 20;
+		else if (mc.options.attackKey.isPressed()) handPause = Math.max(handPause, 10);
+		if (handPause > 0) { handPause--; lookDir = -1; waiting = "Paused while you use things"; return; }
+		// riding (a mount, a flying Pokemon ...): the game sends the real look every tick and sneak means "get off" /
+		// "go down", so no sneaking, and a look is sent right around its click only
+		riding = p.hasVehicle();
+		if (riding) { lookDir = -1; serverFake = false; }
 		if (picking != null) {
 			if (inHotbar(p, picking) < 0 && ++pickTicks < PICK_WAIT) { waiting = "Taking " + picking.getName().getString() + " out of the inventory"; return; }
 			picking = null;
@@ -162,8 +169,7 @@ public final class Printer {
 			if (np == null) continue;                                    // nothing to click on yet that gives the right block
 			int look = lk[0];
 			float[] rot = look < 0 ? serverLook(p) : look == lookDir ? new float[]{lookYaw, lookPitch} : lookFor(p, look, pos);
-			if (look >= 0 && handPause > 0) continue;                       // waits until the player has stopped placing
-			if (look >= 0) {
+			if (look >= 0 && !riding) {
 				lookWanted = true;
 				if (look != lookDir || lookSent < 1) {                     // the server has to see this look first
 					if (nextLook < 0 && look != lookDir) { nextLook = look; nextPitch = rot[1]; }
@@ -323,14 +329,22 @@ public final class Printer {
 
 	/** Sneak with the click being placed now (set by `predictsEither`, used by `place`). */
 	private static boolean clickSneak = true;
+	/** The player rides something this tick; a riding click sent its own look. */
+	private static boolean riding, ridingLook;
 
 	/**
 	 * The click with sneak (as usual), else - when the clicked block cannot be opened or switched - without it (a
 	 * hanging sign hangs straight under a full block only when one does not sneak). Remembers which in clickSneak.
 	 */
 	private static boolean predictsEither(MinecraftClient mc, ClientPlayerEntity p, ItemStack stack, BlockPos q, int side, BlockState want, BlockPos pos, float[] rot, boolean opens) {
-		if (predicts(mc, p, stack, q, side, want, pos, rot, Config.sneak)) { clickSneak = Config.sneak; return true; }
-		if (Config.sneak && !opens && predicts(mc, p, stack, q, side, want, pos, rot, false)) { clickSneak = false; return true; }
+		boolean sneak = Config.sneak && !riding;
+		if (sneak) {
+			if (predicts(mc, p, stack, q, side, want, pos, rot, true)) { clickSneak = true; return true; }
+			if (!opens && predicts(mc, p, stack, q, side, want, pos, rot, false)) { clickSneak = false; return true; }
+			return false;
+		}
+		if (opens && Config.sneak) return false;                           // riding: never click something that would open
+		if (predicts(mc, p, stack, q, side, want, pos, rot, false)) { clickSneak = false; return true; }
 		return false;
 	}
 
@@ -444,9 +458,17 @@ public final class Printer {
 		BlockHitResult hit = new BlockHitResult(hitPoint(np, side, want), Direction.byId(side), np, false);
 		float yaw = p.getYaw(), pitch = p.getPitch();
 		boolean turned = false, sneaked = false;
+		ridingLook = false;
 		var net = mc.getNetworkHandler();
 		try {
-			if (look >= 0) {                                               // the server has this look already (movement packet)
+			if (look >= 0 && riding) {                                     // riding: the look goes out right with the click, back after
+				float[] rr = lookFor(p, look, pos);
+				net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(rr[0], rr[1], p.isOnGround()));
+				p.setYaw(rr[0]);
+				p.setPitch(rr[1]);
+				turned = true;
+				ridingLook = true;
+			} else if (look >= 0) {                                        // the server has this look already (movement packet)
 				p.setYaw(lookYaw);                                         // the game's own guess of the result uses it too
 				p.setPitch(lookPitch);
 				turned = true;
@@ -473,6 +495,10 @@ public final class Printer {
 			if (turned) {
 				p.setYaw(yaw);
 				p.setPitch(pitch);
+			}
+			if (ridingLook) {
+				net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround()));
+				ridingLook = false;
 			}
 		}
 	}
