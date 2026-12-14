@@ -271,6 +271,17 @@ public final class Printer {
 			q = tryClicks(mc, p, pos, want, all, l, 0.5, side);
 			if (q != null) { look[0] = l; return q; }
 		}
+		// still nothing (a log hanging in the air, a beam with no block at its ends ...): click the empty place itself on
+		// the side that gives the right block - the game puts the block there turned by that side
+		if (Config.airPlace) {
+			ItemStack stack = new ItemStack(want.getBlock());
+			for (int l : looks) {
+				float[] rot = l < 0 ? serverLook(p) : l == lookDir ? new float[]{lookYaw, lookPitch} : lookFor(p, l, pos);
+				for (int s = 0; s < 6; s++) {
+					if (predicts(mc, p, stack, pos, s, want, pos, rot)) { side[0] = s; look[0] = l; return pos; }
+				}
+			}
+		}
 		return null;
 	}
 

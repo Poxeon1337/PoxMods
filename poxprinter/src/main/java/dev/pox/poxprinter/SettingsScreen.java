@@ -54,6 +54,8 @@ public class SettingsScreen extends KScreen {
 			"Turn the view for facing blocks\nTells the server the right look direction for stairs,\nfurnaces ... while placing them.");
 		cy = sw(x, cy, w, "Sneak while placing", () -> Config.sneak, v -> Config.sneak = v,
 			"Sneak while placing\nThe printer holds sneak for each block it puts down, so the block\nit clicks on (chest, door, trapdoor, lever ...) is never opened\nor switched instead.");
+		cy = sw(x, cy, w, "Place without support", () -> Config.airPlace, v -> Config.airPlace = v,
+			"Place without support\nLogs, stairs, slabs ... that have no block to be clicked on the\nright way are put down in the air, turned right. Some servers\ncheck for this - switch it off there.");
 		cy = sw(x, cy, w, "Panel on the HUD", () -> Config.hud, v -> Config.hud = v,
 			"Panel on the HUD\nWhile the printer is on: blocks printed and what it waits for.");
 		cy = sw(x, cy, w, "Sound when switched", () -> Config.toggleSound, v -> Config.toggleSound = v, null);

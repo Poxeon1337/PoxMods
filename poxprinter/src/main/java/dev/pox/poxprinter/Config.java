@@ -20,6 +20,8 @@ public final class Config {
 	public static boolean turn = true;
 	/** Sneak while clicking chests, crafting tables, doors ... so they do not open. */
 	public static boolean sneak = true;
+	/** Blocks that have nothing to be clicked on the right way (a log in the air ...) are placed in the air. */
+	public static boolean airPlace = true;
 	/** Small panel on the HUD while the printer is on. */
 	public static boolean hud = true;
 	/** Sound when the printer is switched on or off. */
@@ -43,6 +45,7 @@ public final class Config {
 		reach = Math.max(2, Math.min(6, dbl(p, "reach", 4.5)));
 		turn = bool(p, "turn", true);
 		sneak = bool(p, "sneak", true);
+		airPlace = bool(p, "airPlace", true);
 		hud = bool(p, "hud", true);
 		toggleSound = bool(p, "toggleSound", true);
 		tooltips = bool(p, "tooltips", true);
@@ -58,6 +61,7 @@ public final class Config {
 		p.setProperty("reach", String.valueOf(reach));
 		p.setProperty("turn", String.valueOf(turn));
 		p.setProperty("sneak", String.valueOf(sneak));
+		p.setProperty("airPlace", String.valueOf(airPlace));
 		p.setProperty("hud", String.valueOf(hud));
 		p.setProperty("toggleSound", String.valueOf(toggleSound));
 		p.setProperty("tooltips", String.valueOf(tooltips));
