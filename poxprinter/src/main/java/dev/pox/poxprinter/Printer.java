@@ -116,8 +116,15 @@ public final class Printer {
 	}
 
 	/** End of every client tick. */
+	/** When the printer last put a sign down: the sign editor the game opens for it is closed again (the plan has no text). */
+	private static long signAt;
+
 	public static void tick(MinecraftClient mc) {
 		ClientPlayerEntity p = mc.player;
+		if (mc.currentScreen instanceof net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen && System.currentTimeMillis() - signAt < 3000) {
+			mc.currentScreen.close();
+			signAt = 0;
+		}
 		if (!on || p == null || mc.world == null || mc.interactionManager == null || mc.getNetworkHandler() == null) { budget = 0; lookDir = -1; return; }
 		if (mc.currentScreen != null || p.isSpectator() || p.isUsingItem()) { lookDir = -1; return; }
 		if (mc.options.useKey.isPressed()) handPause = 10;                    // the player places by hand: own look only
@@ -219,9 +226,8 @@ public final class Printer {
 		if (b.asItem() == Items.AIR) return true;
 		if (st.contains(Properties.DOUBLE_BLOCK_HALF) && st.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) return true;  // comes with the lower half
 		if (st.contains(Properties.BED_PART) && st.get(Properties.BED_PART) == BedPart.HEAD) return true;
-		if (st.contains(Properties.ROTATION)) return true;                // standing signs, banners, heads
 		String id = Registries.BLOCK.getId(b).getPath();
-		return id.contains("sign") || id.equals("vine") || id.endsWith("lichen") || id.equals("sculk_vein") || id.endsWith("_banner");
+		return id.equals("vine") || id.endsWith("lichen") || id.equals("sculk_vein");
 	}
 
 	/** A solid neighbour to click on, on a side that gives the right result. @return its position (side[0] = face clicked) or null */
@@ -261,11 +267,16 @@ public final class Printer {
 		if (hy > 0.6 && order.size() == 1 && order.get(0) == 1) for (int d = 2; d < 6; d++) order.add(d);   // upper half: a side works too
 		if (hy < 0.4) order.remove(Integer.valueOf(1));                    // lower half: never the block above
 		ClientPlayerEntity p = mc.player;
+		int[] looks = Config.turn ? new int[]{-1, 2, 3, 4, 5, 0, 1} : new int[]{-1};
+		if (Config.turn && want.contains(Properties.ROTATION)) {             // signs, banners, heads: turned in 16 steps by the look
+			int rr = want.get(Properties.ROTATION);
+			look[0] = 100 + rr;
+			looks = new int[]{100 + ((rr + 8) & 15), -1};                     // (heads count the other way round)
+		}
 		BlockPos q = tryClicks(mc, p, pos, want, order, look[0], hy, side);
 		if (q != null || !everyWay) return q;
 		// the usual click has nothing to click on (a trapdoor with no block behind it, ...): every side, every look
 		java.util.List<Integer> all = java.util.List.of(0, 1, 2, 3, 4, 5);
-		int[] looks = Config.turn ? new int[]{-1, 2, 3, 4, 5, 0, 1} : new int[]{-1};
 		for (int l : looks) {
 			if (l == look[0]) continue;
 			q = tryClicks(mc, p, pos, want, all, l, 0.5, side);
@@ -278,7 +289,7 @@ public final class Printer {
 			for (int l : looks) {
 				float[] rot = l < 0 ? serverLook(p) : l == lookDir ? new float[]{lookYaw, lookPitch} : lookFor(p, l, pos);
 				for (int s = 0; s < 6; s++) {
-					if (predicts(mc, p, stack, pos, s, want, pos, rot)) { side[0] = s; look[0] = l; return pos; }
+					if (predictsEither(mc, p, stack, pos, s, want, pos, rot, false)) { side[0] = s; look[0] = l; return pos; }
 				}
 			}
 		}
@@ -299,7 +310,7 @@ public final class Printer {
 			Long t = fresh.get(q.asLong());
 			if (t != null && ticks - t < wait) continue;                   // just put down: the server may not have it yet
 			int s = d ^ 1;
-			if (!predicts(mc, p, stack, q, s, want, pos, rot)) continue;
+			if (!predictsEither(mc, p, stack, q, s, want, pos, rot, opens(mc, q))) continue;
 			side[0] = s;
 			return q;
 		}
@@ -308,19 +319,45 @@ public final class Printer {
 
 	private static final net.minecraft.state.property.Property<?>[] KEY = {Properties.FACING, Properties.HORIZONTAL_FACING, Properties.HOPPER_FACING,
 		Properties.AXIS, Properties.HORIZONTAL_AXIS, Properties.BLOCK_HALF, Properties.SLAB_TYPE, Properties.BLOCK_FACE, Properties.ORIENTATION,
-		Properties.HANGING, Properties.ATTACHMENT, Properties.DOUBLE_BLOCK_HALF};
+		Properties.HANGING, Properties.ATTACHMENT, Properties.DOUBLE_BLOCK_HALF, Properties.ROTATION, Properties.ATTACHED};
+
+	/** Sneak with the click being placed now (set by `predictsEither`, used by `place`). */
+	private static boolean clickSneak = true;
+
+	/**
+	 * The click with sneak (as usual), else - when the clicked block cannot be opened or switched - without it (a
+	 * hanging sign hangs straight under a full block only when one does not sneak). Remembers which in clickSneak.
+	 */
+	private static boolean predictsEither(MinecraftClient mc, ClientPlayerEntity p, ItemStack stack, BlockPos q, int side, BlockState want, BlockPos pos, float[] rot, boolean opens) {
+		if (predicts(mc, p, stack, q, side, want, pos, rot, Config.sneak)) { clickSneak = Config.sneak; return true; }
+		if (Config.sneak && !opens && predicts(mc, p, stack, q, side, want, pos, rot, false)) { clickSneak = false; return true; }
+		return false;
+	}
 
 	/** Does this click put exactly the wanted block (the parts that matter) into the wanted place? */
-	private static boolean predicts(MinecraftClient mc, ClientPlayerEntity p, ItemStack stack, BlockPos q, int side, BlockState want, BlockPos pos, float[] rot) {
+	private static boolean predicts(MinecraftClient mc, ClientPlayerEntity p, ItemStack stack, BlockPos q, int side, BlockState want, BlockPos pos, float[] rot, boolean sneak) {
 		float yaw = p.getYaw(), pitch = p.getPitch();
 		try {
 			p.setYaw(rot[0]);
 			p.setPitch(rot[1]);
 			BlockHitResult hit = new BlockHitResult(hitPoint(q, side, want), Direction.byId(side), q, false);
-			net.minecraft.item.ItemPlacementContext ctx = new net.minecraft.item.ItemPlacementContext(p, Hand.MAIN_HAND, stack, hit);
+			net.minecraft.item.ItemPlacementContext ctx = new net.minecraft.item.ItemPlacementContext(p, Hand.MAIN_HAND, stack, hit) {
+				@Override
+				public boolean shouldCancelInteraction() { return sneak; }   // the player's own sneak flag is the key, not this
+			};
 			if (!ctx.getBlockPos().equals(pos) || !ctx.canPlace()) return false;          // would land in the clicked block (a slab merging ...)
-			BlockState got = want.getBlock().getPlacementState(ctx);
-			if (got == null) return false;
+			BlockState got;
+			if (stack.getItem() instanceof net.minecraft.item.VerticallyAttachableBlockItem vi) {
+				// signs, hanging signs, torches, banners, heads: the item takes the standing or the wall block by the side clicked
+				Block standing = vi.getBlock();
+				Direction attach = standing instanceof net.minecraft.block.HangingSignBlock ? Direction.UP : Direction.DOWN;
+				Direction first = null;
+				for (Direction d : ctx.getPlacementDirections()) if (d != attach.getOpposite()) { first = d; break; }
+				if (first == attach) got = standing.getPlacementState(ctx);
+				else got = want.getBlock() != standing ? want.getBlock().getPlacementState(ctx) : null;
+				if (got != null && got.getBlock() != want.getBlock()) return false;
+			} else got = want.getBlock().getPlacementState(ctx);
+			if (got == null || !got.canPlaceAt(mc.world, pos)) return false;
 			for (var k : KEY) if (want.contains(k) && (!got.contains(k) || !got.get(k).equals(want.get(k)))) return false;
 			return true;
 		} catch (Exception e) {
@@ -414,7 +451,7 @@ public final class Printer {
 				p.setPitch(lookPitch);
 				turned = true;
 			}
-			if (Config.sneak && !p.isSneaking()) {                          // always: a click never opens, switches or flips what it lands on
+			if (clickSneak && !p.isSneaking()) {                            // a click never opens, switches or flips what it lands on
 				net.sendPacket(new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY));
 				p.setSneaking(true);
 				sneaked = true;
@@ -426,6 +463,7 @@ public final class Printer {
 			if (!r.isAccepted()) return false;
 			p.swingHand(Hand.MAIN_HAND);
 			fresh.put(pos.asLong(), ticks);
+			if (want.getBlock() instanceof net.minecraft.block.AbstractSignBlock) signAt = System.currentTimeMillis();
 			return true;
 		} finally {
 			if (sneaked) {
@@ -449,8 +487,9 @@ public final class Printer {
 			|| id.equals("daylight_detector") || id.endsWith("_bed") || id.equals("respawn_anchor") || id.equals("cake") || id.equals("composter");
 	}
 
-	/** Yaw / pitch that looks in a direction (0 down, 1 up, 2 north, 3 south, 4 west, 5 east). */
+	/** Yaw / pitch that looks in a direction (0 down, 1 up, 2 north, 3 south, 4 west, 5 east; 100 + r: the yaw that turns a sign to rotation r). */
 	static float[] rotationFor(int d) {
+		if (d >= 100) return new float[]{(d - 100) * 22.5f - 180f, 0f};
 		return switch (d) {
 			case 0 -> new float[]{Float.NaN, 90f};
 			case 1 -> new float[]{Float.NaN, -90f};
