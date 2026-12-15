@@ -189,7 +189,70 @@ public final class Gts {
 		dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: send {} (session {} rev {})", line, session, rev);
 		Object p = R.make(PACKET, session, rev, action, page, view, query == null ? "" : query, filters == null ? List.of() : filters, sort,
 			listing, pokemon, price);
-		return p != null && R.b(R.call(hooks(), "send$DeltaClient", p));
+		if (p == null) p = makeAny(session, rev, action, page, view, query == null ? "" : query, filters == null ? List.of() : filters, sort,
+			listing, pokemon, price);
+		if (p == null) {
+			diag();
+			return false;
+		}
+		return R.b(R.call(hooks(), "send$DeltaClient", p));
+	}
+
+	/** Any constructor of the action packet whose parameters take these values (also non-public ones). */
+	static Object makeAny(Object... args) {
+		try {
+			for (java.lang.reflect.Constructor<?> c : Class.forName(PACKET).getDeclaredConstructors()) {
+				if (c.getParameterCount() != args.length) continue;
+				Class<?>[] t = c.getParameterTypes();
+				boolean ok = true;
+				for (int i = 0; i < t.length && ok; i++) ok = args[i] == null ? !t[i].isPrimitive() : box(t[i]).isInstance(args[i]);
+				if (!ok) continue;
+				c.setAccessible(true);
+				return c.newInstance(args);
+			}
+		} catch (Throwable t) {
+			dev.pox.poxmon.PoxMon.LOG.warn("PoxMon GTS: action packet: {}", t.toString());
+		}
+		return null;
+	}
+
+	static Class<?> box(Class<?> c) {
+		if (!c.isPrimitive()) return c;
+		if (c == int.class) return Integer.class;
+		if (c == long.class) return Long.class;
+		if (c == boolean.class) return Boolean.class;
+		if (c == double.class) return Double.class;
+		if (c == float.class) return Float.class;
+		return c;
+	}
+
+	private static boolean diagDone;
+
+	/** Writes what the server's client mod really has at run time (once), when PoxMon cannot find a part of it. */
+	public static void diag() {
+		if (diagDone) return;
+		diagDone = true;
+		for (String n : new String[] {PACKET, SCREEN, HOOKS}) {
+			try {
+				Class<?> c = Class.forName(n);
+				StringBuilder b = new StringBuilder();
+				b.append("loader=").append(c.getClassLoader()).append(" from=");
+				try {
+					b.append(c.getProtectionDomain().getCodeSource().getLocation());
+				} catch (Throwable t) {
+					b.append('?');
+				}
+				b.append("\n  ctors:");
+				for (var k : c.getDeclaredConstructors()) b.append("\n    ").append(k);
+				b.append("\n  fields:");
+				for (var f : c.getDeclaredFields()) b.append(' ').append(f.getName());
+				b.append("\n  methods:");
+				for (var m : c.getDeclaredMethods()) b.append(' ').append(m.getName());
+				dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS diag {}: {}", n, b);
+			} catch (Throwable t) {
+				dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS diag {}: {}", n, t.toString());
+			}
+		}
 	}
 
 	/** Shortcut: an action that keeps page, view, query, filters and sort as they are. */

@@ -27,6 +27,7 @@ public final class GtsOverlay {
 		GtsWindow win = GtsWindow.forHost(screen);
 		win.init(mc, w, h);
 		dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: drawing over the server's window ({})", screen.getClass().getName());
+		Gts.diag();
 		if (hidingFor == null) {
 			hudWas = mc.options.hudHidden;
 			mc.options.hudHidden = true;
@@ -37,10 +38,12 @@ public final class GtsOverlay {
 
 		ScreenEvents.beforeRender(screen).register((s, g, mx, my, delta) -> {
 			s.setFocused(null); // its own text fields never take the keys
-			g.enableScissor(0, 0, 0, 0); // nothing of the server's screen gets drawn
+			g.draw();
+			snapshot(mc); // the world as it is before the server's screen paints anything
 		});
 		ScreenEvents.afterRender(screen).register((s, g, mx, my, delta) -> {
-			g.disableScissor();
+			g.draw();
+			restore(mc); // everything the server's screen painted (also its tooltips and models) is gone again
 			// drag (turning the model): Fabric has no drag event, so follow the mouse while the button is down (from the click to the release)
 			if (down[0] && last[0] >= 0 && (mx != last[0] || my != last[1])) win.mouseDragged(mx, my, 0, mx - last[0], my - last[1]);
 			last[0] = mx;
@@ -85,6 +88,40 @@ public final class GtsOverlay {
 				});
 			}
 		});
+	}
+
+	private static net.minecraft.client.gl.SimpleFramebuffer snap;
+	private static boolean haveSnap;
+
+	static void snapshot(MinecraftClient mc) {
+		haveSnap = false;
+		try {
+			net.minecraft.client.gl.Framebuffer main = mc.getFramebuffer();
+			int w = main.textureWidth, h = main.textureHeight;
+			if (snap == null) snap = new net.minecraft.client.gl.SimpleFramebuffer(w, h, false, MinecraftClient.IS_SYSTEM_MAC);
+			else if (snap.textureWidth != w || snap.textureHeight != h) snap.resize(w, h, MinecraftClient.IS_SYSTEM_MAC);
+			blit(main.fbo, snap.fbo, w, h);
+			main.beginWrite(false);
+			haveSnap = true;
+		} catch (Throwable t) {
+			dev.pox.poxmon.PoxMon.LOG.warn("PoxMon GTS: snapshot failed: {}", t.toString());
+		}
+	}
+
+	static void restore(MinecraftClient mc) {
+		if (!haveSnap) return;
+		net.minecraft.client.gl.Framebuffer main = mc.getFramebuffer();
+		blit(snap.fbo, main.fbo, main.textureWidth, main.textureHeight);
+		main.beginWrite(false);
+		com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+	}
+
+	static void blit(int from, int to, int w, int h) {
+		com.mojang.blaze3d.platform.GlStateManager._glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, from);
+		com.mojang.blaze3d.platform.GlStateManager._glBindFramebuffer(org.lwjgl.opengl.GL30.GL_DRAW_FRAMEBUFFER, to);
+		com.mojang.blaze3d.platform.GlStateManager._glBlitFrameBuffer(0, 0, w, h, 0, 0, w, h, org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT,
+			org.lwjgl.opengl.GL11.GL_NEAREST);
+		com.mojang.blaze3d.platform.GlStateManager._glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, 0);
 	}
 
 	/** The character a key press types (keyboard layout aware), 0 for none. */
