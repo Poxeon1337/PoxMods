@@ -62,14 +62,15 @@ public final class GtsWindow extends KScreen {
 		this.parent = parent;
 	}
 
-	/** The server opened (or refreshed) its GTS screen: show PoxMon's window instead (same one, so the choice stays). */
-	public static void maybeReplace(MinecraftClient mc, Screen screen) {
-		if (!Config.get().glassGts || !Gts.isGtsScreen(screen)) return;
-		Object parent = Gts.handOver(screen);
-		GtsWindow w = current != null ? current : new GtsWindow(parent instanceof Screen s ? s : null);
-		if (parent instanceof Screen s && !(s instanceof GtsWindow)) w.parent = s;
+	/** The server's GTS screen PoxMon draws over (null on the bench, where this window is a screen of its own). */
+	Screen host;
+
+	/** The window for a (new) server GTS screen: the same one as before, so tab and choice stay. */
+	public static GtsWindow forHost(Screen host) {
+		GtsWindow w = current != null ? current : new GtsWindow(null);
+		w.host = host;
 		current = w;
-		mc.setScreen(w);
+		return w;
 	}
 
 	/** Bench / settings preview: opens the window on whatever state there is. */
@@ -140,7 +141,7 @@ public final class GtsWindow extends KScreen {
 	protected void build() {
 		current = this;
 		MinecraftClient mc = MinecraftClient.getInstance();
-		if (!hudSaved) {
+		if (!hudSaved && host == null) {
 			hudSaved = true;
 			hudWas = mc.options.hudHidden;
 			mc.options.hudHidden = true;
@@ -273,6 +274,11 @@ public final class GtsWindow extends KScreen {
 	void switchTab(int t) {
 		Gts.State s = st();
 		if (s == null || t == tab && t != TAB_SELL) return;
+		if (t == TAB_SELL && host != null) { // the server's own sell flow (its PC pick and price screen) takes over
+			Gts.send(s, Gts.OPEN_SELL);
+			sent();
+			return;
+		}
 		if (t == TAB_SELL) {
 			Gts.send(s, Gts.OPEN_SELL);
 			sellStartRev = s.revision();
@@ -611,7 +617,7 @@ public final class GtsWindow extends KScreen {
 			if (tab == TAB_SELL) selectedPc = Gts.pcState().candidates().get(i).id();
 			else {
 				UUID id = listings().get(i).id();
-				if (id.equals(selected) && button == 0 && tab == TAB_BROWSE && MinecraftClient.getInstance().currentScreen == GtsWindow.this
+				if (id.equals(selected) && button == 0 && tab == TAB_BROWSE 
 					&& System.currentTimeMillis() - lastClick < 350) askBuy();
 				selected = id;
 				lastClick = System.currentTimeMillis();
@@ -925,13 +931,7 @@ public final class GtsWindow extends KScreen {
 	public void tick() {
 		Gts.State s = st();
 		if (s == null) return;
-		if (!s.active() && Gts.fake == null) { // the server ended the session
-			dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: the server ended the session");
-			current = null;
-			Gts.forget();
-			MinecraftClient.getInstance().setScreen(parent);
-			return;
-		}
+		if (!s.active() && Gts.fake == null) return; // the server ended the session: its own screen closes
 		if (s.revision() != seenRev) {
 			seenRev = s.revision();
 			if (tab == TAB_SELL && sellStartRev >= 0 && s.revision() > sellStartRev && wantView < 0) { // listed: back to the lists
@@ -958,8 +958,14 @@ public final class GtsWindow extends KScreen {
 	@Override
 	public void close() {
 		closing = true;
-		Gts.close(st());
 		current = null;
+		if (host != null) { // the server's screen closes itself (and tells the server)
+			Screen h = host;
+			host = null;
+			h.close();
+			return;
+		}
+		Gts.close(st());
 		MinecraftClient.getInstance().setScreen(parent);
 	}
 
@@ -1051,6 +1057,14 @@ public final class GtsWindow extends KScreen {
 
 	public String benchState() {
 		return "tab=" + tab + " cols=" + cols + " cell=" + cellW + "x" + cellH + " selected=" + (poke() == null ? "-" : poke().name());
+	}
+
+	public String benchSearch() {
+		return search == null ? "-" : queryDraft + " focused=" + isTyping();
+	}
+
+	public void benchFocusSearch() {
+		if (search != null) search.focus();
 	}
 
 	public void benchBuy() {

@@ -76,7 +76,7 @@ public final class PoxMon implements ClientModInitializer {
 				PcOverlay.attach(screen);
 				Daycare.attach(screen);
 				BattleHelp.attach(screen);
-				dev.pox.poxmon.gts.GtsWindow.maybeReplace(mc, screen); // the server's GTS: PoxMon's window instead
+				dev.pox.poxmon.gts.GtsOverlay.attach(mc, screen, w, h); // the server's GTS: PoxMon's look drawn over it
 				dev.pox.poxmon.pc.GlassPc.maybeReplace(mc, screen); // last: may open PoxMon's PC instead
 			} catch (Throwable t) {
 				LOG.warn("PoxMon: overlay failed for {}: {}", screen.getClass().getName(), t.toString());
