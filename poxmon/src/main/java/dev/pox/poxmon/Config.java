@@ -58,6 +58,10 @@ public final class Config {
 	public boolean raidAlways = false;
 	public boolean switchPreview = true;
 
+	// GTS (owner 2026-12-15): PoxMon's window in place of the server's, and an own picture behind it
+	public boolean glassGts = true;
+	public String gtsBackground = "";
+
 	// research (owner 2026-12-14: Pokedex with research %, pinned Pokemon with their tasks on the HUD)
 	public boolean researchHud = true;
 	/** 0 = list (open / close each Pokemon), 1 = compact (names + %), 2 = one Pokemon with all tasks. */

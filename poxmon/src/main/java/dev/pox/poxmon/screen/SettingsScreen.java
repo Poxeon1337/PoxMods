@@ -96,6 +96,21 @@ public final class SettingsScreen extends Base {
 		s.cy += 22;
 		s.end();
 
+		s = new Section("GTS", left, colW, cols, ys, col);
+		s.sw("PoxMon GTS", () -> c.glassGts, v -> c.glassGts = v, "PoxMon's window in place of the server's GTS:\nturnable Pokemon, IVs and EVs, your own background");
+		{
+			int bx = s.x + 8, bw = colW - 16;
+			root.add(new Button("Background: " + dev.pox.poxmon.gts.Backgrounds.label(), () -> {
+				dev.pox.poxmon.gts.Backgrounds.next();
+				rebuild();
+			}).withIcon(Icon.SUN).tip("Your own picture behind the GTS (PNG files in config/poxmon/backgrounds).\nClick: next picture. Panels keep their dark backing."))
+				.bounds(bx, s.cy + 2, bw - 4 - 90, 16);
+			root.add(new Button("Open folder", dev.pox.poxmon.gts.Backgrounds::openFolder).withIcon(Icon.FOLDER)
+				.tip("Put PNG pictures here, then pick one with the button on the left")).bounds(bx + bw - 90, s.cy + 2, 90, 16);
+			s.cy += 22;
+		}
+		s.end();
+
 		s = new Section("Research", left, colW, cols, ys, col);
 		s.sw("Research HUD", () -> c.researchHud, v -> c.researchHud = v, "Pinned Pokemon with their research tasks on the HUD");
 		{

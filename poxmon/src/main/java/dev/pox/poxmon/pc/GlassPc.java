@@ -87,6 +87,7 @@ public final class GlassPc extends KScreen {
 		if (classicOpen == screen) return;
 		Object conf = R.call(screen, "getConfiguration");
 		if (R.call(conf, "getSelectOverride") != null) return; // picking for something else (e.g. a pasture): keep Cobblemon's
+		if (dev.pox.poxmon.cobble.Gts.sellFlowActive(screen)) return; // the server picks a Pokemon to sell: keep its PC
 		if (!R.b(R.call(conf, "getShowParty"))) return;
 		if (!Models.available()) return;
 		Object pc = R.call(screen, "getPc"), party = R.call(screen, "getParty");

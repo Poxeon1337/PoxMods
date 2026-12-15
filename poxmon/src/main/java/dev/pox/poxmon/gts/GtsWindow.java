@@ -1,0 +1,1059 @@
+package dev.pox.poxmon.gts;
+
+import dev.pox.poxmon.Config;
+import dev.pox.poxmon.cobble.Gts;
+import dev.pox.poxmon.pc.Draw;
+import dev.pox.poxmon.pc.Models;
+import dev.pox.poxmon.ui.Button;
+import dev.pox.poxmon.ui.Comp;
+import dev.pox.poxmon.ui.Dialogs;
+import dev.pox.poxmon.ui.Gfx;
+import dev.pox.poxmon.ui.Icon;
+import dev.pox.poxmon.ui.KScreen;
+import dev.pox.poxmon.ui.Popup;
+import dev.pox.poxmon.ui.TextBox;
+import dev.pox.poxmon.ui.Theme;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+/**
+ * PoxMon's GTS window (owner 2026-12-15, canvas draft 1 "glass market"): in place of the server's GTS screen. Left the
+ * listings of the page as cards (model, level, shiny / hidden ability marks, price), right the chosen one on a stage the
+ * player can turn with the mouse, IVs and EVs beside it, its details under it and the price with Buy / Take back. Tabs
+ * Browse, My listings, Sell (the server's PC candidates + a price) and Recent (sold / bought). Everything the server
+ * sends, nothing made up; every text sits on a dark backing, also on an own background picture.
+ */
+public final class GtsWindow extends KScreen {
+	static final int SHELL = 0x400E0F12, GLASS = 0xA80E0F12, DARK = 0xD00E0F12, CELL = 0xB80E0F12, CELL_HOVER = 0xD0272B32;
+	static final int MONEY = 0xFFF5B342, STAR = 0xFFF59E0B, MALE = 0xFF6AA8FF, FEMALE = 0xFFFF8FB8;
+	static final String[] STATS = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
+	static final int TAB_BROWSE = 0, TAB_MINE = 1, TAB_SELL = 2, TAB_RECENT = 3;
+
+	public static GtsWindow current;
+	Screen parent;
+	int tab = TAB_BROWSE;
+	UUID selected;
+	UUID selectedPc;
+	float yaw;
+	boolean turned;
+	String queryDraft = "";
+	String priceDraft = "";
+	long pendingRev = -1, pendingAt;
+	long sellStartRev = -1;
+	int wantView = -1;
+	long msgRev = -1, msgAt;
+	private boolean hudSaved, hudWas, closing;
+
+	// layout
+	int m, topY, leftX, leftW, gridY, gridH, rightX, rightW, ivW, stageX, stageW, bodyY, bodyH, cols, rows, cellW, cellH;
+	TextBox search, price;
+
+	private GtsWindow(Screen parent) {
+		super("GTS");
+		this.parent = parent;
+	}
+
+	/** The server opened (or refreshed) its GTS screen: show PoxMon's window instead (same one, so the choice stays). */
+	public static void maybeReplace(MinecraftClient mc, Screen screen) {
+		if (!Config.get().glassGts || !Gts.isGtsScreen(screen)) return;
+		Object parent = Gts.handOver(screen);
+		GtsWindow w = current != null ? current : new GtsWindow(parent instanceof Screen s ? s : null);
+		if (parent instanceof Screen s && !(s instanceof GtsWindow)) w.parent = s;
+		current = w;
+		mc.setScreen(w);
+	}
+
+	/** Bench / settings preview: opens the window on whatever state there is. */
+	public static GtsWindow open(Screen parent) {
+		GtsWindow w = current != null ? current : new GtsWindow(parent);
+		current = w;
+		return w;
+	}
+
+	Gts.State st() {
+		return Gts.state();
+	}
+
+	List<Gts.Listing> listings() {
+		Gts.State s = st();
+		return s == null ? List.of() : s.listings();
+	}
+
+	Gts.Listing sel() {
+		for (Gts.Listing l : listings()) if (l.id().equals(selected)) return l;
+		List<Gts.Listing> ls = listings();
+		if (!ls.isEmpty() && tab != TAB_SELL) {
+			selected = ls.get(0).id();
+			return ls.get(0);
+		}
+		return null;
+	}
+
+	Gts.PcMon selPc() {
+		Gts.PcState pc = Gts.pcState();
+		if (pc == null) return null;
+		for (Gts.PcMon p : pc.candidates()) if (p.id().equals(selectedPc)) return p;
+		return null;
+	}
+
+	long pendingPcRev = -1;
+
+	boolean pending() {
+		if (tab == TAB_SELL) {
+			Gts.PcState pc = Gts.pcState();
+			if (pendingPcRev == -1) return false;
+			if (pc != null && pc.revision() != pendingPcRev || System.currentTimeMillis() - pendingAt > 5000) {
+				pendingPcRev = -1;
+				return false;
+			}
+			return true;
+		}
+		Gts.State s = st();
+		if (pendingRev < 0 || s == null) return false;
+		if (s.revision() != pendingRev || System.currentTimeMillis() - pendingAt > 5000) {
+			pendingRev = -1;
+			return false;
+		}
+		return true;
+	}
+
+	void sent() {
+		Gts.State s = st();
+		pendingRev = s == null ? -1 : s.revision();
+		Gts.PcState pc = Gts.pcState();
+		pendingPcRev = tab != TAB_SELL ? -1 : pc == null || pc.session() == null || s != null && !pc.session().equals(s.session()) ? -2 : pc.revision();
+		pendingAt = System.currentTimeMillis();
+	}
+
+	// ------------------------------------------------------------------ layout
+
+	@Override
+	protected void build() {
+		current = this;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (!hudSaved) {
+			hudSaved = true;
+			hudWas = mc.options.hudHidden;
+			mc.options.hudHidden = true;
+		}
+		Gts.State s = st();
+		if (s != null && tab != TAB_SELL) tab = s.view() == Gts.VIEW_MINE ? TAB_MINE : s.view() >= Gts.VIEW_SOLD ? TAB_RECENT : TAB_BROWSE;
+		m = width >= 500 ? 10 : 6;
+		topY = m;
+		int bodyW = width - 2 * m;
+		leftX = m;
+		leftW = Math.max(220, Math.min(bodyW - 250, Math.round(bodyW * 0.47f)));
+		rightX = leftX + leftW + 8;
+		rightW = width - m - rightX;
+		ivW = rightW >= 330 ? 104 : 0;
+		stageX = rightX + (ivW > 0 ? ivW + 6 : 0);
+		stageW = width - m - stageX;
+		bodyY = topY + 26;
+		bodyH = height - m - bodyY;
+
+		// top bar: tabs, balance, close
+		int tx = m + 44;
+		String[] names = {"Browse", "My listings", "Sell", "Recent"};
+		for (int i = 0; i < names.length; i++) {
+			int t = i;
+			Button b = root.add(new Button(names[i], () -> switchTab(t)).activeWhen(() -> tab == t));
+			int bw = b.preferredWidth() + 4;
+			b.bounds(tx, topY + 2, bw, 16);
+			tx += bw + 3;
+		}
+		root.add(new Button(Icon.CLOSE, this::close).tip("Close  [Esc]")).bounds(width - m - 18, topY + 1, 18, 18);
+
+		// tool row
+		int ry = bodyY + 4, rx = leftX + 4, rEnd = leftX + leftW - 4;
+		if (tab == TAB_SELL) {
+			Gts.PcState pc = Gts.pcState();
+			int box = pc == null ? 0 : pc.box(), boxes = pc == null ? 1 : pc.boxCount();
+			root.add(new Button(Icon.ARROW_LEFT, () -> pcBox(box - 1)).enabledWhen(() -> box > 0).tip("Previous box")).bounds(rx, ry, 16, 16);
+			root.add(new Button(Icon.ARROW_RIGHT, () -> pcBox(box + 1)).enabledWhen(() -> box + 1 < boxes).tip("Next box")).bounds(rx + 70, ry, 16, 16);
+		} else if (tab == TAB_RECENT) {
+			Button sold = root.add(new Button("Sold", () -> setView(Gts.VIEW_SOLD)).activeWhen(() -> st() != null && st().view() == Gts.VIEW_SOLD));
+			sold.bounds(rx, ry, sold.preferredWidth() + 6, 16);
+			Button bought = root.add(new Button("Bought", () -> setView(Gts.VIEW_BOUGHT)).activeWhen(() -> st() != null && st().view() == Gts.VIEW_BOUGHT));
+			bought.bounds(rx + sold.w + 4, ry, bought.preferredWidth() + 6, 16);
+		} else if (tab == TAB_BROWSE) {
+			int sw = Math.max(70, Math.min(130, leftW / 3));
+			search = root.add(new TextBox(this, queryDraft, 40).placeholder("Search Pokemon"));
+			search.onChange(q -> queryDraft = q);
+			search.onEnter = this::sendQuery;
+			search.tip("Enter: search on the GTS");
+			search.bounds(rx, ry, sw, 16);
+			rx += sw + 4;
+			Button sort = root.add(new Button(sortLabel(), () -> setSort(1)).withIcon(Icon.FILTER)
+				.tip("Sort: " + String.join(", ", Gts.SORTS) + "\nClick: next  ·  Right click: back"));
+			sort.bounds(rx, ry, Math.min(sort.preferredWidth(), 110), 16);
+			rx += sort.w + 4;
+			int[] quick = {1, 8, 3};
+			for (int id : quick) {
+				Button b = root.add(new Button(filterName(id), () -> toggleFilter(id)).activeWhen(() -> hasFilter(id)));
+				int bw = b.preferredWidth();
+				if (rx + bw > rEnd - 50) break;
+				b.bounds(rx, ry, bw, 16);
+				rx += bw + 3;
+			}
+			int more = filterCount();
+			Button all = root.add(new Button(more > 0 ? "Filters (" + more + ")" : "Filters", () -> openPopup(new FilterPopup())).activeWhen(() -> filterCount() > 0));
+			all.bounds(Math.min(rx, rEnd - all.preferredWidth()), ry, all.preferredWidth(), 16);
+		}
+
+		// grid
+		gridY = ry + 22;
+		int footH = 22;
+		gridH = bodyY + bodyH - footH - gridY;
+		layoutGrid(30);
+		root.add(new Cards()).bounds(leftX + 4, gridY, leftW - 8, gridH);
+
+		// footer: pages, refresh
+		int fy = bodyY + bodyH - 19;
+		if (tab != TAB_SELL) {
+			int cx = leftX + leftW / 2;
+			root.add(new Button(Icon.ARROW_LEFT, () -> page(-1)).enabledWhen(() -> st() != null && st().hasPrev()).tip("Previous page")).bounds(cx - 50, fy, 16, 16);
+			root.add(new Button(Icon.ARROW_RIGHT, () -> page(1)).enabledWhen(() -> st() != null && st().hasNext()).tip("Next page")).bounds(cx + 34, fy, 16, 16);
+			Button rf = root.add(new Button("Refresh", () -> act(Gts.REFRESH)).withIcon(Icon.RESET));
+			rf.bounds(leftX + leftW - 4 - rf.preferredWidth(), fy, rf.preferredWidth(), 16);
+		}
+
+		// stage + its action
+		root.add(new Stage()).bounds(stageX, bodyY, stageW, bodyH - 30);
+		int by = bodyY + bodyH - 24;
+		if (tab == TAB_SELL) {
+			price = root.add(new TextBox(this, priceDraft, 14).placeholder("Price, e.g. 150k"));
+			price.onChange(p -> priceDraft = p);
+			price.onEnter = this::askList;
+			price.tip("k = thousand, m = million  ·  at least " + Gts.money(Gts.MIN_PRICE));
+			int pw = Math.min(96, stageW / 3);
+			price.bounds(stageX + 6, by + 2, pw, 16);
+			Button list = root.add(new Button("List", this::askList).style(Button.Style.ACCENT)
+				.enabledWhen(() -> selPc() != null && Gts.parsePrice(priceDraft) >= Gts.MIN_PRICE && !pending()));
+			list.bounds(stageX + stageW - 6 - 70, by + 2, 70, 16);
+		} else if (tab == TAB_BROWSE) {
+			Button buy = root.add(new Button("Buy", this::askBuy).style(Button.Style.ACCENT).enabledWhen(() -> sel() != null && !pending() && !mine(sel())));
+			buy.tip("Buy this Pokemon (asks once)");
+			buy.bounds(stageX + stageW - 6 - 70, by + 2, 70, 16);
+		} else if (tab == TAB_MINE) {
+			Button back = root.add(new Button("Take back", this::askTakeBack).enabledWhen(() -> sel() != null && !pending()));
+			back.tip("Take the Pokemon back from the GTS (asks once)");
+			back.bounds(stageX + stageW - 6 - 80, by + 2, 80, 16);
+		}
+	}
+
+	void layoutGrid(int n) {
+		int aw = leftW - 8, ah = gridH, gap = 4;
+		int best = 0;
+		cols = 6;
+		for (int c = 3; c <= 12; c++) {
+			int r = (n + c - 1) / c;
+			int cw = (aw - (c - 1) * gap) / c, ch = (ah - (r - 1) * gap) / r;
+			int size = Math.min(cw, Math.round(ch / 1.15f));
+			if (size > best) {
+				best = size;
+				cols = c;
+			}
+		}
+		rows = (n + cols - 1) / cols;
+		cellW = (aw - (cols - 1) * gap) / cols;
+		cellH = Math.min((ah - (rows - 1) * gap) / rows, Math.round(cellW * 1.3f));
+	}
+
+	// ------------------------------------------------------------------ actions
+
+	void switchTab(int t) {
+		Gts.State s = st();
+		if (s == null || t == tab && t != TAB_SELL) return;
+		if (t == TAB_SELL) {
+			Gts.send(s, Gts.OPEN_SELL);
+			sellStartRev = s.revision();
+			selectedPc = null;
+			tab = TAB_SELL;
+			sent();
+			rebuild();
+			return;
+		}
+		int view = t == TAB_MINE ? Gts.VIEW_MINE : t == TAB_RECENT ? Gts.VIEW_SOLD : Gts.VIEW_BROWSE;
+		if (tab == TAB_SELL) { // back from the PC: the server returns to its list first
+			Gts.PcState pc = Gts.pcState();
+			Gts.send(s, Gts.REFRESH, s.page(), s.view(), s.query(), s.filters(), s.sort(), null, null, 0, pc);
+			wantView = view;
+			tab = t;
+			sent();
+			rebuild();
+			return;
+		}
+		tab = t;
+		selected = null;
+		setView(view);
+	}
+
+	void setView(int view) {
+		Gts.State s = st();
+		if (s == null) return;
+		Gts.send(s, Gts.SET_VIEW, 0, view, s.query(), s.filters(), s.sort(), null, null, 0, null);
+		sent();
+		rebuild();
+	}
+
+	void page(int d) {
+		Gts.State s = st();
+		if (s == null) return;
+		Gts.send(s, Gts.PAGE, Math.max(0, s.page() + d), s.view(), s.query(), s.filters(), s.sort(), null, null, 0, null);
+		sent();
+	}
+
+	void act(int action) {
+		Gts.send(st(), action);
+		sent();
+	}
+
+	void sendQuery() {
+		Gts.State s = st();
+		if (s == null) return;
+		Gts.send(s, Gts.SET_QUERY, 0, s.view(), queryDraft.trim(), s.filters(), s.sort(), null, null, 0, null);
+		sent();
+		unfocusText();
+	}
+
+	void setSort(int d) {
+		Gts.State s = st();
+		if (s == null) return;
+		int n = Gts.SORTS.length;
+		Gts.send(s, Gts.SET_SORT, 0, s.view(), s.query(), s.filters(), Math.floorMod(s.sort() + d, n), null, null, 0, null);
+		sent();
+		rebuild();
+	}
+
+	String sortLabel() {
+		Gts.State s = st();
+		int i = s == null ? 0 : Math.floorMod(s.sort(), Gts.SORTS.length);
+		return Gts.SORTS[i];
+	}
+
+	static String filterName(int id) {
+		for (int i = 0; i < Gts.FILTER_IDS.length; i++) if (Gts.FILTER_IDS[i] == id) return Gts.FILTER_NAMES[i];
+		return "?";
+	}
+
+	boolean hasFilter(int id) {
+		Gts.State s = st();
+		return s != null && s.filters().contains(id);
+	}
+
+	int filterCount() {
+		Gts.State s = st();
+		int n = 0;
+		if (s != null) for (int f : s.filters()) if (f != 0) n++;
+		return n;
+	}
+
+	void toggleFilter(int id) {
+		Gts.State s = st();
+		if (s == null) return;
+		List<Integer> f = new ArrayList<>(s.filters());
+		f.remove(Integer.valueOf(0));
+		if (f.contains(id)) f.remove(Integer.valueOf(id));
+		else {
+			if (id >= 9 && id <= 11) f.removeIf(x -> x >= 9 && x <= 11); // one gender at a time, like the server's window
+			f.add(id);
+		}
+		Gts.send(s, Gts.SET_FILTERS, 0, s.view(), s.query(), f, s.sort(), null, null, 0, null);
+		sent();
+		rebuild();
+	}
+
+	void pcBox(int box) {
+		Gts.State s = st();
+		Gts.PcState pc = Gts.pcState();
+		if (s == null || pc == null || box < 0 || box >= pc.boxCount()) return;
+		Gts.send(s, Gts.PC_BOX, box, s.view(), s.query(), s.filters(), s.sort(), null, null, 0, pc);
+		selectedPc = null;
+		sent();
+	}
+
+	boolean mine(Gts.Listing l) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		return l != null && mc.player != null && l.seller().equalsIgnoreCase(mc.player.getName().getString());
+	}
+
+	void askBuy() {
+		Gts.Listing l = sel();
+		if (l == null || pending()) return;
+		openPopup(new BuyPopup(l));
+	}
+
+	void askTakeBack() {
+		Gts.Listing l = sel();
+		if (l == null) return;
+		openPopup(Dialogs.confirm("Take back listing", "The listing leaves the GTS.", l.mon().name() + " goes back to you.", "Take back", () -> {
+			Gts.State s = st();
+			Gts.send(s, Gts.REMOVE, s.page(), s.view(), s.query(), s.filters(), s.sort(), l.id(), null, 0, null);
+			sent();
+		}));
+	}
+
+	void askList() {
+		Gts.PcMon p = selPc();
+		long pr = Gts.parsePrice(priceDraft);
+		if (p == null || pr < Gts.MIN_PRICE || pending()) return;
+		openPopup(new ListPopup(p, pr));
+	}
+
+	// ------------------------------------------------------------------ popups
+
+	final class BuyPopup extends Popup {
+		final Gts.Listing l;
+
+		BuyPopup(Gts.Listing l) {
+			super("Confirm purchase");
+			this.l = l;
+			borderColor = Theme.ACCENT;
+			onEnter = this::buy;
+		}
+
+		void buy() {
+			Gts.State s = st();
+			Gts.send(s, Gts.BUY, s.page(), s.view(), s.query(), s.filters(), s.sort(), l.id(), null, 0, null);
+			sent();
+			close();
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			center(sw, sh, 230, 112);
+			add(new Button("Cancel", this::close)).bounds(x + w - 8 - 60 - 6 - 110, y + h - 24, 60, 16);
+			long bal = Gts.balance();
+			add(new Button("Buy for " + Gts.money(l.price()), this::buy).style(Button.Style.ACCENT)
+				.enabledWhen(() -> bal < 0 || bal >= l.price())).bounds(x + w - 8 - 110, y + h - 24, 110, 16);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			super.render(g, mx, my, delta);
+			Models.drawAspects(g, l.mon().speciesId(), l.mon().aspects(), "buy:" + l.id(), x + 8, contentY() + 2, 46, 1f, 0, false, 0);
+			int tx = x + 62, ty = contentY() + 4;
+			Gfx.text(g, Gfx.trim(l.mon().name() + "  Lv " + l.mon().level(), w - 70), tx, ty, Theme.WHITE);
+			Draw.kv(g, "Price", Gts.money(l.price()), tx, ty + 13, w - 70, MONEY);
+			long bal = Gts.balance();
+			if (bal >= 0) Draw.kv(g, "After", Gts.money(bal - l.price()), tx, ty + 25, w - 70, bal >= l.price() ? Theme.TEXT : Theme.DANGER);
+			Gfx.text(g, bal >= 0 && bal < l.price() ? "Not enough money" : "Seller: " + l.seller(), tx, ty + 39, bal >= 0 && bal < l.price() ? Theme.DANGER : Theme.TEXT_MUTED);
+		}
+	}
+
+	final class ListPopup extends Popup {
+		final Gts.PcMon p;
+		final long pr;
+
+		ListPopup(Gts.PcMon p, long pr) {
+			super("Confirm listing");
+			this.p = p;
+			this.pr = pr;
+			borderColor = Theme.ACCENT;
+			onEnter = this::list;
+		}
+
+		void list() {
+			Gts.State s = st();
+			Gts.send(s, Gts.LIST, s.page(), s.view(), s.query(), s.filters(), s.sort(), null, p.id(), pr, Gts.pcState());
+			sent();
+			close();
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			center(sw, sh, 230, 100);
+			add(new Button("Cancel", this::close)).bounds(x + w - 8 - 60 - 6 - 110, y + h - 24, 60, 16);
+			add(new Button("List for " + Gts.money(pr), this::list).style(Button.Style.ACCENT)).bounds(x + w - 8 - 110, y + h - 24, 110, 16);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			super.render(g, mx, my, delta);
+			Models.drawAspects(g, p.mon().speciesId(), p.mon().aspects(), "list:" + p.id(), x + 8, contentY() + 2, 40, 1f, 0, false, 0);
+			int tx = x + 56, ty = contentY() + 4;
+			Gfx.text(g, Gfx.trim(p.mon().name() + "  Lv " + p.mon().level(), w - 64), tx, ty, Theme.WHITE);
+			Draw.kv(g, "Price", Gts.money(pr), tx, ty + 13, w - 64, MONEY);
+			Gfx.text(g, "It leaves your PC until it sells", tx, ty + 27, Theme.TEXT_MUTED);
+		}
+	}
+
+	final class FilterPopup extends Popup {
+		FilterPopup() {
+			super("Filters");
+			closeOnOutside = true;
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			int n = Gts.FILTER_IDS.length, colsP = 2, bw = 96;
+			int rowsP = (n + colsP - 1) / colsP;
+			center(sw, sh, 8 + colsP * (bw + 4) + 4, 22 + rowsP * 18 + 28);
+			for (int i = 0; i < n; i++) {
+				int id = Gts.FILTER_IDS[i];
+				add(new Button(Gts.FILTER_NAMES[i], () -> toggleFilter(id)).activeWhen(() -> hasFilter(id)))
+					.bounds(x + 8 + (i % colsP) * (bw + 4), contentY() + (i / colsP) * 18, bw, 16);
+			}
+			add(new Button("Clear", () -> {
+				Gts.State s = st();
+				if (s == null) return;
+				Gts.send(s, Gts.SET_FILTERS, 0, s.view(), s.query(), List.of(), s.sort(), null, null, 0, null);
+				sent();
+			})).bounds(x + 8, y + h - 22, 60, 16);
+			add(new Button("Done", this::close).style(Button.Style.ACCENT)).bounds(x + w - 8 - 60, y + h - 22, 60, 16);
+		}
+	}
+
+	// ------------------------------------------------------------------ cards
+
+	final class Cards extends Comp {
+		int at(double mx, double my) {
+			if (!over(mx, my)) return -1;
+			int c = (int) ((mx - x) / (cellW + 4)), r = (int) ((my - y) / (cellH + 4));
+			if (c >= cols || r >= rows) return -1;
+			if (mx - x - c * (cellW + 4) >= cellW || my - y - r * (cellH + 4) >= cellH) return -1;
+			int i = r * cols + c;
+			return i < count() ? i : -1;
+		}
+
+		int count() {
+			if (tab == TAB_SELL) {
+				Gts.PcState pc = Gts.pcState();
+				return pc == null ? 0 : pc.candidates().size();
+			}
+			return listings().size();
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			int n = count();
+			if (n == 0) {
+				String t = tab == TAB_SELL ? (Gts.pcState() == null ? "Loading your PC..." : "No Pokemon to sell in this box")
+					: st() == null ? "Connecting..." : tab == TAB_MINE ? "You have no listings" : tab == TAB_RECENT ? "Nothing here yet" : "No listings match";
+				int tw = Gfx.width(t) + 12;
+				Gfx.fill(g, x + w / 2 - tw / 2, y + h / 2 - 8, tw, 16, DARK);
+				Gfx.textCentered(g, t, x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
+				return;
+			}
+			int hov = at(mx, my);
+			for (int i = 0; i < n; i++) {
+				int cx = x + (i % cols) * (cellW + 4), cy = y + (i / cols) * (cellH + 4);
+				Gts.Poke p;
+				String priceText;
+				boolean isSel;
+				String key;
+				String corner = null;
+				int cornerColor = Theme.TEXT_MUTED;
+				if (tab == TAB_SELL) {
+					Gts.PcMon pm = Gts.pcState().candidates().get(i);
+					p = pm.mon();
+					priceText = null;
+					isSel = pm.id().equals(selectedPc);
+					key = pm.id().toString();
+				} else {
+					Gts.Listing l = listings().get(i);
+					p = l.mon();
+					priceText = Gts.money(l.price());
+					isSel = l.id().equals(selected);
+					key = l.id().toString();
+					if (tab == TAB_MINE) {
+						boolean expired = l.status().equalsIgnoreCase("EXPIRED") || l.expiresAt() > 0 && ms(l.expiresAt()) < System.currentTimeMillis();
+						corner = expired ? "Expired" : null;
+						cornerColor = Theme.CONFLICT;
+					} else if (tab == TAB_RECENT && l.purchasedAt() != null) {
+						corner = Gts.span(System.currentTimeMillis() - ms(l.purchasedAt())) + " ago";
+					}
+				}
+				boolean hover = i == hov;
+				Gfx.box(g, cx, cy, cellW, cellH, isSel ? 0xE01B3A6F : hover ? CELL_HOVER : CELL, isSel ? Theme.ACCENT_LIGHT : hover ? 0x60FFFFFF : 0x24FFFFFF);
+				int priceH = priceText != null ? 11 : 0;
+				int ms = Math.min(cellW - 6, cellH - 12 - priceH);
+				if (p != null) Models.drawAspects(g, p.speciesId(), p.aspects(), key, cx + (cellW - ms) / 2, cy + 9, ms, 1f, 0, false, 0);
+				g.getMatrices().push();
+				g.getMatrices().translate(0, 0, 200);
+				if (p != null) {
+					if (cellW >= 36) Gfx.text(g, "Lv " + p.level(), cx + 3, cy + 2, Theme.TEXT_DIM);
+					int mx2 = cx + cellW - 3;
+					if (p.shiny()) {
+						Gfx.textRight(g, "★", mx2, cy + 2, STAR);
+						mx2 -= 9;
+					}
+					if (p.hidden() && cellW >= 44) Gfx.textRight(g, "HA", mx2, cy + 2, Theme.ACCENT_LIGHT);
+					if (ms < 18 || cellW < 30) Gfx.textCentered(g, Gfx.trim(p.name(), cellW - 4), cx + cellW / 2, cy + cellH / 2 - 4, Theme.TEXT);
+				}
+				if (priceText != null) {
+					Gfx.fill(g, cx + 1, cy + cellH - 11, cellW - 2, 10, 0xA0000000);
+					if (Gfx.width(priceText) > cellW - 4) priceText = Gts.shortMoney(listings().get(i).price());
+					Gfx.textCentered(g, Gfx.trim(priceText, cellW - 2), cx + cellW / 2, cy + cellH - 10, MONEY);
+				}
+				if (corner != null) {
+					int cw = Gfx.width(corner) + 4;
+					Gfx.fill(g, cx + cellW - cw - 1, cy + cellH - 22, cw, 10, 0xC0000000);
+					Gfx.text(g, corner, cx + cellW - cw + 1, cy + cellH - 21, cornerColor);
+				}
+				g.getMatrices().pop();
+			}
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			int i = at(mx, my);
+			if (i < 0) return false;
+			if (tab == TAB_SELL) selectedPc = Gts.pcState().candidates().get(i).id();
+			else {
+				UUID id = listings().get(i).id();
+				if (id.equals(selected) && button == 0 && tab == TAB_BROWSE && MinecraftClient.getInstance().currentScreen == GtsWindow.this
+					&& System.currentTimeMillis() - lastClick < 350) askBuy();
+				selected = id;
+				lastClick = System.currentTimeMillis();
+			}
+			yaw = 0;
+			return true;
+		}
+
+		long lastClick;
+
+		@Override
+		public boolean scroll(double mx, double my, double amount) {
+			if (tab == TAB_SELL) {
+				Gts.PcState pc = Gts.pcState();
+				if (pc != null) pcBox(pc.box() + (amount < 0 ? 1 : -1));
+			} else if (st() != null && (amount < 0 ? st().hasNext() : st().hasPrev())) page(amount < 0 ? 1 : -1);
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+
+		@Override
+		public String tooltipAt(double mx, double my) {
+			int i = at(mx, my);
+			if (i < 0) return null;
+			Gts.Poke p;
+			String extra = "";
+			if (tab == TAB_SELL) p = Gts.pcState().candidates().get(i).mon();
+			else {
+				Gts.Listing l = listings().get(i);
+				p = l.mon();
+				extra = "\n" + Gts.money(l.price()) + "  ·  " + (tab == TAB_RECENT ? (l.buyer().isEmpty() ? "" : "to " + l.buyer()) : l.seller());
+			}
+			if (p == null) return null;
+			return p.name() + "  Lv " + p.level() + (p.shiny() ? "  ★" : "") + "\n" + p.nature() + "  ·  " + p.ability() + (p.hidden() ? " (HA)" : "")
+				+ "\nIVs " + p.ivTotal() + "/186" + extra;
+		}
+	}
+
+	static long ms(long t) {
+		return t > 0 && t < 100_000_000_000L ? t * 1000 : t; // seconds or milliseconds
+	}
+
+	// ------------------------------------------------------------------ stage
+
+	final class Stage extends Comp {
+		double lastX;
+		boolean drag;
+
+		int modelTop() {
+			return y + 22;
+		}
+
+		int modelH() {
+			return Math.max(40, h - 22 - infoH() - 4);
+		}
+
+		int infoH() {
+			return 4 * 11 + 8;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			Gts.Poke p = poke();
+			Gfx.fill(g, x, y, w, h, GLASS);
+			Gfx.fill(g, x, y, w, 20, DARK);
+			if (p == null) {
+				Gfx.textCentered(g, tab == TAB_SELL ? "Pick a Pokemon to sell" : "Select a listing", x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
+				return;
+			}
+			int hx = x + 6;
+			Gfx.text(g, "Lv " + p.level(), hx, y + 6, Theme.TEXT_MUTED);
+			hx += Gfx.width("Lv " + p.level()) + 6;
+			Gfx.text(g, p.name(), hx, y + 6, Theme.WHITE);
+			hx += Gfx.width(p.name()) + 4;
+			String gs = gender(p.gender());
+			if (!gs.isEmpty()) {
+				Gfx.text(g, gs, hx, y + 6, gs.equals("♂") ? MALE : FEMALE);
+				hx += 8;
+			}
+			if (p.shiny()) Gfx.text(g, "★", hx, y + 6, STAR);
+			int rx = x + w - 6;
+			if (!p.tera().isEmpty()) {
+				String t = "Tera " + cap(p.tera());
+				rx -= Gfx.width(t);
+				Gfx.text(g, t, rx, y + 6, Theme.TEXT_DIM);
+				rx -= 6;
+			}
+			for (String t : new String[] {p.type2(), p.type1()}) {
+				if (t == null || t.isEmpty()) continue;
+				int cw = Gfx.width(dev.pox.poxmon.cobble.Dex.typeLabel(t)) + 6;
+				rx -= cw;
+				Draw.chip(g, t, rx, y + 5);
+				rx -= 3;
+			}
+			// model: the player turns it by dragging (never by itself)
+			int size = Math.min(w - 20, modelH());
+			int mx0 = x + (w - size) / 2, my0 = modelTop() + (modelH() - size) / 2;
+			Models.drawAspects(g, p.speciesId(), p.aspects(), "stage:" + key(), mx0, my0, size, 1f, yaw, true, delta);
+			if (!turned) {
+				String hint = "Drag to turn";
+				Gfx.fill(g, x + 4, modelTop() + modelH() - 12, Gfx.width(hint) + 6, 11, DARK);
+				Gfx.text(g, hint, x + 7, modelTop() + modelH() - 10, Theme.TEXT_MUTED);
+			}
+			// details
+			int iy = y + h - infoH();
+			Gfx.fill(g, x, iy, w, infoH(), DARK);
+			int cw = (w - 18) / 2, c1 = x + 6, c2 = x + 12 + cw, ry = iy + 5;
+			String nat = p.nature() + natMarks(p);
+			String[][] left, right;
+			Gts.Listing l = tab == TAB_SELL ? null : sel();
+			String who = l == null ? "" : tab == TAB_RECENT ? (l.buyer().isEmpty() ? l.seller() : l.buyer()) : l.seller();
+			String whoLabel = tab == TAB_RECENT && l != null && !l.buyer().isEmpty() ? "Buyer" : "Seller";
+			Gts.PcMon pm = tab == TAB_SELL ? selPc() : null;
+			left = new String[][] {{l == null ? "Place" : whoLabel, l != null ? who : pm != null ? "Box " + (pm.box() + 1) + ", slot " + (pm.slot() + 1) : "-"}, {"Nature", nat},
+				{"Ability", p.ability() + (p.hidden() ? " (HA)" : "")}, {"Size", String.format(Locale.ROOT, "%.2fx", p.size())}};
+			right = new String[][] {{"Held item", p.heldItem().isEmpty() ? "None" : p.heldItem()}, {"Ball", cap(p.ball())},
+				{"Neutered", p.neutered() ? "Yes" : "No"}, {"Gender", p.gender().isEmpty() ? "-" : cap(p.gender())}};
+			for (int i = 0; i < 4; i++) {
+				Draw.kv(g, left[i][0], left[i][1], c1, ry + i * 11, cw, i == 2 && p.hidden() ? Theme.ACCENT_LIGHT : Theme.TEXT);
+				Draw.kv(g, right[i][0], right[i][1], c2, ry + i * 11, cw, Theme.TEXT);
+			}
+		}
+
+		String key() {
+			return tab == TAB_SELL ? String.valueOf(selectedPc) : String.valueOf(selected);
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			if (button != 0 || my < modelTop() || my > modelTop() + modelH()) return false;
+			drag = true;
+			lastX = mx;
+			return true;
+		}
+
+		@Override
+		public void drag(double mx, double my, int button, double dx, double dy) {
+			if (!drag) return;
+			yaw += (float) (mx - lastX) * 1.6f;
+			lastX = mx;
+			turned = true;
+		}
+
+		@Override
+		public void release(double mx, double my, int button) {
+			drag = false;
+		}
+
+		@Override
+		public boolean interactive() {
+			return false;
+		}
+	}
+
+	Gts.Poke poke() {
+		if (tab == TAB_SELL) {
+			Gts.PcMon p = selPc();
+			return p == null ? null : p.mon();
+		}
+		Gts.Listing l = sel();
+		return l == null ? null : l.mon();
+	}
+
+	static String cap(String s) {
+		if (s == null || s.isEmpty()) return "-";
+		s = s.substring(s.indexOf(':') + 1).replace('_', ' ');
+		return Character.toUpperCase(s.charAt(0)) + s.substring(1).toLowerCase(Locale.ROOT);
+	}
+
+	static String gender(String g) {
+		String s = g == null ? "" : g.toLowerCase(Locale.ROOT);
+		return s.startsWith("m") ? "♂" : s.startsWith("f") ? "♀" : "";
+	}
+
+	static String natMarks(Gts.Poke p) {
+		if (p.natUp() < 0 || p.natDown() < 0 || p.natUp() == p.natDown() || p.natUp() >= 6 || p.natDown() >= 6) return "";
+		return " +" + STATS[p.natUp()] + " -" + STATS[p.natDown()];
+	}
+
+	// ------------------------------------------------------------------ drawing
+
+	@Override
+	protected void drawBackdrop(DrawContext g, float delta) {
+		if (Backgrounds.draw(g, width, height)) Gfx.fill(g, 0, 0, width, height, 0x300E0F12);
+		else Gfx.fill(g, 0, 0, width, height, SHELL);
+	}
+
+	@Override
+	protected void renderContent(DrawContext g, int mx, int my, float delta) {
+		Gts.State s = st();
+		// top bar
+		Gfx.fill(g, m, topY, width - 2 * m, 20, DARK);
+		Gfx.text(g, "GTS", m + 8, topY + 6, Theme.WHITE);
+		long bal = Gts.balance();
+		if (bal >= 0) {
+			String b = Gts.money(bal);
+			int bw = Gfx.width(b) + 10;
+			int bx = width - m - 22 - bw;
+			Gfx.box(g, bx, topY + 2, bw, 16, 0xE00E0F12, 0x80F59E0B);
+			Gfx.text(g, b, bx + 5, topY + 6, MONEY);
+		}
+		// left glass + tool row + footer backings
+		Gfx.fill(g, leftX, bodyY, leftW, bodyH, GLASS);
+		Gfx.fill(g, leftX, bodyY, leftW, 24, DARK);
+		Gfx.fill(g, leftX, bodyY + bodyH - 22, leftW, 22, DARK);
+		if (tab == TAB_SELL) {
+			Gts.PcState pc = Gts.pcState();
+			String bt = pc == null ? "PC" : "Box " + (pc.box() + 1) + " / " + pc.boxCount();
+			Gfx.textCentered(g, bt, leftX + 4 + 43, bodyY + 8, Theme.WHITE);
+			Gfx.text(g, Gfx.trim("Pokemon you can sell", leftW - 110), leftX + 96, bodyY + 8, Theme.TEXT_MUTED);
+		}
+		int fy = bodyY + bodyH - 15;
+		if (s != null && tab != TAB_SELL) {
+			Gfx.textCentered(g, "Page " + (s.page() + 1) + " / " + Math.max(1, s.pages()), leftX + leftW / 2, fy, Theme.TEXT);
+			Gfx.text(g, Gfx.trim(viewName(s.view()), leftW / 2 - 60), leftX + 6, fy, Theme.TEXT_MUTED);
+		}
+		if (pending()) Gfx.text(g, "Waiting for the server...", leftX + 6, fy, Theme.ACCENT_LIGHT);
+		else message(g, s, fy);
+
+		// IV / EV / moves column
+		Gts.Poke p = poke();
+		if (ivW > 0) {
+			int x = rightX, y = bodyY, h = bodyH;
+			Gfx.fill(g, x, y, ivW, h, DARK);
+			if (p != null) {
+				int cy = y + 6;
+				cy = statBlock(g, "IVS", p.ivs(), 31, p.ivTotal() + "/186", p.ivTotal() >= 170 ? Theme.GOOD : Theme.TEXT_DIM, x + 6, cy, ivW - 12);
+				cy = statBlock(g, "EVS", p.evs(), 252, p.evTotal() + "/510", Theme.TEXT_DIM, x + 6, cy + 6, ivW - 12);
+				Gfx.header(g, "MOVES", x + 6, cy + 6, ivW - 12);
+				cy += 18;
+				for (String mv : p.moves()) {
+					if (cy > y + h - 10) break;
+					Gfx.text(g, Gfx.trim(mv, ivW - 12), x + 6, cy, Theme.TEXT);
+					cy += 10;
+				}
+			}
+		}
+		// price bar under the stage
+		int by = bodyY + bodyH - 24;
+		Gfx.fill(g, stageX, by - 4, stageW, 28, DARK);
+		Gfx.fill(g, stageX, by - 4, stageW, 1, 0x80F59E0B);
+		Gts.Listing l = tab == TAB_SELL ? null : sel();
+		if (tab == TAB_SELL) {
+			long pr = Gts.parsePrice(priceDraft);
+			int tx = stageX + 6 + Math.min(96, stageW / 3) + 6;
+			if (pr >= Gts.MIN_PRICE) Gfx.text(g, "= " + Gts.money(pr), tx, by + 6, MONEY);
+			else if (!priceDraft.isEmpty()) Gfx.text(g, pr < 0 ? "Not a price" : "At least " + Gts.money(Gts.MIN_PRICE), tx, by + 6, Theme.DANGER);
+		} else if (l != null) {
+			g.getMatrices().push();
+			g.getMatrices().translate(stageX + 8, by + 3, 0);
+			g.getMatrices().scale(1.5f, 1.5f, 1f);
+			Gfx.text(g, Gts.money(l.price()), 0, 0, MONEY);
+			g.getMatrices().pop();
+			String info = tab == TAB_RECENT && l.purchasedAt() != null ? (s != null && s.view() == Gts.VIEW_SOLD ? "sold " : "bought ")
+				+ Gts.span(System.currentTimeMillis() - ms(l.purchasedAt())) + " ago"
+				: l.expiresAt() > 0 ? "ends in " + Gts.span(ms(l.expiresAt()) - System.currentTimeMillis()) : "";
+			int iw = Gfx.width(info);
+			int right = stageX + stageW - (tab == TAB_RECENT ? 6 : 6 + 84);
+			Gfx.text(g, info, right - iw, by + 6, Theme.TEXT_MUTED);
+		}
+	}
+
+	int statBlock(DrawContext g, String title, List<Integer> vals, int max, String total, int totalColor, int x, int y, int w) {
+		Gfx.header(g, title, x, y, w - Gfx.width(total) - 4);
+		Gfx.textRight(g, total, x + w, y, totalColor);
+		y += 12;
+		for (int i = 0; i < 6; i++) {
+			int v = i < vals.size() ? vals.get(i) : 0;
+			Gfx.text(g, STATS[i], x, y, Theme.TEXT_DIM);
+			int bx = x + 22, bw = w - 22 - 18;
+			Gfx.fill(g, bx, y + 3, bw, 3, 0xFF24272D);
+			int c = max == 31 ? (v == 31 ? Theme.GOOD : v >= 20 ? Theme.ACCENT : 0xFF5B6472) : (v >= 252 ? Theme.GOOD : Theme.ACCENT);
+			if (v > 0) Gfx.fill(g, bx, y + 3, Math.max(1, bw * Math.min(v, max) / max), 3, c);
+			Gfx.textRight(g, String.valueOf(v), x + w, y, max == 31 && v == 31 ? Theme.GOOD : Theme.TEXT);
+			y += 10;
+		}
+		return y;
+	}
+
+	void message(DrawContext g, Gts.State s, int fy) {
+		if (s == null || s.message() == null || s.message().isEmpty()) return;
+		if (s.revision() != msgRev) {
+			msgRev = s.revision();
+			msgAt = System.currentTimeMillis();
+		}
+		if (System.currentTimeMillis() - msgAt > 6000) return;
+		String t = Gfx.trim(s.message(), leftW - 12);
+		int tw = Gfx.width(t) + 8;
+		Gfx.fill(g, leftX + 2, fy - 3, tw, 13, 0xF00E0F12);
+		Gfx.text(g, t, leftX + 6, fy, s.messageOk() ? Theme.GOOD : Theme.DANGER);
+	}
+
+	static String viewName(int v) {
+		return switch (v) {
+			case Gts.VIEW_MINE -> "My listings";
+			case Gts.VIEW_SOLD -> "Sold";
+			case Gts.VIEW_BOUGHT -> "Bought";
+			default -> "All listings";
+		};
+	}
+
+	// ------------------------------------------------------------------ life cycle
+
+	long seenRev = -1;
+
+	@Override
+	public void tick() {
+		Gts.State s = st();
+		if (s == null) return;
+		if (!s.active() && Gts.fake == null) { // the server ended the session
+			current = null;
+			MinecraftClient.getInstance().setScreen(parent);
+			return;
+		}
+		if (s.revision() != seenRev) {
+			seenRev = s.revision();
+			if (tab == TAB_SELL && sellStartRev >= 0 && s.revision() > sellStartRev && wantView < 0) { // listed: back to the lists
+				tab = s.view() == Gts.VIEW_MINE ? TAB_MINE : s.view() >= Gts.VIEW_SOLD ? TAB_RECENT : TAB_BROWSE;
+				sellStartRev = -1;
+				priceDraft = "";
+				selectedPc = null;
+				rebuild();
+			} else if (wantView >= 0) {
+				int v = wantView;
+				wantView = -1;
+				if (s.view() != v) setView(v);
+				else rebuild();
+			} else if (tab != TAB_SELL) {
+				int t = s.view() == Gts.VIEW_MINE ? TAB_MINE : s.view() >= Gts.VIEW_SOLD ? TAB_RECENT : TAB_BROWSE;
+				if (t != tab) {
+					tab = t;
+					rebuild();
+				}
+			}
+		}
+	}
+
+	@Override
+	public void close() {
+		closing = true;
+		Gts.close(st());
+		current = null;
+		MinecraftClient.getInstance().setScreen(parent);
+	}
+
+	@Override
+	public void removed() {
+		if (hudSaved) {
+			hudSaved = false;
+			MinecraftClient.getInstance().options.hudHidden = hudWas;
+		}
+		super.removed();
+	}
+
+	@Override
+	public boolean shouldPause() {
+		return false;
+	}
+
+	@Override
+	public boolean mouseClicked(double mx, double my, int button) {
+		if (button == 1 && tab == TAB_BROWSE && popups.isEmpty()) { // right click on the sort button: back
+			for (Comp c : root.children)
+				if (c instanceof Button b && b.icon == Icon.FILTER && b.over(mx, my)) {
+					setSort(-1);
+					return true;
+				}
+		}
+		return super.mouseClicked(mx, my, button);
+	}
+
+	@Override
+	protected boolean onKey(int key, int scan, int mods) {
+		boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
+		if (ctrl && key == GLFW.GLFW_KEY_F && search != null) {
+			search.focus();
+			return true;
+		}
+		switch (key) {
+			case GLFW.GLFW_KEY_LEFT -> {
+				if (tab == TAB_SELL) {
+					Gts.PcState pc = Gts.pcState();
+					if (pc != null) pcBox(pc.box() - 1);
+				} else if (st() != null && st().hasPrev()) page(-1);
+			}
+			case GLFW.GLFW_KEY_RIGHT -> {
+				if (tab == TAB_SELL) {
+					Gts.PcState pc = Gts.pcState();
+					if (pc != null) pcBox(pc.box() + 1);
+				} else if (st() != null && st().hasNext()) page(1);
+			}
+			default -> {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// ------------------------------------------------------------------ bench
+
+	public void benchTab(int t) {
+		switchTab(t);
+	}
+
+	public void benchSelect(int i) {
+		if (tab == TAB_SELL) selectedPc = Gts.pcState().candidates().get(i).id();
+		else selected = listings().get(i).id();
+	}
+
+	public void benchPrice(String p) {
+		priceDraft = p;
+		rebuild();
+	}
+
+	public void benchYaw(float y) {
+		yaw = y;
+		turned = true;
+	}
+
+	public int[] benchCell(int i) {
+		return new int[] {leftX + 4 + (i % cols) * (cellW + 4) + cellW / 2, gridY + (i / cols) * (cellH + 4) + cellH / 2};
+	}
+
+	public int[] benchStageCenter() {
+		return new int[] {stageX + stageW / 2, bodyY + 22 + (bodyH - 30 - 22 - 52) / 2};
+	}
+
+	public float benchYawNow() {
+		return yaw;
+	}
+
+	public String benchState() {
+		return "tab=" + tab + " cols=" + cols + " cell=" + cellW + "x" + cellH + " selected=" + (poke() == null ? "-" : poke().name());
+	}
+
+	public void benchBuy() {
+		askBuy();
+	}
+
+	public void benchList() {
+		askList();
+	}
+}

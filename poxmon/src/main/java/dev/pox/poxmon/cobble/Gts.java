@@ -1,0 +1,276 @@
+package dev.pox.poxmon.cobble;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The server's Global Trade System (owner 2026-12-15): its client mod keeps the newest GTS state (listings of one page,
+ * view, page, filters, sort, query) and, while selling, the PC candidates; actions go back as one packet (buy, take back,
+ * list, page, view, filters, sort, query, refresh, close). All by reflection; PoxMon's GTS window only shows that state
+ * and sends those actions. The bench fills {@link #fake} instead.
+ */
+public final class Gts {
+	private Gts() {}
+
+	static final String PKG = "com.symstudios.deltaclient.";
+	static final String HOOKS = PKG + "gui.gts.GtsClientHooks", SCREEN = PKG + "gui.gts.GtsScreen", PACKET = PKG + "network.gts.GtsActionPacket";
+	static final String SELL_FLOW = PKG + "gui.gts.GtsSellPcFlow";
+
+	public static final int CLOSE = 0, REFRESH = 1, PAGE = 2, SET_QUERY = 3, SET_FILTERS = 4, SET_SORT = 5, SET_VIEW = 6, BUY = 7,
+		REMOVE = 8, OPEN_SELL = 9, LIST = 10, PC_BOX = 11;
+	public static final int VIEW_BROWSE = 0, VIEW_MINE = 1, VIEW_SOLD = 2, VIEW_BOUGHT = 3;
+
+	/** Filter ids and names, as the server's own GTS window has them. */
+	public static final int[] FILTER_IDS = {1, 3, 2, 6, 4, 13, 5, 7, 8, 9, 10, 11, 12};
+	public static final String[] FILTER_NAMES = {"Shiny", "Legendary", "Mythical", "Ultra Beast", "Paradox", "Radiant", "Fusion",
+		"Has Skin", "Hidden Ability", "Male", "Female", "Genderless", "Non-Neutered"};
+	public static final String[] SORTS = {"Ending Soon", "Most Recent", "Highest Price", "Lowest Price", "Alphabetical",
+		"Reverse Alphabetical", "Biggest", "Smallest"};
+	public static final long MIN_PRICE = 500;
+
+	public record Poke(String speciesId, String name, List<String> aspects, String gender, int level, String type1, String type2,
+		String tera, String ball, String heldItem, String ability, boolean hidden, String nature, double size, boolean neutered,
+		List<Integer> ivs, List<Integer> evs, List<Integer> stats, int natUp, int natDown, List<String> moves, List<String> labels,
+		String skin) {
+		public boolean shiny() {
+			for (String a : aspects) if (a.equalsIgnoreCase("shiny")) return true;
+			return false;
+		}
+
+		public int ivTotal() {
+			int s = 0;
+			for (int v : ivs) s += v;
+			return s;
+		}
+
+		public int evTotal() {
+			int s = 0;
+			for (int v : evs) s += v;
+			return s;
+		}
+	}
+
+	public record Listing(UUID id, Poke mon, long price, long createdAt, long expiresAt, Long purchasedAt, String seller, String buyer,
+		String status) {}
+
+	public record State(UUID session, long revision, boolean active, boolean processing, int view, int page, int pages,
+		boolean hasPrev, boolean hasNext, List<Integer> filters, int sort, String query, List<Listing> listings, String message,
+		boolean messageOk) {}
+
+	public record PcMon(UUID id, int box, int slot, Poke mon) {}
+
+	public record PcState(UUID session, long revision, int boxCount, int box, List<PcMon> candidates, String message) {}
+
+	/** Bench: a state to show instead of the server's, and every action PoxMon would send. */
+	public static State fake;
+	public static PcState fakePc;
+	public static long fakeBalance;
+	public static final List<String> SENT = new ArrayList<>();
+
+	private static Object hooks() {
+		return R.staticField(HOOKS, "INSTANCE");
+	}
+
+	/** True when the server's GTS can be used (or the bench fakes it). */
+	public static boolean available() {
+		return fake != null || hooks() != null;
+	}
+
+	public static boolean isGtsScreen(Object screen) {
+		return R.isInstance(screen, SCREEN);
+	}
+
+	/** True when the server's sell flow is using Cobblemon's PC right now (PoxMon's PC must stay away). */
+	public static boolean sellFlowActive(Object pcScreen) {
+		try {
+			for (Method m : Class.forName(SELL_FLOW).getMethods())
+				if (m.getName().equals("isActive") && m.getParameterCount() == 1 && m.getParameterTypes()[0].isInstance(pcScreen))
+					return (Boolean) m.invoke(null, pcScreen);
+		} catch (Throwable ignored) {
+		}
+		return false;
+	}
+
+	/** Makes the server's own GTS screen leave quietly (no "close" to the server) when PoxMon's takes its place. */
+	public static Object handOver(Object gtsScreen) {
+		try {
+			Field f = gtsScreen.getClass().getDeclaredField("internalTransition");
+			f.setAccessible(true);
+			f.setBoolean(gtsScreen, true);
+		} catch (Throwable ignored) {
+		}
+		return R.call(gtsScreen, "getRootParent$DeltaClient");
+	}
+
+	public static State state() {
+		if (fake != null) return fake;
+		Object s = R.call(hooks(), "getLatestState$DeltaClient");
+		return s == null ? null : readState(s);
+	}
+
+	public static PcState pcState() {
+		if (fake != null) return fakePc;
+		Object s = R.call(hooks(), "getLatestPcState$DeltaClient");
+		if (s == null) return null;
+		Object st = R.call(hooks(), "getLatestState$DeltaClient");
+		if (st != null && !java.util.Objects.equals(R.call(st, "getSessionId"), R.call(s, "getSessionId"))) return null; // an older session
+		List<PcMon> list = new ArrayList<>();
+		for (Object o : iter(R.call(s, "getCandidates")))
+			list.add(new PcMon((UUID) R.call(o, "getPokemonId"), R.i(R.call(o, "getBox"), 0), R.i(R.call(o, "getSlot"), 0),
+				readMon(R.call(o, "getPokemon"))));
+		return new PcState((UUID) R.call(s, "getSessionId"), lng(R.call(s, "getRevision")), R.i(R.call(s, "getBoxCount"), 1),
+			R.i(R.call(s, "getBox"), 0), list, R.str(R.call(s, "getMessage")));
+	}
+
+	/** The player's Pokedollars (the server's currency list), -1 when unknown. */
+	public static long balance() {
+		if (fake != null) return fakeBalance;
+		Object repo = R.staticField(PKG + "currency.CurrencyRepository", "INSTANCE");
+		Object id = R.staticField(PKG + "currency.CurrencyRepository", "POKEDOLLAR_ID");
+		if (repo == null || id == null) return -1;
+		Object b = R.call(repo, "getBalances");
+		if (b instanceof java.util.Map<?, ?> m) {
+			Object v = m.get(id);
+			return v instanceof Number n ? n.longValue() : -1;
+		}
+		return -1;
+	}
+
+	/** Sends one action with the state's session / revision (or the PC state's for selling). */
+	public static boolean send(State st, int action, int page, int view, String query, List<Integer> filters, int sort, UUID listing,
+		UUID pokemon, long price, PcState pc) {
+		if (st == null) return false;
+		UUID session = pc != null ? pc.session() : st.session();
+		long rev = pc != null ? pc.revision() : st.revision();
+		String line = action + " page=" + page + " view=" + view + " q=" + query + " f=" + filters + " sort=" + sort
+			+ (listing != null ? " listing" : "") + (pokemon != null ? " mon" : "") + (price > 0 ? " price=" + price : "");
+		SENT.add(line);
+		if (fake != null) return true;
+		Object p = R.make(PACKET, session, rev, action, page, view, query == null ? "" : query, filters == null ? List.of() : filters, sort,
+			listing, pokemon, price);
+		return p != null && R.b(R.call(hooks(), "send$DeltaClient", p));
+	}
+
+	/** Shortcut: an action that keeps page, view, query, filters and sort as they are. */
+	public static boolean send(State st, int action) {
+		return st != null && send(st, action, st.page(), st.view(), st.query(), st.filters(), st.sort(), null, null, 0, null);
+	}
+
+	/** Closes the session on the server (Esc in PoxMon's window). */
+	public static void close(State st) {
+		if (st == null) return;
+		SENT.add("close");
+		if (fake != null) return;
+		try {
+			Object h = hooks();
+			Method m = h.getClass().getMethod("sendClose$DeltaClient", UUID.class, long.class);
+			m.invoke(h, st.session(), st.revision());
+		} catch (Throwable t) {
+			R.warn("GtsClientHooks.sendClose " + t);
+		}
+	}
+
+	// ------------------------------------------------------------------ reading
+
+	static State readState(Object s) {
+		List<Listing> list = new ArrayList<>();
+		for (Object l : iter(R.call(s, "getListings"))) list.add(readListing(l));
+		List<Integer> f = new ArrayList<>();
+		for (Object o : iter(R.call(s, "getSelectedFilters"))) if (o instanceof Integer k) f.add(k);
+		return new State((UUID) R.call(s, "getSessionId"), lng(R.call(s, "getRevision")), R.b(R.call(s, "getActive")),
+			R.b(R.call(s, "getProcessing")), R.i(R.call(s, "getView"), 0), R.i(R.call(s, "getPage"), 0), R.i(R.call(s, "getTotalPages"), 1),
+			R.b(R.call(s, "getHasPrevious")), R.b(R.call(s, "getHasNext")), f, R.i(R.call(s, "getSort"), 0), R.str(R.call(s, "getQuery")),
+			list, R.str(R.call(s, "getMessage")), R.b(R.call(s, "getMessageSuccess")));
+	}
+
+	static Listing readListing(Object l) {
+		Object pa = R.call(l, "getPurchasedAt");
+		return new Listing((UUID) R.call(l, "getId"), readMon(R.call(l, "getPokemon")), lng(R.call(l, "getPrice")),
+			lng(R.call(l, "getCreatedAt")), lng(R.call(l, "getExpiresAt")), pa instanceof Number n ? n.longValue() : null,
+			R.str(R.call(l, "getSellerName")), R.str(R.call(l, "getBuyerName")), R.str(R.call(l, "getStatus")));
+	}
+
+	static Poke readMon(Object p) {
+		if (p == null) return null;
+		Object sum = R.call(p, "getSummary");
+		return new Poke(R.str(R.call(p, "getSpeciesId")), R.str(R.call(p, "getName")), strs(R.call(p, "getAspects")),
+			R.str(R.call(p, "getGender")), R.i(R.call(p, "getLevel"), 1), R.str(R.call(p, "getPrimaryType")), R.str(R.call(p, "getSecondaryType")),
+			R.str(R.call(p, "getTeraType")), R.str(R.call(p, "getCaughtBall")), R.str(R.call(p, "getHeldItem")), R.str(R.call(p, "getAbility")),
+			R.b(R.call(p, "getHiddenAbility")), R.str(R.call(p, "getNature")), dbl(R.call(p, "getSize")), R.b(R.call(p, "getNeutered")),
+			ints(R.call(p, "getIvs")), sum == null ? List.of() : ints(R.call(sum, "getEvs")), sum == null ? List.of() : ints(R.call(sum, "getFinalStats")),
+			sum == null ? -1 : R.i(R.call(sum, "getNatureIncreasedIndex"), -1), sum == null ? -1 : R.i(R.call(sum, "getNatureDecreasedIndex"), -1),
+			strs(R.call(p, "getMoves")), strs(R.call(p, "getLabels")), R.str(R.call(p, "getSkin")));
+	}
+
+	static Iterable<?> iter(Object o) {
+		return o instanceof Iterable<?> it ? it : List.of();
+	}
+
+	static List<String> strs(Object o) {
+		List<String> out = new ArrayList<>();
+		for (Object x : iter(o)) if (x != null) out.add(String.valueOf(x));
+		return out;
+	}
+
+	static List<Integer> ints(Object o) {
+		List<Integer> out = new ArrayList<>();
+		for (Object x : iter(o)) out.add(x instanceof Number n ? n.intValue() : 0);
+		return out;
+	}
+
+	static long lng(Object o) {
+		return o instanceof Number n ? n.longValue() : 0L;
+	}
+
+	static double dbl(Object o) {
+		return o instanceof Number n ? n.doubleValue() : 1.0;
+	}
+
+	// ------------------------------------------------------------------ text
+
+	/** "₽4,000,000" style (the server's Pokedollar sign). */
+	public static String money(long v) {
+		return "₽" + String.format(java.util.Locale.ROOT, "%,d", v);
+	}
+
+	/** "₽4M", "₽2.5M", "₽150k" for small cards. */
+	public static String shortMoney(long v) {
+		if (v >= 1_000_000) return "\u20bd" + trimZero(v / 1_000_000.0) + "M";
+		if (v >= 1_000) return "\u20bd" + trimZero(v / 1_000.0) + "k";
+		return "\u20bd" + v;
+	}
+
+	static String trimZero(double d) {
+		String s = String.format(java.util.Locale.ROOT, "%.1f", d);
+		return s.endsWith(".0") ? s.substring(0, s.length() - 2) : s;
+	}
+
+	/** "1h 17m", "2d 4h", "45s" until (or since) a time in ms. */
+	public static String span(long ms) {
+		ms = Math.max(0, ms);
+		long s = ms / 1000, m = s / 60, h = m / 60, d = h / 24;
+		if (d > 0) return d + "d " + (h % 24) + "h";
+		if (h > 0) return h + "h " + (m % 60) + "m";
+		if (m > 0) return m + "m";
+		return s + "s";
+	}
+
+	/** Parses "150k", "2.5m", "1,000,000" (the server's own rules: k = thousand, m = million); -1 when not a price. */
+	public static long parsePrice(String s) {
+		if (s == null) return -1;
+		String t = s.trim().replace(",", "").replace("_", "").toLowerCase(java.util.Locale.ROOT);
+		if (t.isEmpty() || !t.matches("^[0-9.]*[km]?$")) return -1;
+		double mul = 1;
+		if (t.endsWith("k")) mul = 1_000;
+		if (t.endsWith("m")) mul = 1_000_000;
+		if (mul > 1) t = t.substring(0, t.length() - 1);
+		try {
+			return Math.round(Double.parseDouble(t) * mul);
+		} catch (NumberFormatException e) {
+			return -1;
+		}
+	}
+}

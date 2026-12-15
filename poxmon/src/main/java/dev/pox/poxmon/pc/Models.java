@@ -44,13 +44,13 @@ public final class Models {
 	private static Method euler;
 
 	/** Cobblemon's own slot rotation (13, 35, 0 degrees, its Euler order). */
-	private static Quaternionf rotation() {
+	private static Quaternionf rotation(float yaw) {
 		try {
 			if (euler == null) euler = Class.forName("com.cobblemon.mod.common.util.math.QuaternionUtilsKt")
 				.getMethod("fromEulerXYZDegrees", Quaternionf.class, org.joml.Vector3f.class);
-			return (Quaternionf) euler.invoke(null, new Quaternionf(), new org.joml.Vector3f(13f, 35f, 0f));
+			return (Quaternionf) euler.invoke(null, new Quaternionf(), new org.joml.Vector3f(13f, 35f + yaw, 0f));
 		} catch (Throwable t) {
-			return new Quaternionf().rotationXYZ((float) Math.toRadians(13), (float) Math.toRadians(35), 0f);
+			return new Quaternionf().rotationXYZ((float) Math.toRadians(13), (float) Math.toRadians(35 + yaw), 0f);
 		}
 	}
 
@@ -79,7 +79,7 @@ public final class Models {
 		Object renderable = R.call(mon, "asRenderablePokemon");
 		Object state = state(mon);
 		if (renderable == null || state == null) return false;
-		return drawRenderable(g, renderable, state, x, y, size, partialTicks, animate, z, zoom, true);
+		return drawRenderable(g, renderable, state, x, y, size, partialTicks, animate, z, zoom, true, 0f);
 	}
 
 	private static final java.util.Set<String> BAD_SPECIES = new java.util.HashSet<>();
@@ -92,13 +92,34 @@ public final class Models {
 		Object renderable = R.make("com.cobblemon.mod.common.pokemon.RenderablePokemon", species, java.util.Set.of(), net.minecraft.item.ItemStack.EMPTY);
 		Object state = stateFor("species:" + key);
 		if (renderable == null || state == null) return false;
-		boolean ok = drawRenderable(g, renderable, state, x, y, size, 0f, false, 0, zoom, false);
+		boolean ok = drawRenderable(g, renderable, state, x, y, size, 0f, false, 0, zoom, false, 0f);
 		if (!ok) BAD_SPECIES.add(key);
 		return ok;
 	}
 
+	/**
+	 * A Pokemon from its species id and aspects ("shiny", forms, ...) as the server describes it (GTS listings), turned
+	 * by {@code yaw} degrees (the player drags it; it never spins by itself). {@code key} keeps its animation state.
+	 */
+	public static boolean drawAspects(DrawContext g, String speciesId, java.util.Collection<String> aspects, String key, int x, int y,
+		int size, float zoom, float yaw, boolean animate, float partialTicks) {
+		if (method() == null || speciesId == null) return false;
+		String path = speciesId.substring(speciesId.indexOf(':') + 1);
+		dev.pox.poxmon.cobble.SpeciesList.Entry e = dev.pox.poxmon.cobble.SpeciesList.get(path);
+		if (e == null || e.species() == null) return false;
+		String bad = path + aspects;
+		if (BAD_SPECIES.contains(bad)) return false;
+		Object renderable = R.make("com.cobblemon.mod.common.pokemon.RenderablePokemon", e.species(), new java.util.HashSet<>(aspects),
+			net.minecraft.item.ItemStack.EMPTY);
+		Object state = stateFor("gts:" + key);
+		if (renderable == null || state == null) return false;
+		boolean ok = drawRenderable(g, renderable, state, x, y, size, partialTicks, animate, 0, zoom, false, yaw);
+		if (!ok) BAD_SPECIES.add(bad);
+		return ok;
+	}
+
 	private static boolean drawRenderable(DrawContext g, Object renderable, Object state, int x, int y, int size, float partialTicks,
-		boolean animate, double z, float zoom, boolean failAll) {
+		boolean animate, double z, float zoom, boolean failAll, float yaw) {
 		Method m = method();
 		if (m == null) return false;
 		boolean pushed = false;
@@ -113,7 +134,7 @@ public final class Models {
 			// same depth. Moved forward by about half its depth so its back stays in front of the place's background.
 			ms.translate(x + size / 2.0, y + size * (0.5 - 0.46 * zoom), z + 12.0 * k);
 			ms.scale(2.5f * k, 2.5f * k, 2.5f * k);
-			Quaternionf rot = rotation();
+			Quaternionf rot = rotation(yaw);
 			// (renderable, matrices, rotation, poseType*, state, partialTicks, scale, transform*, bool*, 6 floats*, int*, mask, marker)
 			m.invoke(null, renderable, ms, rot, null, state, animate ? partialTicks : 0f, 4.5f, null, false,
 				0f, 0f, 0f, 0f, 0f, 0f, 0, 65416, null);
