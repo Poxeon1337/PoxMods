@@ -165,6 +165,11 @@ public final class Gts {
 	/** The player's Pokedollars (the server's currency list), -1 when unknown. */
 	public static long balance() {
 		if (fake != null) return fakeBalance;
+		Object st = R.call(hooks(), "getLatestState$DeltaClient");
+		if (st != null) {
+			Object b = R.call(st, "getBalance");
+			if (b instanceof Number n && n.longValue() >= 0) return n.longValue();
+		}
 		Object repo = R.staticField(PKG + "currency.CurrencyRepository", "INSTANCE");
 		Object id = R.staticField(PKG + "currency.CurrencyRepository", "POKEDOLLAR_ID");
 		if (repo == null || id == null) return -1;
@@ -187,10 +192,11 @@ public final class Gts {
 		SENT.add(line);
 		if (fake != null) return true;
 		dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: send {} (session {} rev {})", line, session, rev);
-		Object p = R.make(PACKET, session, rev, action, page, view, query == null ? "" : query, filters == null ? List.of() : filters, sort,
-			listing, pokemon, price);
-		if (p == null) p = makeAny(session, rev, action, page, view, query == null ? "" : query, filters == null ? List.of() : filters, sort,
-			listing, pokemon, price);
+		String q = query == null ? "" : query;
+		List<Integer> f = filters == null ? List.of() : filters;
+		// the server's newer client (2026-12-15) added "allow offers" and an offer id; older ones have 11 fields
+		Object p = makeAny(session, rev, action, page, view, q, f, sort, listing, pokemon, price, Boolean.FALSE, null);
+		if (p == null) p = makeAny(session, rev, action, page, view, q, f, sort, listing, pokemon, price);
 		if (p == null) {
 			diag();
 			return false;
@@ -199,7 +205,7 @@ public final class Gts {
 	}
 
 	/** Any constructor of the action packet whose parameters take these values (also non-public ones). */
-	static Object makeAny(Object... args) {
+	public static Object makeAny(Object... args) {
 		try {
 			for (java.lang.reflect.Constructor<?> c : Class.forName(PACKET).getDeclaredConstructors()) {
 				if (c.getParameterCount() != args.length) continue;
