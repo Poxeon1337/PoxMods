@@ -34,7 +34,7 @@ public final class GtsWindow extends KScreen {
 	static final int SHELL = 0x400E0F12, GLASS = 0xA80E0F12, DARK = 0xD00E0F12, CELL = 0xB80E0F12, CELL_HOVER = 0xD0272B32;
 	static final int MONEY = 0xFFF5B342, STAR = 0xFFF59E0B, MALE = 0xFF6AA8FF, FEMALE = 0xFFFF8FB8;
 	static final String[] STATS = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
-	static final int TAB_BROWSE = 0, TAB_MINE = 1, TAB_SELL = 2, TAB_RECENT = 3;
+	static final int TAB_BROWSE = 0, TAB_MINE = 1, TAB_SELL = 2, TAB_RECENT = 3, TAB_OFFERS = 4;
 
 	public static GtsWindow current;
 	Screen parent;
@@ -42,6 +42,7 @@ public final class GtsWindow extends KScreen {
 	UUID selected;
 	UUID selectedPc;
 	float yaw;
+	float zoom = 1f;
 	boolean turned;
 	String queryDraft = "";
 	String priceDraft = "";
@@ -52,6 +53,7 @@ public final class GtsWindow extends KScreen {
 	private boolean hudSaved, hudWas, closing;
 
 	// layout
+	int actionsW = 84;
 	int m, topY, leftX, leftW, gridY, gridH, rightX, rightW, ivW, stageX, stageW, bodyY, bodyH, cols, rows, cellW, cellH;
 	TextBox search, price;
 
@@ -78,6 +80,20 @@ public final class GtsWindow extends KScreen {
 		GtsWindow w = current != null ? current : new GtsWindow(parent);
 		current = w;
 		return w;
+	}
+
+	static int tabOf(int view) {
+		return switch (view) {
+			case Gts.VIEW_MINE, Gts.VIEW_EXPIRED -> TAB_MINE;
+			case Gts.VIEW_SOLD, Gts.VIEW_BOUGHT -> TAB_RECENT;
+			case Gts.VIEW_SENT, Gts.VIEW_RECEIVED -> TAB_OFFERS;
+			default -> TAB_BROWSE;
+		};
+	}
+
+	int view() {
+		Gts.State s = st();
+		return s == null ? 0 : s.view();
 	}
 
 	Gts.State st() {
@@ -147,7 +163,7 @@ public final class GtsWindow extends KScreen {
 			mc.options.hudHidden = true;
 		}
 		Gts.State s = st();
-		if (s != null && tab != TAB_SELL) tab = s.view() == Gts.VIEW_MINE ? TAB_MINE : s.view() >= Gts.VIEW_SOLD ? TAB_RECENT : TAB_BROWSE;
+		if (s != null && tab != TAB_SELL) tab = tabOf(s.view());
 		m = width >= 500 ? 10 : 6;
 		topY = m;
 		int bodyW = width - 2 * m;
@@ -163,7 +179,7 @@ public final class GtsWindow extends KScreen {
 
 		// top bar: tabs, balance, close
 		int tx = m + 44;
-		String[] names = {"Browse", "My listings", "Sell", "Recent"};
+		String[] names = {"Browse", "My listings", "Sell", "Recent", "Offers"};
 		for (int i = 0; i < names.length; i++) {
 			int t = i;
 			Button b = root.add(new Button(names[i], () -> switchTab(t)).activeWhen(() -> tab == t));
@@ -180,11 +196,18 @@ public final class GtsWindow extends KScreen {
 			int box = pc == null ? 0 : pc.box(), boxes = pc == null ? 1 : pc.boxCount();
 			root.add(new Button(Icon.ARROW_LEFT, () -> pcBox(box - 1)).enabledWhen(() -> box > 0).tip("Previous box")).bounds(rx, ry, 16, 16);
 			root.add(new Button(Icon.ARROW_RIGHT, () -> pcBox(box + 1)).enabledWhen(() -> box + 1 < boxes).tip("Next box")).bounds(rx + 70, ry, 16, 16);
-		} else if (tab == TAB_RECENT) {
-			Button sold = root.add(new Button("Sold", () -> setView(Gts.VIEW_SOLD)).activeWhen(() -> st() != null && st().view() == Gts.VIEW_SOLD));
-			sold.bounds(rx, ry, sold.preferredWidth() + 6, 16);
-			Button bought = root.add(new Button("Bought", () -> setView(Gts.VIEW_BOUGHT)).activeWhen(() -> st() != null && st().view() == Gts.VIEW_BOUGHT));
-			bought.bounds(rx + sold.w + 4, ry, bought.preferredWidth() + 6, 16);
+		} else if (tab == TAB_RECENT || tab == TAB_MINE || tab == TAB_OFFERS) {
+			String[] sub = tab == TAB_RECENT ? new String[] {"Sold", "Bought"} : tab == TAB_MINE ? new String[] {"Active", "Expired"}
+				: new String[] {"Received", "Sent"};
+			int[] views = tab == TAB_RECENT ? new int[] {Gts.VIEW_SOLD, Gts.VIEW_BOUGHT} : tab == TAB_MINE ? new int[] {Gts.VIEW_MINE, Gts.VIEW_EXPIRED}
+				: new int[] {Gts.VIEW_RECEIVED, Gts.VIEW_SENT};
+			int bx = rx;
+			for (int i = 0; i < 2; i++) {
+				int v = views[i];
+				Button b = root.add(new Button(sub[i], () -> setView(v)).activeWhen(() -> view() == v));
+				b.bounds(bx, ry, b.preferredWidth() + 6, 16);
+				bx += b.w + 4;
+			}
 		} else if (tab == TAB_BROWSE) {
 			int sw = Math.max(70, Math.min(130, leftW / 3));
 			search = root.add(new TextBox(this, queryDraft, 40).placeholder("Search Pokemon"));
@@ -240,14 +263,40 @@ public final class GtsWindow extends KScreen {
 			Button list = root.add(new Button("List", this::askList).style(Button.Style.ACCENT)
 				.enabledWhen(() -> selPc() != null && Gts.parsePrice(priceDraft) >= Gts.MIN_PRICE && !pending()));
 			list.bounds(stageX + stageW - 6 - 70, by + 2, 70, 16);
-		} else if (tab == TAB_BROWSE) {
-			Button buy = root.add(new Button("Buy", this::askBuy).style(Button.Style.ACCENT).enabledWhen(() -> sel() != null && !pending() && !mine(sel())));
-			buy.tip("Buy this Pokemon (asks once)");
-			buy.bounds(stageX + stageW - 6 - 70, by + 2, 70, 16);
-		} else if (tab == TAB_MINE) {
-			Button back = root.add(new Button("Take back", this::askTakeBack).enabledWhen(() -> sel() != null && !pending()));
-			back.tip("Take the Pokemon back from the GTS (asks once)");
-			back.bounds(stageX + stageW - 6 - 80, by + 2, 80, 16);
+		} else {
+			// the actions of the listing view the server shows (right to left)
+			int bx = stageX + stageW - 6;
+			int v = view();
+			List<Button> acts = new ArrayList<>();
+			if (v == Gts.VIEW_BROWSE) {
+				acts.add(new Button("Buy", this::askBuy).style(Button.Style.ACCENT).enabledWhen(() -> sel() != null && !pending() && !mine(sel()))
+					.tip("Buy this Pokemon (asks once)"));
+				acts.add(new Button("Offer", () -> askPrice("Make an offer", Gts.OFFER, "Offer", sel() == null ? 0 : sel().price()))
+					.enabledWhen(() -> sel() != null && sel().allowOffers() && !mine(sel()) && !pending())
+					.tip("Offer the seller a price of your own (only where the seller allows offers)"));
+			} else if (v == Gts.VIEW_MINE) {
+				acts.add(new Button("Take back", this::askTakeBack).enabledWhen(() -> sel() != null && !pending())
+					.tip("Take the Pokemon back from the GTS (asks once)"));
+			} else if (v == Gts.VIEW_EXPIRED) {
+				acts.add(new Button("Relist", () -> askPrice("Relist", Gts.RELIST, "Relist", sel() == null ? 0 : sel().price()))
+					.style(Button.Style.ACCENT).enabledWhen(() -> sel() != null && !pending()).tip("Put it on the GTS again, with a new price if you like"));
+				acts.add(new Button("Take back", this::askTakeBack).enabledWhen(() -> sel() != null && !pending())
+					.tip("Take the Pokemon back to your PC"));
+			} else if (v == Gts.VIEW_RECEIVED) {
+				acts.add(new Button("Accept", () -> askDeal(Gts.ACCEPT)).style(Button.Style.ACCENT).enabledWhen(() -> sel() != null && !pending())
+					.tip("Sell for the offered price (asks once)"));
+				acts.add(new Button("Decline", () -> askDeal(Gts.DECLINE)).enabledWhen(() -> sel() != null && !pending()).tip("Say no to this offer"));
+			} else if (v == Gts.VIEW_SENT) {
+				acts.add(new Button("Retract", () -> askDeal(Gts.RETRACT)).enabledWhen(() -> sel() != null && !pending())
+					.tip("Take your offer back"));
+			}
+			for (Button b : acts) {
+				int bw = Math.max(64, b.preferredWidth() + 8);
+				bx -= bw;
+				root.add(b).bounds(bx, by + 2, bw, 16);
+				bx -= 4;
+			}
+			actionsW = stageX + stageW - 6 - bx;
 		}
 	}
 
@@ -288,7 +337,7 @@ public final class GtsWindow extends KScreen {
 			rebuild();
 			return;
 		}
-		int view = t == TAB_MINE ? Gts.VIEW_MINE : t == TAB_RECENT ? Gts.VIEW_SOLD : Gts.VIEW_BROWSE;
+		int view = t == TAB_MINE ? Gts.VIEW_MINE : t == TAB_RECENT ? Gts.VIEW_SOLD : t == TAB_OFFERS ? Gts.VIEW_RECEIVED : Gts.VIEW_BROWSE;
 		if (tab == TAB_SELL) { // back from the PC: the server returns to its list first
 			Gts.PcState pc = Gts.pcState();
 			Gts.send(s, Gts.REFRESH, s.page(), s.view(), s.query(), s.filters(), s.sort(), null, null, 0, pc);
@@ -314,7 +363,7 @@ public final class GtsWindow extends KScreen {
 	void page(int d) {
 		Gts.State s = st();
 		if (s == null) return;
-		Gts.send(s, Gts.PAGE, Math.max(0, s.page() + d), s.view(), s.query(), s.filters(), s.sort(), null, null, 0, null);
+		Gts.send(s, Gts.PAGE, Math.max(1, s.page() + d), s.view(), s.query(), s.filters(), s.sort(), null, null, 0, null);
 		sent();
 	}
 
@@ -402,8 +451,7 @@ public final class GtsWindow extends KScreen {
 		Gts.Listing l = sel();
 		if (l == null) return;
 		openPopup(Dialogs.confirm("Take back listing", "The listing leaves the GTS.", l.mon().name() + " goes back to you.", "Take back", () -> {
-			Gts.State s = st();
-			Gts.send(s, Gts.REMOVE, s.page(), s.view(), s.query(), s.filters(), s.sort(), l.id(), null, 0, null);
+			Gts.deal(st(), Gts.REMOVE, l, 0);
 			sent();
 		}));
 	}
@@ -413,6 +461,120 @@ public final class GtsWindow extends KScreen {
 		long pr = Gts.parsePrice(priceDraft);
 		if (p == null || pr < Gts.MIN_PRICE || pending()) return;
 		openPopup(new ListPopup(p, pr));
+	}
+
+	void askPrice(String title, int action, String verb, long start) {
+		Gts.Listing l = sel();
+		if (l == null || pending()) return;
+		openPopup(new PricePopup(title, action, verb, l, start));
+	}
+
+	void askDeal(int action) {
+		Gts.Listing l = sel();
+		if (l == null || pending()) return;
+		String what = action == Gts.ACCEPT ? "Accept offer" : action == Gts.DECLINE ? "Decline offer" : "Retract offer";
+		String text = action == Gts.ACCEPT ? l.mon().name() + " goes to " + (l.offerPlayer().isEmpty() ? "the buyer" : l.offerPlayer()) + " for "
+			+ Gts.money(l.offerPrice()) + "." : action == Gts.DECLINE ? "The offer of " + Gts.money(l.offerPrice()) + " is turned down."
+			: "Your offer of " + Gts.money(l.offerPrice()) + " is taken back.";
+		openPopup(new DealPopup(what, text, action, l));
+	}
+
+	final class DealPopup extends Popup {
+		final String text;
+		final int action;
+		final Gts.Listing l;
+
+		DealPopup(String title, String text, int action, Gts.Listing l) {
+			super(title);
+			this.text = text;
+			this.action = action;
+			this.l = l;
+			borderColor = action == Gts.ACCEPT ? Theme.ACCENT : Theme.PANEL_BORDER;
+			onEnter = this::go;
+		}
+
+		void go() {
+			Gts.deal(st(), action, l, 0);
+			sent();
+			close();
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			center(sw, sh, 240, 84);
+			add(new Button("Cancel", this::close)).bounds(x + w - 8 - 60 - 6 - 90, y + h - 24, 60, 16);
+			add(new Button(title.split(" ")[0], this::go).style(action == Gts.ACCEPT ? Button.Style.ACCENT : Button.Style.NORMAL))
+				.bounds(x + w - 8 - 90, y + h - 24, 90, 16);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			super.render(g, mx, my, delta);
+			int ty = contentY() + 4;
+			StringBuilder line = new StringBuilder();
+			for (String word : text.split(" ")) {
+				if (line.length() > 0 && Gfx.width(line + " " + word) > w - 20) {
+					Gfx.text(g, line.toString(), x + 10, ty, Theme.TEXT);
+					ty += 11;
+					line.setLength(0);
+				}
+				if (line.length() > 0) line.append(' ');
+				line.append(word);
+			}
+			if (line.length() > 0) Gfx.text(g, line.toString(), x + 10, ty, Theme.TEXT);
+		}
+	}
+
+	final class PricePopup extends Popup {
+		final int action;
+		final String verb;
+		final Gts.Listing l;
+		TextBox box;
+		String draft;
+
+		PricePopup(String title, int action, String verb, Gts.Listing l, long start) {
+			super(title);
+			this.action = action;
+			this.verb = verb;
+			this.l = l;
+			this.draft = start > 0 ? String.valueOf(start) : "";
+			borderColor = Theme.ACCENT;
+			onEnter = this::go;
+		}
+
+		long price() {
+			return Gts.parsePrice(draft);
+		}
+
+		void go() {
+			long p = price();
+			if (p < Gts.MIN_PRICE) return;
+			Gts.deal(st(), action, l, p);
+			sent();
+			close();
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			center(sw, sh, 240, 104);
+			box = add(new TextBox(GtsWindow.this, draft, 14).placeholder("e.g. 150k"));
+			box.onChange(t -> draft = t);
+			box.onEnter = this::go;
+			box.bounds(x + 62, contentY() + 22, 90, 16);
+			add(new Button("Cancel", this::close)).bounds(x + w - 8 - 60 - 6 - 90, y + h - 24, 60, 16);
+			add(new Button(verb, this::go).style(Button.Style.ACCENT).enabledWhen(() -> price() >= Gts.MIN_PRICE)).bounds(x + w - 8 - 90, y + h - 24, 90, 16);
+			focusText(box);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			super.render(g, mx, my, delta);
+			Models.drawAspects(g, l.mon().speciesId(), l.mon().aspects(), "price:" + l.id(), x + 8, contentY() + 2, 44, 1f, 0, false, 0);
+			Gfx.text(g, Gfx.trim(l.mon().name() + "  Lv " + l.mon().level() + "  ·  listed " + Gts.money(l.price()), w - 70), x + 62, contentY() + 6, Theme.WHITE);
+			long p = price();
+			Gfx.text(g, p >= Gts.MIN_PRICE ? "= " + Gts.money(p) : draft.isEmpty() ? "k = thousand, m = million" : p < 0 ? "Not a price"
+				: "At least " + Gts.money(Gts.MIN_PRICE), x + 158, contentY() + 26, p >= Gts.MIN_PRICE ? MONEY : p < 0 && !draft.isEmpty() ? Theme.DANGER : Theme.TEXT_MUTED);
+		}
 	}
 
 	// ------------------------------------------------------------------ popups
@@ -428,8 +590,7 @@ public final class GtsWindow extends KScreen {
 		}
 
 		void buy() {
-			Gts.State s = st();
-			Gts.send(s, Gts.BUY, s.page(), s.view(), s.query(), s.filters(), s.sort(), l.id(), null, 0, null);
+			Gts.deal(st(), Gts.BUY, l, 0);
 			sent();
 			close();
 		}
@@ -544,7 +705,8 @@ public final class GtsWindow extends KScreen {
 			int n = count();
 			if (n == 0) {
 				String t = tab == TAB_SELL ? (Gts.pcState() == null ? "Loading your PC..." : "No Pokemon to sell in this box")
-					: st() == null ? (System.currentTimeMillis() - openedAt > 4000 ? "No answer from the GTS: close and open it again" : "Connecting...") : tab == TAB_MINE ? "You have no listings" : tab == TAB_RECENT ? "Nothing here yet" : "No listings match";
+					: st() == null ? (System.currentTimeMillis() - openedAt > 4000 ? "No answer from the GTS: close and open it again" : "Connecting...") : tab == TAB_MINE ? (view() == Gts.VIEW_EXPIRED ? "No expired listings" : "You have no listings")
+					: tab == TAB_OFFERS ? (view() == Gts.VIEW_SENT ? "You sent no offers" : "No offers for you") : tab == TAB_RECENT ? "Nothing here yet" : "No listings match";
 				int tw = Gfx.width(t) + 12;
 				Gfx.fill(g, x + w / 2 - tw / 2, y + h / 2 - 8, tw, 16, DARK);
 				Gfx.textCentered(g, t, x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
@@ -571,7 +733,14 @@ public final class GtsWindow extends KScreen {
 					priceText = Gts.money(l.price());
 					isSel = l.id().equals(selected);
 					key = l.id().toString();
-					if (tab == TAB_MINE) {
+					if (tab == TAB_OFFERS && l.offerPrice() > 0) {
+						priceText = Gts.money(l.offerPrice());
+						corner = l.offerPlayer().isEmpty() ? null : Gfx.trim(l.offerPlayer(), cellW - 6);
+						cornerColor = Theme.ACCENT_LIGHT;
+					} else if (tab == TAB_MINE && l.offerCount() > 0 && view() == Gts.VIEW_MINE) {
+						corner = l.offerCount() + (l.offerCount() == 1 ? " offer" : " offers");
+						cornerColor = Theme.ACCENT_LIGHT;
+					} else if (tab == TAB_MINE) {
 						boolean expired = l.status().equalsIgnoreCase("EXPIRED") || l.expiresAt() > 0 && ms(l.expiresAt()) < System.currentTimeMillis();
 						corner = expired ? "Expired" : null;
 						cornerColor = Theme.CONFLICT;
@@ -598,7 +767,8 @@ public final class GtsWindow extends KScreen {
 				}
 				if (priceText != null) {
 					Gfx.fill(g, cx + 1, cy + cellH - 11, cellW - 2, 10, 0xA0000000);
-					if (Gfx.width(priceText) > cellW - 4) priceText = Gts.shortMoney(listings().get(i).price());
+					if (Gfx.width(priceText) > cellW - 4) priceText = Gts.shortMoney(tab == TAB_OFFERS && listings().get(i).offerPrice() > 0
+						? listings().get(i).offerPrice() : listings().get(i).price());
 					Gfx.textCentered(g, Gfx.trim(priceText, cellW - 2), cx + cellW / 2, cy + cellH - 10, MONEY);
 				}
 				if (corner != null) {
@@ -623,6 +793,7 @@ public final class GtsWindow extends KScreen {
 				lastClick = System.currentTimeMillis();
 			}
 			yaw = 0;
+			zoom = 1f;
 			return true;
 		}
 
@@ -666,6 +837,13 @@ public final class GtsWindow extends KScreen {
 
 	// ------------------------------------------------------------------ stage
 
+	/** "cobblemon:shadow_flame" -> "Shadow flame"; nothing -> "None". */
+	static String skinName(String id) {
+		if (id == null || id.isBlank() || id.equalsIgnoreCase("none") || id.equalsIgnoreCase("default")) return "None";
+		String t = id.substring(id.indexOf(':') + 1).replace('_', ' ').replace('-', ' ').trim();
+		return t.isEmpty() ? "None" : cap(t);
+	}
+
 	final class Stage extends Comp {
 		double lastX;
 		boolean drag;
@@ -679,7 +857,7 @@ public final class GtsWindow extends KScreen {
 		}
 
 		int infoH() {
-			return 4 * 11 + 8;
+			return 5 * 11 + 8;
 		}
 
 		@Override
@@ -719,9 +897,16 @@ public final class GtsWindow extends KScreen {
 			// model: the player turns it by dragging (never by itself)
 			int size = Math.min(w - 20, modelH());
 			int mx0 = x + (w - size) / 2, my0 = modelTop() + (modelH() - size) / 2;
-			Models.drawAspects(g, p.speciesId(), p.aspects(), "stage:" + key(), mx0, my0, size, 1f, yaw, true, delta);
+			g.enableScissor(x, modelTop(), x + w, modelTop() + modelH());
+			Models.drawAspects(g, p.speciesId(), p.aspects(), "stage:" + key(), mx0, my0, size, zoom, yaw, true, delta);
+			g.disableScissor();
+			if (Math.abs(zoom - 1f) > 0.01f) {
+				String z = Math.round(zoom * 100) + "%";
+				Gfx.fill(g, x + w - Gfx.width(z) - 10, modelTop() + 2, Gfx.width(z) + 6, 11, DARK);
+				Gfx.text(g, z, x + w - Gfx.width(z) - 7, modelTop() + 4, Theme.TEXT_MUTED);
+			}
 			if (!turned) {
-				String hint = "Drag to turn";
+				String hint = "Drag to turn  ·  scroll to zoom";
 				Gfx.fill(g, x + 4, modelTop() + modelH() - 12, Gfx.width(hint) + 6, 11, DARK);
 				Gfx.text(g, hint, x + 7, modelTop() + modelH() - 10, Theme.TEXT_MUTED);
 			}
@@ -736,10 +921,12 @@ public final class GtsWindow extends KScreen {
 			String whoLabel = tab == TAB_RECENT && l != null && !l.buyer().isEmpty() ? "Buyer" : "Seller";
 			Gts.PcMon pm = tab == TAB_SELL ? selPc() : null;
 			left = new String[][] {{l == null ? "Place" : whoLabel, l != null ? who : pm != null ? "Box " + (pm.box() + 1) + ", slot " + (pm.slot() + 1) : "-"}, {"Nature", nat},
-				{"Ability", p.ability() + (p.hidden() ? " (HA)" : "")}, {"Size", String.format(Locale.ROOT, "%.2fx", p.size())}};
+				{"Ability", p.ability() + (p.hidden() ? " (HA)" : "")}, {"Size", String.format(Locale.ROOT, "%.2fx", p.size())},
+				{"Skin", skinName(p.skin())}};
 			right = new String[][] {{"Held item", p.heldItem().isEmpty() ? "None" : p.heldItem()}, {"Ball", cap(p.ball())},
-				{"Neutered", p.neutered() ? "Yes" : "No"}, {"Gender", p.gender().isEmpty() ? "-" : cap(p.gender())}};
-			for (int i = 0; i < 4; i++) {
+				{"Neutered", p.neutered() ? "Yes" : "No"}, {"Gender", p.gender().isEmpty() ? "-" : cap(p.gender())},
+				{"Labels", p.labels().isEmpty() ? "None" : String.join(", ", p.labels().stream().map(GtsWindow::skinName).toList())}};
+			for (int i = 0; i < 5; i++) {
 				Draw.kv(g, left[i][0], left[i][1], c1, ry + i * 11, cw, i == 2 && p.hidden() ? Theme.ACCENT_LIGHT : Theme.TEXT);
 				Draw.kv(g, right[i][0], right[i][1], c2, ry + i * 11, cw, Theme.TEXT);
 			}
@@ -768,6 +955,15 @@ public final class GtsWindow extends KScreen {
 		@Override
 		public void release(double mx, double my, int button) {
 			drag = false;
+		}
+
+		@Override
+		public boolean scroll(double mx, double my, double amount) {
+			if (mx < x || mx >= x + w || my < modelTop() || my > modelTop() + modelH() || poke() == null) return false;
+			// calm steps, no animation: out to 40 %, in to 250 %
+			zoom = Math.max(0.4f, Math.min(2.5f, Math.round((zoom + (amount > 0 ? 0.1f : -0.1f)) * 10f) / 10f));
+			turned = true;
+			return true;
 		}
 
 		@Override
@@ -835,7 +1031,7 @@ public final class GtsWindow extends KScreen {
 		}
 		int fy = bodyY + bodyH - 15;
 		if (s != null && tab != TAB_SELL) {
-			Gfx.textCentered(g, "Page " + (s.page() + 1) + " / " + Math.max(1, s.pages()), leftX + leftW / 2, fy, Theme.TEXT);
+			Gfx.textCentered(g, "Page " + Math.max(1, s.page()) + " / " + Math.max(1, s.pages()), leftX + leftW / 2, fy, Theme.TEXT);
 			Gfx.text(g, Gfx.trim(viewName(s.view()), leftW / 2 - 60), leftX + 6, fy, Theme.TEXT_MUTED);
 		}
 		if (pending()) Gfx.text(g, "Waiting for the server...", leftX + 6, fy, Theme.ACCENT_LIGHT);
@@ -873,14 +1069,17 @@ public final class GtsWindow extends KScreen {
 			g.getMatrices().push();
 			g.getMatrices().translate(stageX + 8, by + 3, 0);
 			g.getMatrices().scale(1.5f, 1.5f, 1f);
-			Gfx.text(g, Gts.money(l.price()), 0, 0, MONEY);
+			boolean offerView = s != null && (s.view() == Gts.VIEW_SENT || s.view() == Gts.VIEW_RECEIVED) && l.offerPrice() > 0;
+			Gfx.text(g, Gts.money(offerView ? l.offerPrice() : l.price()), 0, 0, MONEY);
 			g.getMatrices().pop();
-			String info = tab == TAB_RECENT && l.purchasedAt() != null ? (s != null && s.view() == Gts.VIEW_SOLD ? "sold " : "bought ")
+			String info = offerView ? (l.offerPlayer().isEmpty() ? "" : "from " + l.offerPlayer() + " · ") + "listed " + Gts.shortMoney(l.price())
+				: tab == TAB_RECENT && l.purchasedAt() != null ? (s != null && s.view() == Gts.VIEW_SOLD ? "sold " : "bought ")
 				+ Gts.span(System.currentTimeMillis() - ms(l.purchasedAt())) + " ago"
 				: l.expiresAt() > 0 ? "ends in " + Gts.span(ms(l.expiresAt()) - System.currentTimeMillis()) : "";
-			int iw = Gfx.width(info);
-			int right = stageX + stageW - (tab == TAB_RECENT ? 6 : 6 + 84);
-			Gfx.text(g, info, right - iw, by + 6, Theme.TEXT_MUTED);
+			int left = stageX + 8 + Math.round(Gfx.width(Gts.money(offerView ? l.offerPrice() : l.price())) * 1.5f) + 8;
+			int right = stageX + stageW - (tab == TAB_RECENT ? 6 : 6 + actionsW);
+			info = Gfx.trim(info, Math.max(0, right - left));
+			Gfx.text(g, info, right - Gfx.width(info), by + 6, Theme.TEXT_MUTED);
 		}
 	}
 
@@ -919,6 +1118,9 @@ public final class GtsWindow extends KScreen {
 			case Gts.VIEW_MINE -> "My listings";
 			case Gts.VIEW_SOLD -> "Sold";
 			case Gts.VIEW_BOUGHT -> "Bought";
+			case Gts.VIEW_EXPIRED -> "Expired";
+			case Gts.VIEW_SENT -> "Offers you sent";
+			case Gts.VIEW_RECEIVED -> "Offers for you";
 			default -> "All listings";
 		};
 	}
@@ -935,7 +1137,7 @@ public final class GtsWindow extends KScreen {
 		if (s.revision() != seenRev) {
 			seenRev = s.revision();
 			if (tab == TAB_SELL && sellStartRev >= 0 && s.revision() > sellStartRev && wantView < 0) { // listed: back to the lists
-				tab = s.view() == Gts.VIEW_MINE ? TAB_MINE : s.view() >= Gts.VIEW_SOLD ? TAB_RECENT : TAB_BROWSE;
+				tab = tabOf(s.view());
 				sellStartRev = -1;
 				priceDraft = "";
 				selectedPc = null;
@@ -946,7 +1148,7 @@ public final class GtsWindow extends KScreen {
 				if (s.view() != v) setView(v);
 				else rebuild();
 			} else if (tab != TAB_SELL) {
-				int t = s.view() == Gts.VIEW_MINE ? TAB_MINE : s.view() >= Gts.VIEW_SOLD ? TAB_RECENT : TAB_BROWSE;
+				int t = tabOf(s.view());
 				if (t != tab) {
 					tab = t;
 					rebuild();
@@ -1051,6 +1253,11 @@ public final class GtsWindow extends KScreen {
 		return new int[] {stageX + stageW / 2, bodyY + 22 + (bodyH - 30 - 22 - 52) / 2};
 	}
 
+	public float benchZoom(double amount) {
+		for (Comp c : root.children) if (c instanceof Stage st) st.scroll(st.x + st.w / 2.0, st.modelTop() + st.modelH() / 2.0, amount);
+		return zoom;
+	}
+
 	public float benchYawNow() {
 		return yaw;
 	}
@@ -1065,6 +1272,20 @@ public final class GtsWindow extends KScreen {
 
 	public void benchFocusSearch() {
 		if (search != null) search.focus();
+	}
+
+	public void benchAskDeal(int action) {
+		askDeal(action);
+	}
+
+	public void benchAskPrice(int action) {
+		askPrice("Bench", action, "Go", sel() == null ? 0 : sel().price());
+	}
+
+	public String benchButtons() {
+		StringBuilder b = new StringBuilder();
+		for (Comp c : root.children) if (c instanceof Button bt && bt.label != null && c.y > bodyY + bodyH - 30) b.append(bt.label).append(' ');
+		return b.toString().trim();
 	}
 
 	public void benchBuy() {

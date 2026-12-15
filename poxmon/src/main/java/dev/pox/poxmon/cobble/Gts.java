@@ -20,8 +20,8 @@ public final class Gts {
 	static final String SELL_FLOW = PKG + "gui.gts.GtsSellPcFlow";
 
 	public static final int CLOSE = 0, REFRESH = 1, PAGE = 2, SET_QUERY = 3, SET_FILTERS = 4, SET_SORT = 5, SET_VIEW = 6, BUY = 7,
-		REMOVE = 8, OPEN_SELL = 9, LIST = 10, PC_BOX = 11;
-	public static final int VIEW_BROWSE = 0, VIEW_MINE = 1, VIEW_SOLD = 2, VIEW_BOUGHT = 3;
+		REMOVE = 8, OPEN_SELL = 9, LIST = 10, PC_BOX = 11, RELIST = 12, OFFER = 13, ACCEPT = 14, DECLINE = 15, RETRACT = 16;
+	public static final int VIEW_BROWSE = 0, VIEW_MINE = 1, VIEW_SOLD = 2, VIEW_BOUGHT = 3, VIEW_EXPIRED = 4, VIEW_SENT = 5, VIEW_RECEIVED = 6;
 
 	/** Filter ids and names, as the server's own GTS window has them. */
 	public static final int[] FILTER_IDS = {1, 3, 2, 6, 4, 13, 5, 7, 8, 9, 10, 11, 12};
@@ -54,7 +54,11 @@ public final class Gts {
 	}
 
 	public record Listing(UUID id, Poke mon, long price, long createdAt, long expiresAt, Long purchasedAt, String seller, String buyer,
-		String status) {}
+		String status, boolean allowOffers, boolean own, int offerCount, UUID offerId, long offerPrice, String offerPlayer) {
+		public Listing(UUID id, Poke mon, long price, long createdAt, long expiresAt, Long purchasedAt, String seller, String buyer, String status) {
+			this(id, mon, price, createdAt, expiresAt, purchasedAt, seller, buyer, status, false, false, 0, null, 0, "");
+		}
+	}
 
 	public record State(UUID session, long revision, boolean active, boolean processing, int view, int page, int pages,
 		boolean hasPrev, boolean hasNext, List<Integer> filters, int sort, String query, List<Listing> listings, String message,
@@ -184,18 +188,28 @@ public final class Gts {
 	/** Sends one action with the state's session / revision (or the PC state's for selling). */
 	public static boolean send(State st, int action, int page, int view, String query, List<Integer> filters, int sort, UUID listing,
 		UUID pokemon, long price, PcState pc) {
+		return send(st, action, page, view, query, filters, sort, listing, pokemon, price, pc, null);
+	}
+
+	/** An action about one listing (buy, take back, relist, offer, accept, decline, retract), like the server's own window sends it. */
+	public static boolean deal(State st, int action, Listing l, long price) {
+		return st != null && send(st, action, st.page(), st.view(), st.query(), st.filters(), st.sort(), l.id(), null, price, null, l.offerId());
+	}
+
+	public static boolean send(State st, int action, int page, int view, String query, List<Integer> filters, int sort, UUID listing,
+		UUID pokemon, long price, PcState pc, UUID offer) {
 		if (st == null) return false;
 		UUID session = pc != null ? pc.session() : st.session();
 		long rev = pc != null ? pc.revision() : st.revision();
 		String line = action + " page=" + page + " view=" + view + " q=" + query + " f=" + filters + " sort=" + sort
-			+ (listing != null ? " listing" : "") + (pokemon != null ? " mon" : "") + (price > 0 ? " price=" + price : "");
+			+ (listing != null ? " listing" : "") + (pokemon != null ? " mon" : "") + (price > 0 ? " price=" + price : "") + (offer != null ? " offer" : "");
 		SENT.add(line);
 		if (fake != null) return true;
 		dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: send {} (session {} rev {})", line, session, rev);
 		String q = query == null ? "" : query;
 		List<Integer> f = filters == null ? List.of() : filters;
 		// the server's newer client (2026-12-15) added "allow offers" and an offer id; older ones have 11 fields
-		Object p = makeAny(session, rev, action, page, view, q, f, sort, listing, pokemon, price, Boolean.FALSE, null);
+		Object p = makeAny(session, rev, action, page, view, q, f, sort, listing, pokemon, price, Boolean.FALSE, offer);
 		if (p == null) p = makeAny(session, rev, action, page, view, q, f, sort, listing, pokemon, price);
 		if (p == null) {
 			diag();
@@ -296,10 +310,13 @@ public final class Gts {
 	}
 
 	static Listing readListing(Object l) {
+		boolean newer = has(l, "getOfferId");
 		Object pa = R.call(l, "getPurchasedAt");
 		return new Listing((UUID) R.call(l, "getId"), readMon(R.call(l, "getPokemon")), lng(R.call(l, "getPrice")),
 			lng(R.call(l, "getCreatedAt")), lng(R.call(l, "getExpiresAt")), pa instanceof Number n ? n.longValue() : null,
-			R.str(R.call(l, "getSellerName")), R.str(R.call(l, "getBuyerName")), R.str(R.call(l, "getStatus")));
+			R.str(R.call(l, "getSellerName")), R.str(R.call(l, "getBuyerName")), R.str(R.call(l, "getStatus")),
+			newer && R.b(R.call(l, "getAllowOffers")), newer && R.b(R.call(l, "getOwnListing")), newer ? R.i(R.call(l, "getOfferCount"), 0) : 0,
+			newer ? (UUID) R.call(l, "getOfferId") : null, newer ? lng(R.call(l, "getOfferPrice")) : 0, newer ? R.str(R.call(l, "getOfferPlayer")) : "");
 	}
 
 	static Poke readMon(Object p) {
@@ -312,6 +329,16 @@ public final class Gts {
 			ints(R.call(p, "getIvs")), sum == null ? List.of() : ints(R.call(sum, "getEvs")), sum == null ? List.of() : ints(R.call(sum, "getFinalStats")),
 			sum == null ? -1 : R.i(R.call(sum, "getNatureIncreasedIndex"), -1), sum == null ? -1 : R.i(R.call(sum, "getNatureDecreasedIndex"), -1),
 			strs(R.call(p, "getMoves")), strs(R.call(p, "getLabels")), R.str(R.call(p, "getSkin")));
+	}
+
+	/** True when the server's client has this getter (newer clients have offers). */
+	static boolean has(Object o, String getter) {
+		try {
+			o.getClass().getMethod(getter);
+			return true;
+		} catch (Throwable t) {
+			return false;
+		}
 	}
 
 	static Iterable<?> iter(Object o) {
