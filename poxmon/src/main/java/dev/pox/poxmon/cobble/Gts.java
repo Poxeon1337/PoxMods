@@ -100,15 +100,52 @@ public final class Gts {
 			Field f = gtsScreen.getClass().getDeclaredField("internalTransition");
 			f.setAccessible(true);
 			f.setBoolean(gtsScreen, true);
-		} catch (Throwable ignored) {
+		} catch (Throwable t) {
+			dev.pox.poxmon.PoxMon.LOG.warn("PoxMon GTS: hand-over flag not set: {}", t.toString());
 		}
+		Object own = R.field(gtsScreen, "state");
+		if (own != null) kept = own;
+		Object latest = R.call(hooks(), "getLatestState$DeltaClient");
+		dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: took over the server's window (its state: {}; newest: {}; closed: {})",
+			own == null ? "none" : describe(own), latest == null ? "none" : describe(latest), lastClosed());
 		return R.call(gtsScreen, "getRootParent$DeltaClient");
 	}
+
+	/** The state the server's own screen held when PoxMon took over (used while the newest one is missing). */
+	static Object kept;
+	private static String lastLog = "";
 
 	public static State state() {
 		if (fake != null) return fake;
 		Object s = R.call(hooks(), "getLatestState$DeltaClient");
-		return s == null ? null : readState(s);
+		if (s != null) kept = s;
+		Object use = s != null ? s : kept;
+		String now = s != null ? "latest " + describe(s) : kept != null ? "kept " + describe(kept) + " (newest missing, closed=" + lastClosed() + ")" : "none";
+		if (!now.equals(lastLog)) {
+			lastLog = now;
+			dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: state {}", now);
+		}
+		return use == null ? null : readState(use);
+	}
+
+	static String describe(Object s) {
+		return "session=" + R.call(s, "getSessionId") + " rev=" + R.call(s, "getRevision") + " active=" + R.call(s, "getActive")
+			+ " view=" + R.call(s, "getView") + " listings=" + (R.call(s, "getListings") instanceof java.util.Collection<?> c ? c.size() : -1);
+	}
+
+	static Object lastClosed() {
+		try {
+			Field f = Class.forName(HOOKS).getDeclaredField("lastUserClosedSessionId");
+			f.setAccessible(true);
+			return f.get(null);
+		} catch (Throwable t) {
+			return "?";
+		}
+	}
+
+	/** Forgets the kept state (the window closed). */
+	public static void forget() {
+		kept = null;
 	}
 
 	public static PcState pcState() {
@@ -149,6 +186,7 @@ public final class Gts {
 			+ (listing != null ? " listing" : "") + (pokemon != null ? " mon" : "") + (price > 0 ? " price=" + price : "");
 		SENT.add(line);
 		if (fake != null) return true;
+		dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: send {} (session {} rev {})", line, session, rev);
 		Object p = R.make(PACKET, session, rev, action, page, view, query == null ? "" : query, filters == null ? List.of() : filters, sort,
 			listing, pokemon, price);
 		return p != null && R.b(R.call(hooks(), "send$DeltaClient", p));
@@ -161,7 +199,9 @@ public final class Gts {
 
 	/** Closes the session on the server (Esc in PoxMon's window). */
 	public static void close(State st) {
+		kept = null;
 		if (st == null) return;
+		dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: closed by the player (session {})", st.session());
 		SENT.add("close");
 		if (fake != null) return;
 		try {

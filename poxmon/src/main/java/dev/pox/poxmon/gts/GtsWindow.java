@@ -55,6 +55,8 @@ public final class GtsWindow extends KScreen {
 	int m, topY, leftX, leftW, gridY, gridH, rightX, rightW, ivW, stageX, stageW, bodyY, bodyH, cols, rows, cellW, cellH;
 	TextBox search, price;
 
+	long openedAt = System.currentTimeMillis();
+
 	private GtsWindow(Screen parent) {
 		super("GTS");
 		this.parent = parent;
@@ -536,7 +538,7 @@ public final class GtsWindow extends KScreen {
 			int n = count();
 			if (n == 0) {
 				String t = tab == TAB_SELL ? (Gts.pcState() == null ? "Loading your PC..." : "No Pokemon to sell in this box")
-					: st() == null ? "Connecting..." : tab == TAB_MINE ? "You have no listings" : tab == TAB_RECENT ? "Nothing here yet" : "No listings match";
+					: st() == null ? (System.currentTimeMillis() - openedAt > 4000 ? "No answer from the GTS: close and open it again" : "Connecting...") : tab == TAB_MINE ? "You have no listings" : tab == TAB_RECENT ? "Nothing here yet" : "No listings match";
 				int tw = Gfx.width(t) + 12;
 				Gfx.fill(g, x + w / 2 - tw / 2, y + h / 2 - 8, tw, 16, DARK);
 				Gfx.textCentered(g, t, x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
@@ -924,7 +926,9 @@ public final class GtsWindow extends KScreen {
 		Gts.State s = st();
 		if (s == null) return;
 		if (!s.active() && Gts.fake == null) { // the server ended the session
+			dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: the server ended the session");
 			current = null;
+			Gts.forget();
 			MinecraftClient.getInstance().setScreen(parent);
 			return;
 		}
