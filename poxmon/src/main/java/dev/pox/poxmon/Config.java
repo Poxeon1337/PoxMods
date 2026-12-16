@@ -61,6 +61,8 @@ public final class Config {
 	// GTS (owner 2026-12-15): PoxMon's window in place of the server's, and an own picture behind it
 	public boolean glassGts = true;
 	public String gtsBackground = "";
+	/** How much the GTS background covers the world behind it, 0-100 (owner 2026-12-16). */
+	public int gtsBackgroundOpacity = 100;
 
 	// research (owner 2026-12-14: Pokedex with research %, pinned Pokemon with their tasks on the HUD)
 	public boolean researchHud = true;

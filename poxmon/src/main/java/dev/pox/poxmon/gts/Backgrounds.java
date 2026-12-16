@@ -98,7 +98,12 @@ public final class Backgrounds {
 			rh = Math.round(texW / sa);
 			v = (texH - rh) / 2;
 		}
+		float a = Math.max(0, Math.min(100, Config.get().gtsBackgroundOpacity)) / 100f;
+		if (a <= 0.001f) return true;
+		com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+		g.setShaderColor(1f, 1f, 1f, a);
 		g.drawTexture(ID, 0, 0, w, h, u, v, rw, rh, texW, texH);
+		g.setShaderColor(1f, 1f, 1f, 1f);
 		return true;
 	}
 }

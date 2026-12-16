@@ -1001,8 +1001,21 @@ public final class GtsWindow extends KScreen {
 
 	@Override
 	protected void drawBackdrop(DrawContext g, float delta) {
-		if (Backgrounds.draw(g, width, height)) Gfx.fill(g, 0, 0, width, height, 0x300E0F12);
-		else Gfx.fill(g, 0, 0, width, height, SHELL);
+		// the opacity setting lets the world show through (the panels keep their own dark backing)
+		float a = Math.max(0, Math.min(100, Config.get().gtsBackgroundOpacity)) / 100f;
+		if (Backgrounds.draw(g, width, height)) Gfx.fill(g, 0, 0, width, height, Math.round(0x30 * a) << 24 | 0x0E0F12);
+		else Gfx.fill(g, 0, 0, width, height, Math.round(0x40 * a) << 24 | 0x0E0F12);
+	}
+
+	@Override
+	protected void renderOverlay(DrawContext g, int mx, int my, float delta) {
+		benchOverlayFrames++;
+		if (!popups.isEmpty()) benchPopupFrames++;
+		// the 3D models of the cards reach far towards the camera: without this they poke through an open popup
+		if (!popups.isEmpty() && benchDepthFix) {
+			g.draw();
+			com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
+		}
 	}
 
 	@Override
@@ -1251,6 +1264,28 @@ public final class GtsWindow extends KScreen {
 
 	public int[] benchStageCenter() {
 		return new int[] {stageX + stageW / 2, bodyY + 22 + (bodyH - 30 - 22 - 52) / 2};
+	}
+
+	public static boolean benchDepthFix = true;
+	public static int benchOverlayFrames, benchPopupFrames;
+	public static String benchError = "";
+
+	@Override
+	public void render(DrawContext g, int mx, int my, float delta) {
+		try {
+			super.render(g, mx, my, delta);
+		} catch (Throwable t) {
+			if (benchError.isEmpty()) {
+				benchError = t.toString();
+				dev.pox.poxmon.PoxMon.LOG.warn("PoxMon GTS: drawing failed", t);
+			}
+		}
+	}
+
+	public String benchPopup() {
+		if (popups.isEmpty()) return "none";
+		Popup p = popups.get(popups.size() - 1);
+		return p.getClass().getSimpleName() + " " + p.x + "," + p.y + " " + p.w + "x" + p.h + " of " + width + "x" + height;
 	}
 
 	public float benchZoom(double amount) {

@@ -3,6 +3,7 @@ package dev.pox.poxmon.screen;
 import dev.pox.poxmon.Config;
 import dev.pox.poxmon.ui.Button;
 import dev.pox.poxmon.ui.Icon;
+import dev.pox.poxmon.ui.Slider;
 import dev.pox.poxmon.ui.Panel;
 import dev.pox.poxmon.ui.Switch;
 import net.minecraft.client.gui.screen.Screen;
@@ -107,6 +108,12 @@ public final class SettingsScreen extends Base {
 				.bounds(bx, s.cy + 2, bw - 4 - 90, 16);
 			root.add(new Button("Open folder", dev.pox.poxmon.gts.Backgrounds::openFolder).withIcon(Icon.FOLDER)
 				.tip("Put PNG pictures here, then pick one with the button on the left")).bounds(bx + bw - 90, s.cy + 2, 90, 16);
+			s.cy += 22;
+			Slider op = root.add(new Slider("Background opacity", 0, 100, 5, () -> c.gtsBackgroundOpacity, v -> c.gtsBackgroundOpacity = (int) Math.round(v))
+				.fmt(v -> Math.round(v) + "%"));
+			op.onRelease = c::save;
+			op.tip("Lower it to see the world behind the GTS; the panels stay darkened");
+			op.bounds(bx, s.cy + 2, bw - 4, 16);
 			s.cy += 22;
 		}
 		s.end();
