@@ -1219,7 +1219,10 @@ public class BookScreen extends Screen implements Pages.Actions {
 		} catch (Exception e) {
 			no = 0;
 		}
-		int variant = Math.floorMod((int) (worldSeed() * 31 + no * 7L + 3), 10);
+		// one paper per sheet: the right page n and, on its back, the left page n + 1 (owner 2026-12-16: a dog-ear has
+		// to show on both sides of the sheet), chosen by the right page's number
+		int sheet = left ? no - 1 : no;
+		int variant = Math.floorMod((int) (worldSeed() * 31 + sheet * 7L + 3), 10);
 		return theme.tex((left ? "page_left_" : "page_right_") + variant);
 	}
 

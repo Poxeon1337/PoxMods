@@ -607,82 +607,79 @@ public final class Pages {
 
 	// ------------------------------------------------------------------ the day's way, drawn in ink
 
-	private void dayMap(LocalDate day, Store.Day info, List<Entry> es, String cont) {
-		// the dimension with the longest way
-		String dim = null;
-		int best = 0;
-		for (var en : info.route.entrySet()) {
-			int n = 0;
-			for (int v : en.getValue()) if (v != Integer.MIN_VALUE) n++;
-			if (n > best) {
-				best = n;
-				dim = en.getKey();
-			}
+	/** One world's way on a day: its points (x, z pairs, MIN_VALUE = a break) and their box. */
+	private record Way(String dim, List<Integer> r, int n, int minX, int maxX, int minZ, int maxZ) {
+		int spanX() {
+			return Math.max(16, maxX - minX);
 		}
-		if (dim == null || best < 8) return;
-		List<Integer> r = info.route.get(dim);
-		int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+
+		int spanZ() {
+			return Math.max(16, maxZ - minZ);
+		}
+	}
+
+	/** The way in one world, or null when it is too short to draw (under 8 points, or hardly moved). */
+	private static Way way(String dim, List<Integer> r) {
+		if (r == null) return null;
+		int n = 0, minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
 		for (int i = 0; i + 1 < r.size(); i += 2) {
 			if (r.get(i) == Integer.MIN_VALUE) continue;
+			n++;
 			minX = Math.min(minX, r.get(i));
 			maxX = Math.max(maxX, r.get(i));
 			minZ = Math.min(minZ, r.get(i + 1));
 			maxZ = Math.max(maxZ, r.get(i + 1));
 		}
-		if (maxX - minX < 24 && maxZ - minZ < 24) return; // hardly moved: no map
+		if (n < 8 || (maxX - minX < 24 && maxZ - minZ < 24)) return null;
+		return new Way(dim, r, n, minX, maxX, minZ, maxZ);
+	}
+
+	/**
+	 * The day's way in every world the player travelled in (owner 2026-12-16): the longest one big, the others as small
+	 * taped notes below it, two in a row.
+	 */
+	private void dayMap(LocalDate day, Store.Day info, List<Entry> es, String cont) {
+		List<Way> ways = new ArrayList<>();
+		for (var en : info.route.entrySet()) {
+			Way w = way(en.getKey(), en.getValue());
+			if (w != null) ways.add(w);
+		}
+		if (ways.isEmpty()) return;
+		ways.sort((u, v) -> Integer.compare(v.n(), u.n()));
+		bigWay(day, ways.get(0), es, cont);
+		float gap = 8, nw = (innerW() - gap) / 2f, nh = Math.min(nw * 0.86f, 96);
+		for (int i = 1; i < ways.size(); i += 2) {
+			room(nh + 10, cont, day, "day:" + day);
+			Page p = page();
+			float x0 = px(), y0 = y + 4;
+			y += nh + 10;
+			for (int k = 0; k < 2 && i + k < ways.size(); k++) {
+				Way w = ways.get(i + k);
+				float nx = x0 + k * (nw + gap);
+				long seed = day.toEpochDay() * 31 + w.dim().hashCode();
+				float tilt = (float) ((new java.util.Random(seed).nextFloat() - 0.5f) * 4.5f);
+				p.ops.add((g, th, hv) -> noteWay(g, th, w, es, seed, nx, y0, nw, nh, tilt));
+			}
+		}
+	}
+
+	private void bigWay(LocalDate day, Way w, List<Entry> es, String cont) {
 		float boxW = innerW(), boxH = Math.min(boxW * 0.8f, 130);
 		room(boxH + 22, cont, day, "day:" + day);
 		Page p = page();
 		float x0 = px(), y0 = y + 4;
 		y += boxH + 22;
-		int spanX = Math.max(16, maxX - minX), spanZ = Math.max(16, maxZ - minZ);
+		int spanX = w.spanX(), spanZ = w.spanZ();
 		float sc = Math.min((boxW - 16) / spanX, (boxH - 16) / spanZ);
 		float ox = x0 + (boxW - spanX * sc) / 2, oz = y0 + 12 + (boxH - 16 - spanZ * sc) / 2;
-		final int fMinX = minX, fMinZ = minZ;
-		final String fDim = dim;
 		// scale bar: a round number of blocks about a quarter of the box
 		int bar = niceBlocks(spanX / 4f);
 		Style it = theme.italic(), small = theme.small();
-		String head = "The way of the day" + (fDim.equals("minecraft:overworld") ? "" : " (" + Names.dimension(fDim) + ")");
+		String head = "The way of the day" + (w.dim().equals("minecraft:overworld") ? "" : " (" + Names.dimension(w.dim()) + ")");
 		long seed = day.toEpochDay();
 		p.ops.add((g, th, hv) -> {
 			Ink.draw(g, Ink.trim(head, it, (int) boxW), it, x0, y0 - 2, th.faded());
-			int ink = Quad.alpha(th.ink(), 0.85f);
-			// the way: a slightly shaky pen line, broken where the player jumped (portal, teleport)
-			java.util.Random rnd = new java.util.Random(seed);
-			float px0 = Float.NaN, pz0 = 0;
-			for (int i = 0; i + 1 < r.size(); i += 2) {
-				if (r.get(i) == Integer.MIN_VALUE) {
-					px0 = Float.NaN;
-					continue;
-				}
-				float px1 = ox + (r.get(i) - fMinX) * sc + (rnd.nextFloat() - 0.5f) * 0.6f;
-				float pz1 = oz + (r.get(i + 1) - fMinZ) * sc + (rnd.nextFloat() - 0.5f) * 0.6f;
-				if (!Float.isNaN(px0)) penLine(g, px0, pz0, px1, pz1, 0.9f, ink);
-				px0 = px1;
-				pz0 = pz1;
-			}
-			// start: a dot, end: a cross
-			int sx = -1;
-			for (int i = 0; i + 1 < r.size(); i += 2) if (r.get(i) != Integer.MIN_VALUE) { sx = i; break; }
-			int ex = -1;
-			for (int i = r.size() - 2; i >= 0; i -= 2) if (r.get(i) != Integer.MIN_VALUE) { ex = i; break; }
-			if (sx >= 0) {
-				float a0 = ox + (r.get(sx) - fMinX) * sc, b0 = oz + (r.get(sx + 1) - fMinZ) * sc;
-				g.fill((int) (a0 - 1.5f), (int) (b0 - 1.5f), (int) (a0 + 2), (int) (b0 + 2), th.ink());
-			}
-			if (ex >= 0) {
-				float a1 = ox + (r.get(ex) - fMinX) * sc, b1 = oz + (r.get(ex + 1) - fMinZ) * sc;
-				penLine(g, a1 - 3, b1 - 3, a1 + 3, b1 + 3, 1.1f, th.redInk());
-				penLine(g, a1 + 3, b1 - 3, a1 - 3, b1 + 3, 1.1f, th.redInk());
-			}
-			// what happened on the way
-			for (Entry e : es) {
-				if (!e.hasPos() || !fDim.equals(e.dim)) continue;
-				if (e.x < fMinX - 8 || e.x > fMinX + spanX + 8 || e.z < fMinZ - 8 || e.z > fMinZ + spanZ + 8) continue;
-				float ex1 = ox + (e.x - fMinX) * sc, ez1 = oz + (e.z - fMinZ) * sc;
-				symbol(g, th, symbol(e.kind()), ex1 - 3, ez1 - 3, 6, ink(e.kind()));
-			}
+			drawWay(g, th, w, es, seed, ox, oz, sc, 1f);
 			// north and the scale
 			Ink.draw(g, "N", small, x0 + boxW - 8, y0 + 10, th.faded());
 			penLine(g, x0 + boxW - 5.5f, y0 + 20, x0 + boxW - 5.5f, y0 + 27, 0.7f, th.faded());
@@ -693,6 +690,100 @@ public final class Pages {
 			penLine(g, x0 + bl, by - 2, x0 + bl, by + 2, 0.7f, th.faded());
 			Ink.draw(g, bar + " blocks", small, x0 + bl + 4, by - 4, th.faded());
 		});
+	}
+
+	/** A small note with the way in another world: a scrap of paper, a strip of tape, the world's name and the way. */
+	private static void noteWay(DrawContext g, Theme th, Way w, List<Entry> es, long seed, float x, float y, float nw, float nh, float tilt) {
+		var m = g.getMatrices();
+		m.push();
+		m.translate(x + nw / 2, y + nh / 2, 0);
+		m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(tilt));
+		m.translate(-nw / 2, -nh / 2, 0);
+		// shadow, paper (a piece out of the middle of a page, a little lighter), a thin worn edge
+		Quad.fill(g, 1.2f, 1.6f, nw + 1.2f, 1.6f, nw + 1.2f, nh + 1.6f, 1.2f, nh + 1.6f, 0x38000000);
+		float u0 = 0.18f + (Math.floorMod(seed, 7)) * 0.04f, v0 = 0.2f + (Math.floorMod(seed >> 3, 5)) * 0.08f;
+		Quad.rect(g, th.tex("page_right"), 0, 0, nw, nh, u0, v0, u0 + 0.32f, v0 + 0.32f * nh / nw * 480 / 680f, 0xFFFFF6E4);
+		int edge = Quad.alpha(th.faded(), 0.45f);
+		penLine(g, 0, 0, nw, 0, 0.5f, edge);
+		penLine(g, nw, 0, nw, nh, 0.5f, edge);
+		penLine(g, nw, nh, 0, nh, 0.5f, edge);
+		penLine(g, 0, nh, 0, 0, 0.5f, edge);
+		// the world's name and the way
+		Style it = th.italic(), small = th.small();
+		String name = Ink.trim(Names.dimension(w.dim()), it, (int) (nw - 10));
+		Ink.draw(g, name, it, (nw - Ink.width(name, it)) / 2f, 5, th.faded());
+		float top = 17, pad = 6, bh = nh - top - 12, bw = nw - 2 * pad;
+		int spanX = w.spanX(), spanZ = w.spanZ();
+		float sc = Math.min(bw / spanX, bh / spanZ);
+		float ox = pad + (bw - spanX * sc) / 2, oz = top + (bh - spanZ * sc) / 2;
+		drawWay(g, th, w, es, seed, ox, oz, sc, 0.75f);
+		// a short scale bar in the corner
+		int bar = niceBlocks(spanX / 3f);
+		float bl = bar * sc, by = nh - 6;
+		penLine(g, pad, by, pad + bl, by, 0.6f, th.faded());
+		penLine(g, pad, by - 1.5f, pad, by + 1.5f, 0.5f, th.faded());
+		penLine(g, pad + bl, by - 1.5f, pad + bl, by + 1.5f, 0.5f, th.faded());
+		var ms = g.getMatrices();
+		ms.push();
+		ms.translate(pad + bl + 3, by - 2.6f, 0);
+		ms.scale(0.7f, 0.7f, 1);
+		Ink.draw(g, bar + " blocks", small, 0, 0, th.faded());
+		ms.pop();
+		m.pop();
+		// tape over the top edge, a little crooked
+		Identifier t = Identifier.of("poxjournal", "textures/book/tape.png");
+		float tw = Math.max(20, nw * 0.34f), tht = tw / 3f;
+		m.push();
+		m.translate(x + nw / 2, y + nh / 2, 0);
+		m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(tilt));
+		m.translate(0, -nh / 2, 0);
+		m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees((Math.floorMod(seed, 2) == 0 ? 1 : -1) * 4));
+		Quad.rect(g, t, -tw / 2, -tht / 2, tw, tht, 0xFFFFFFFF);
+		m.pop();
+	}
+
+	/** The way itself in page units (origin ox / oz, sc page units per block), with start, end and what happened on it. */
+	private static void drawWay(DrawContext g, Theme th, Way w, List<Entry> es, long seed, float ox, float oz, float sc, float k) {
+		List<Integer> r = w.r();
+		int fMinX = w.minX(), fMinZ = w.minZ(), spanX = w.spanX(), spanZ = w.spanZ();
+		int ink = Quad.alpha(th.ink(), 0.85f);
+		// the way: a slightly shaky pen line, broken where the player jumped (portal, teleport)
+		java.util.Random rnd = new java.util.Random(seed);
+		float px0 = Float.NaN, pz0 = 0;
+		for (int i = 0; i + 1 < r.size(); i += 2) {
+			if (r.get(i) == Integer.MIN_VALUE) {
+				px0 = Float.NaN;
+				continue;
+			}
+			float px1 = ox + (r.get(i) - fMinX) * sc + (rnd.nextFloat() - 0.5f) * 0.6f * k;
+			float pz1 = oz + (r.get(i + 1) - fMinZ) * sc + (rnd.nextFloat() - 0.5f) * 0.6f * k;
+			if (!Float.isNaN(px0)) penLine(g, px0, pz0, px1, pz1, 0.9f * k, ink);
+			px0 = px1;
+			pz0 = pz1;
+		}
+		// start: a dot, end: a cross
+		int sx = -1;
+		for (int i = 0; i + 1 < r.size(); i += 2) if (r.get(i) != Integer.MIN_VALUE) { sx = i; break; }
+		int ex = -1;
+		for (int i = r.size() - 2; i >= 0; i -= 2) if (r.get(i) != Integer.MIN_VALUE) { ex = i; break; }
+		float d = 1.75f * k, c = 3 * k;
+		if (sx >= 0) {
+			float a0 = ox + (r.get(sx) - fMinX) * sc, b0 = oz + (r.get(sx + 1) - fMinZ) * sc;
+			Quad.fill(g, a0 - d, b0 - d, a0 + d, b0 - d, a0 + d, b0 + d, a0 - d, b0 + d, th.ink());
+		}
+		if (ex >= 0) {
+			float a1 = ox + (r.get(ex) - fMinX) * sc, b1 = oz + (r.get(ex + 1) - fMinZ) * sc;
+			penLine(g, a1 - c, b1 - c, a1 + c, b1 + c, 1.1f * k, th.redInk());
+			penLine(g, a1 + c, b1 - c, a1 - c, b1 + c, 1.1f * k, th.redInk());
+		}
+		// what happened on the way
+		float ss = 6 * k;
+		for (Entry e : es) {
+			if (!e.hasPos() || !w.dim().equals(e.dim)) continue;
+			if (e.x < fMinX - 8 || e.x > fMinX + spanX + 8 || e.z < fMinZ - 8 || e.z > fMinZ + spanZ + 8) continue;
+			float ex1 = ox + (e.x - fMinX) * sc, ez1 = oz + (e.z - fMinZ) * sc;
+			symbol(g, th, symbol(e.kind()), ex1 - ss / 2, ez1 - ss / 2, ss, ink(e.kind()));
+		}
 	}
 
 	static int niceBlocks(float v) {
