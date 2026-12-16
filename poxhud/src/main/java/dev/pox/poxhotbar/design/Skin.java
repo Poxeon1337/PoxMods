@@ -35,7 +35,8 @@ public final class Skin {
 		if (w <= 0 || h <= 0) return true;
 		int alpha = Math.round(255 * Math.max(0, Math.min(100, bg.opacity)) / 100f);
 		String corners = bg.corners == null ? "cut" : bg.corners;
-		int r = "round".equals(corners) ? 3 : "cut".equals(corners) ? 1 : 0;
+		int r = "round".equals(corners) ? Math.max(1, Math.min(Math.min(w, h) / 2, bg.radius)) : "cut".equals(corners) ? 1 : 0;
+		round = "round".equals(corners);
 		switch (bg.type) {
 			case "colour" -> rows(g, x, y, w, h, r, tl, tr, br, bl, scaleA(bg.color, alpha), scaleA(bg.color, alpha));
 			case "gradient" -> rows(g, x, y, w, h, r, tl, tr, br, bl, scaleA(bg.color, alpha), scaleA(bg.color2, alpha));
@@ -72,13 +73,15 @@ public final class Skin {
 		}
 	}
 
-	private static int inset(int r, int row) {
-		if (r == 1) return 1;
-		return switch (row) {
-			case 0 -> 2;
-			case 1 -> 1;
-			default -> 0;
-		};
+	/** true while drawing "round" corners (cut = 1 px corner) */
+	private static boolean round;
+
+	/** Pixels left out at a corner in a row (0 = top row) for radius r. */
+	static int inset(int r, int row) {
+		if (r <= 0 || row >= r) return 0;
+		if (!round || r == 1) return row == 0 ? 1 : 0;
+		double dy = r - row - 0.5;
+		return (int) Math.round(r - Math.sqrt(Math.max(0, r * (double) r - dy * dy)));
 	}
 
 	private static void image(DrawContext g, Design.Bg bg, int x, int y, int w, int h, int alpha) {
@@ -135,23 +138,19 @@ public final class Skin {
 	}
 
 	public static void outline(DrawContext g, int x, int y, int w, int h, int r, boolean tl, boolean tr, boolean br, boolean bl, int c) {
-		int a = r == 0 ? 0 : r == 1 ? 1 : 3;
+		int a = r;
 		g.fill(x + (tl ? a : 0), y, x + w - (tr ? a : 0), y + 1, c);
 		g.fill(x + (bl ? a : 0), y + h - 1, x + w - (br ? a : 0), y + h, c);
 		g.fill(x, y + (tl ? a : 0), x + 1, y + h - (bl ? a : 0), c);
 		g.fill(x + w - 1, y + (tr ? a : 0), x + w, y + h - (br ? a : 0), c);
-		if (r >= 2) {
-			if (tl) corner(g, x, y, 1, 1, c);
-			if (tr) corner(g, x + w - 1, y, -1, 1, c);
-			if (br) corner(g, x + w - 1, y + h - 1, -1, -1, c);
-			if (bl) corner(g, x, y + h - 1, 1, -1, c);
+		for (int k = 0; k < r; k++) {
+			int in = inset(r, k), prev = k == 0 ? r : inset(r, k - 1);
+			int from = in, to = Math.max(in + 1, prev);
+			if (tl) g.fill(x + from, y + k, x + to, y + k + 1, c);
+			if (tr) g.fill(x + w - to, y + k, x + w - from, y + k + 1, c);
+			if (bl) g.fill(x + from, y + h - 1 - k, x + to, y + h - k, c);
+			if (br) g.fill(x + w - to, y + h - 1 - k, x + w - from, y + h - k, c);
 		}
-	}
-
-	private static void corner(DrawContext g, int x, int y, int dx, int dy, int c) {
-		px(g, x + 2 * dx, y, c);
-		px(g, x + dx, y + dy, c);
-		px(g, x, y + 2 * dy, c);
 	}
 
 	private static void px(DrawContext g, int x, int y, int c) {

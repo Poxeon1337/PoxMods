@@ -242,7 +242,9 @@ public final class PartyHud {
 		ms.translate(0, 0, 500);   // text and icons above the portrait and the mask
 
 		boolean fainted = mon.fainted();
-		int label = fainted ? 0xFF969696 : (p.label | 0xFF000000);
+		dev.pox.poxhotbar.design.Design dsg = dev.pox.poxhotbar.design.Design.chosen();
+		dev.pox.poxhotbar.design.Design.Party own = dsg == null ? null : dsg.party;
+		int label = fainted ? 0xFF969696 : own != null ? own.name : (p.label | 0xFF000000);
 		// line 1: name
 		// long names first get a bit smaller (down to 0.5), only then shortened with ".."
 		String name = mon.name().getString();
@@ -253,7 +255,7 @@ public final class PartyHud {
 		text(g, tr, name, 27, 3 + (0.62f - nameScale) * 4, nameScale, label);
 		// line 2: level + gender, item + ball on the right
 		float lx = 27 + text(g, tr, "Lv", 27, 11.6f, 0.5f, 0xFFC8C8D2) + 0.8f;
-		lx += text(g, tr, String.valueOf(mon.level()), lx, 11f, 0.62f, 0xFFFFFFFF) + 1.5f;
+		lx += text(g, tr, String.valueOf(mon.level()), lx, 11f, 0.62f, own != null ? own.level : 0xFFFFFFFF) + 1.5f;
 		if ("MALE".equals(mon.gender())) text(g, tr, "♂", lx, 10.8f, 0.62f, 0xFF6EAAFF);
 		else if ("FEMALE".equals(mon.gender())) text(g, tr, "♀", lx, 10.8f, 0.62f, 0xFFFF78B4);
 		item(g, mon.ball(), 50.5f, 10f, 7f);
@@ -264,13 +266,13 @@ public final class PartyHud {
 		}
 		// line 3: HP bar (+ XP for the first one)
 		float hx = 27, hy = 19, hw = PartyArt.W - 27 - 4, hh = 3;
-		fill(g, hx, hy, hw, hh, 0x96000000);
+		fill(g, hx, hy, hw, hh, own != null ? own.track : 0x96000000);
 		float hp = mon.maxHp() > 0 ? Math.max(0, Math.min(1, mon.hp() / (float) mon.maxHp())) : 0;
-		int hc = hp > 0.5f ? 0xFF5AD76E : hp > 0.2f ? 0xFFF0C846 : 0xFFEB5046;
+		int hc = own != null ? (hp > 0.5f ? own.hpHigh : hp > 0.2f ? own.hpMid : own.hpLow) : hp > 0.5f ? 0xFF5AD76E : hp > 0.2f ? 0xFFF0C846 : 0xFFEB5046;
 		if (hp > 0) fill(g, hx, hy, Math.max(1, hw * hp), hh, hc);
 		if ((first ? mon.xp() > 0 : Config.partyXp && mon.level() < 100)) {
-			fill(g, hx, hy + hh + 0.6f, hw, 1.2f, 0x96000000);
-			fill(g, hx, hy + hh + 0.6f, hw * mon.xp(), 1.2f, 0xFF6EC8FF);
+			fill(g, hx, hy + hh + 0.6f, hw, 1.2f, own != null ? own.track : 0x96000000);
+			fill(g, hx, hy + hh + 0.6f, hw * mon.xp(), 1.2f, own != null ? own.xp : 0xFF6EC8FF);
 		}
 		// types: small colour marks on the left edge of the portrait (below the OUT / SHOULDER pill, above the status)
 		if (Config.partyTypes && mon.types() != null) {

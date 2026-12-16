@@ -41,7 +41,12 @@ public final class Art {
 	 * {@code (side + 2 * GLOW) * K} px square, white (tinted when drawn).
 	 */
 	public static DynTex slot(String shape, float side, float corner, float border) {
-		String key = "slot/" + shape + "/" + side + "/" + corner + "/" + border;
+		return slot(shape, side, corner, border, "inside");
+	}
+
+	/** Same with the border inside, centred on the edge or outside the shape. */
+	public static DynTex slot(String shape, float side, float corner, float border, String align) {
+		String key = "slot/" + shape + "/" + side + "/" + corner + "/" + border + "/" + align;
 		DynTex t = SHAPES.get(key);
 		if (t != null) return t;
 		int n = Math.round((side + 2 * GLOW) * K);
@@ -52,8 +57,11 @@ public final class Art {
 				float gx = (x + 0.5f - c) / K, gy = (y + 0.5f - c) / K;
 				float d = sdf(shape, gx, gy, half, corner); // GUI px, < 0 inside
 				float fill = clamp(0.5f - d * K);
-				float rim = clamp(0.5f - d * K) * clamp(0.5f + (d + border) * K);
-				float glow = d <= 0 ? 0 : (float) Math.pow(clamp(1f - d / GLOW), 2) * 0.8f;
+				float in = "outside".equals(align) ? 0 : "centre".equals(align) ? border / 2f : border;
+				float out = border - in;
+				float rim = clamp(0.5f - (d - out) * K) * clamp(0.5f + (d + in) * K);
+				float gd = d - out;
+				float glow = gd <= 0 ? 0 : (float) Math.pow(clamp(1f - gd / GLOW), 2) * 0.8f;
 				px[y * 3 * n + x] = white(fill);
 				px[y * 3 * n + n + x] = white(rim);
 				px[y * 3 * n + 2 * n + x] = white(glow);
@@ -94,6 +102,32 @@ public final class Art {
 		float qx = Math.abs(x) - (hx - r), qy = Math.abs(y) - (hy - r);
 		float out = (float) Math.hypot(Math.max(qx, 0), Math.max(qy, 0));
 		return out + Math.min(Math.max(qx, qy), 0) - r;
+	}
+
+	/**
+	 * Rounded bar piece for 3-slice drawing: width 2 * ceil(r) + 2 GUI px, height h, corner radius r (white). Returns
+	 * the texture; the caps are its left / right ceil(r) + 1 px, the middle column is stretched.
+	 */
+	public static DynTex bar(float h, float radius) {
+		float r = Math.max(0, Math.min(radius, h / 2f));
+		int cap = (int) Math.ceil(r) + 1;
+		String key = "bar/" + h + "/" + r;
+		DynTex t = SHAPES.get(key);
+		if (t != null) return t;
+		int w = 2 * cap * K, hh = Math.max(1, Math.round(h * K));
+		int[] px = new int[w * hh];
+		float hw = cap, hhalf = h / 2f;
+		for (int y = 0; y < hh; y++)
+			for (int x = 0; x < w; x++) {
+				float gx = (x + 0.5f) / K - hw, gy = (y + 0.5f) / K - hhalf;
+				float d = box(gx, gy, hw, hhalf, r);
+				px[y * w + x] = white(clamp(0.5f - d * K));
+			}
+		t = new DynTex("bar");
+		t.linear = true;
+		t.upload(px, w, hh);
+		SHAPES.put(key, t);
+		return t;
 	}
 
 	// ------------------------------------------------------------------ heart shapes

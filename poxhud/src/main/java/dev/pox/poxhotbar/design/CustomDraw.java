@@ -63,7 +63,7 @@ public final class CustomDraw {
 	private static DynTex shape(Design.Slots s, float side, float border) {
 		String sh = s.shape == null ? "rounded" : s.shape;
 		if (sh.equals("image")) sh = "rounded";
-		return Art.slot(sh, Math.round(side * 2) / 2f, s.corner, Math.max(0.5f, border));
+		return Art.slot(sh, Math.round(side * 2) / 2f, s.corner, Math.max(0.5f, border), s.borderAlign == null ? "inside" : s.borderAlign);
 	}
 
 	/** Own slot picture (shape "image"): drawn into the slot instead of the shape. True when drawn. */
@@ -86,10 +86,11 @@ public final class CustomDraw {
 	 */
 	public static float heart(DrawContext g, Design d, Design.Heart h, float cx, float cy, float level, int state, boolean low, float pulse) {
 		float size = Art.HEART * Math.max(50, Math.min(200, h.size)) / 100f;
+		float sw = size * Math.max(50, Math.min(200, h.width)) / 100f, sh = size * Math.max(50, Math.min(200, h.height)) / 100f;
 		level = Math.max(0, Math.min(1, level));
 		// ring
 		if (h.ring) {
-			DynTex r = Art.slot("circle", Math.round(size * 1.15f), 0, 1f);
+			DynTex r = Art.slot("circle", Math.round(Math.max(sw, sh) * 1.15f), 0, 1f);
 			int n = r.height();
 			float gs = n / (float) Art.K;
 			int rc = low ? Col.lerp(h.fill, 0xFFFF5050, 0.5f + 0.5f * pulse) : h.fill;
@@ -97,44 +98,43 @@ public final class CustomDraw {
 			if (low) Tint.draw(g, r, Col.withAlpha(0xFFFF5050, Math.round(120 * pulse)), cx - gs / 2f, cy - gs / 2f, gs, gs, 2 * n, 0, n, n);
 		}
 		String shape = h.shape == null ? "drawing" : h.shape;
+		float px = cx - sw / 2f, py = cy - sh / 2f;
 		switch (shape) {
 			case "drawing" -> {
 				DynTex t = Art.pixelHeart(d);
-				float px = cx - size / 2f, py = cy - size / 2f;
 				int u = state * Art.PIX;
-				Tint.draw(g, t, 0xB0303030, px, py, size, size, u, 0, Art.PIX, Art.PIX);
-				crop(g, t, 0xFFFFFFFF, px, py, size, size, u, 0, Art.PIX, Art.PIX, level);
+				Tint.draw(g, t, 0xB0303030, px, py, sw, sh, u, 0, Art.PIX, Art.PIX);
+				crop(g, t, 0xFFFFFFFF, px, py, sw, sh, u, 0, Art.PIX, Art.PIX, level);
 			}
 			case "image" -> {
 				Art.Pic t = h.image == null || h.image.isEmpty() ? null : Art.pic(d.folder().resolve(h.image), true);
 				if (t == null || !t.tex.ready()) {
-					drawShape(g, "heart", h, cx, cy, size, level, state, low, pulse);
+					drawShape(g, "heart", h, cx, cy, sw, sh, level, state, low, pulse);
 				} else {
-					float px = cx - size / 2f, py = cy - size / 2f;
-					Tint.draw(g, t.tex, 0xB0303030, px, py, size, size, t.u(), t.v(), t.w, t.h);
-					crop(g, t.tex, stateTint(0xFFFFFFFF, state), px, py, size, size, t.u(), t.v(), t.w, t.h, level);
+					Tint.draw(g, t.tex, 0xB0303030, px, py, sw, sh, t.u(), t.v(), t.w, t.h);
+					crop(g, t.tex, stateTint(0xFFFFFFFF, state), px, py, sw, sh, t.u(), t.v(), t.w, t.h, level);
 				}
 			}
-			default -> drawShape(g, shape, h, cx, cy, size, level, state, low, pulse);
+			default -> drawShape(g, shape, h, cx, cy, sw, sh, level, state, low, pulse);
 		}
-		return size;
+		return sh;
 	}
 
 	private static int stateTint(int base, int state) {
 		return state >= 2 && state < STATE_COLOURS.length ? Col.lerp(base, STATE_COLOURS[state], 0.7f) : base;
 	}
 
-	private static void drawShape(DrawContext g, String shape, Design.Heart h, float cx, float cy, float size, float level, int state, boolean low, float pulse) {
+	private static void drawShape(DrawContext g, String shape, Design.Heart h, float cx, float cy, float sw, float sh, float level, int state, boolean low, float pulse) {
 		DynTex t = Art.heartShape(shape);
 		int n = t.height();
-		float gs = n / (float) Art.K * size / Art.HEART;
-		float px = cx - gs / 2f, py = cy - gs / 2f;
+		float gw = n / (float) Art.K * sw / Art.HEART, gh = n / (float) Art.K * sh / Art.HEART;
+		float px = cx - gw / 2f, py = cy - gh / 2f;
 		int fill = state >= 2 ? STATE_COLOURS[state] : h.fill;
 		if (state == 1 || low) fill = Col.lerp(fill, 0xFFFF6E8A, 0.3f + 0.4f * pulse);
-		if (low) Tint.draw(g, t, Col.withAlpha(0xFFFF4060, Math.round(160 * pulse)), px, py, gs, gs, 2 * n, 0, n, n);
-		Tint.draw(g, t, Col.withAlpha(darker(fill, 0.3f), 220), px, py, gs, gs, 0, 0, n, n);
-		crop(g, t, fill, px, py, gs, gs, 0, 0, n, n, level);
-		Tint.draw(g, t, lighter(fill), px, py, gs, gs, n, 0, n, n);
+		if (low) Tint.draw(g, t, Col.withAlpha(0xFFFF4060, Math.round(160 * pulse)), px, py, gw, gh, 2 * n, 0, n, n);
+		Tint.draw(g, t, Col.withAlpha(darker(fill, 0.3f), 220), px, py, gw, gh, 0, 0, n, n);
+		crop(g, t, fill, px, py, gw, gh, 0, 0, n, n, level);
+		Tint.draw(g, t, lighter(fill), px, py, gw, gh, n, 0, n, n);
 	}
 
 	/** The part of a texture region from the bottom up to level. */
@@ -158,16 +158,75 @@ public final class CustomDraw {
 
 	// ------------------------------------------------------------------ bars
 
-	/** Flat bar with track from x0 to x1 (GUI px), level 0..1. */
-	public static void bar(DrawContext g, Design.Bar bar, float x0, float x1, float y, float h, float level, boolean fromRight) {
-		int ix0 = Math.round(x0), ix1 = Math.round(x1), iy = Math.round(y), ih = Math.max(1, Math.round(h));
-		if (Col.a(bar.track) > 0) g.fill(ix0, iy, ix1, iy + ih, bar.track);
+	/** Bar from x0 to x1 (GUI px) centred on y, level 0..1: rounded, gradient, pieces, outline, glow, shine. */
+	public static void bar(DrawContext g, Design.Bar bar, float x0, float x1, float cy, float styleH, float level, boolean fromRight) {
+		float h = bar.height > 0 ? bar.height : styleH;
+		float len = (x1 - x0) * Math.max(10, Math.min(100, bar.length)) / 100f;
+		float mid = (x0 + x1) / 2f;
+		x0 = mid - len / 2f;
+		x1 = mid + len / 2f;
+		float y = cy - h / 2f;
 		level = Math.max(0, Math.min(1, level));
-		int fw = Math.round((ix1 - ix0) * level);
-		if (fw <= 0) return;
-		if (fromRight) g.fill(ix1 - fw, iy, ix1, iy + ih, bar.color);
-		else g.fill(ix0, iy, ix0 + fw, iy + ih, bar.color);
-		g.fill(fromRight ? ix1 - fw : ix0, iy, fromRight ? ix1 : ix0 + fw, iy + 1, Col.withAlpha(0xFFFFFFFF, 60));
+		int segs = Math.max(0, Math.min(40, bar.segments));
+		float gap = segs > 1 ? Math.max(0.5f, Math.min(1.5f, len / segs * 0.15f)) : 0;
+		float r = bar.radius;
+		if (bar.glow && level > 0) {
+			int gc = Col.withAlpha(bar.color, 70);
+			float fw = len * level;
+			round(g, fromRight ? x1 - fw - 1.5f : x0 - 1.5f, y - 1.5f, fw + 3, h + 3, r + 1.5f, gc, gc);
+		}
+		if (Col.a(bar.outline) > 0) round(g, x0 - 1, y - 1, len + 2, h + 2, r + 1, bar.outline, bar.outline);
+		int c2 = bar.color2 != 0 ? bar.color2 : bar.color;
+		if (segs <= 1) {
+			if (Col.a(bar.track) > 0) round(g, x0, y, len, h, r, bar.track, bar.track);
+			float fw = len * level;
+			if (fw > 0.3f) {
+				float fx = fromRight ? x1 - fw : x0;
+				int a = fromRight ? Col.lerp(c2, bar.color, level) : bar.color, b2 = fromRight ? c2 : Col.lerp(bar.color, c2, level);
+				round(g, fx, y, fw, h, Math.min(r, fw / 2f), a, b2);
+				if (bar.shine && h >= 2) round(g, fx + Math.min(r, fw / 2f), y, Math.max(0, fw - 2 * Math.min(r, fw / 2f)), Math.max(0.5f, h / 4f), 0, 0x40FFFFFF, 0x40FFFFFF);
+			}
+			return;
+		}
+		float sw = (len - gap * (segs - 1)) / segs;
+		float filled = level * segs;
+		for (int i = 0; i < segs; i++) {
+			int k = fromRight ? segs - 1 - i : i;
+			float sx = x0 + k * (sw + gap);
+			if (Col.a(bar.track) > 0) round(g, sx, y, sw, h, Math.min(r, sw / 2f), bar.track, bar.track);
+			float part = Math.max(0, Math.min(1, filled - i));
+			if (part <= 0) continue;
+			float t = segs == 1 ? 0 : i / (float) (segs - 1);
+			int c = Col.lerp(bar.color, c2, t);
+			float pw = sw * part;
+			round(g, fromRight ? sx + sw - pw : sx, y, pw, h, Math.min(r, pw / 2f), c, c);
+		}
+	}
+
+	/** Rounded rectangle (3-slice from {@link Art#bar}), colour a on the left to b on the right. */
+	public static void round(DrawContext g, float x, float y, float w, float h, float r, int a, int b) {
+		if (w <= 0 || h <= 0) return;
+		r = Math.max(0, Math.min(r, Math.min(w, h) / 2f));
+		DynTex t = Art.bar(h, r);
+		int tw = t.width(), th = t.height();
+		int capPx = tw / 2;
+		float cap = capPx / (float) Art.K;
+		float capW = Math.min(cap, w / 2f);
+		int capU = Math.round(capW * Art.K);
+		Tint.draw(g, t, a, x, y, capW, h, 0, 0, capU, th);
+		Tint.draw(g, t, b, x + w - capW, y, capW, h, tw - capU, 0, capU, th);
+		float mw = w - 2 * capW;
+		if (mw <= 0) return;
+		if (a == b) {
+			Tint.draw(g, t, a, x + capW, y, mw, h, capPx - 1, 0, 2, th);
+			return;
+		}
+		int n = Math.max(1, Math.min(24, Math.round(mw / 3f)));
+		for (int i = 0; i < n; i++) {
+			float t0 = i / (float) n, t1 = (i + 1) / (float) n;
+			int c = Col.lerp(a, b, (t0 + t1) / 2f);
+			Tint.draw(g, t, c, x + capW + mw * t0, y, mw * (t1 - t0) + 0.05f, h, capPx - 1, 0, 2, th);
+		}
 	}
 
 	// ------------------------------------------------------------------ colours

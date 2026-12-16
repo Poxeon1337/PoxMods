@@ -46,7 +46,7 @@ public class DesignerScreen extends KScreen {
 	static String pick;
 	static int backdrop;
 
-	static final String[] TABS = {"Parts", "Heart", "Backgrounds", "My designs"};
+	static final String[] TABS = {"Parts", "Heart", "Backgrounds", "Windows", "My designs"};
 	static final String[] PARTS = {"plate", "slots", "sel", "xp", "armour", "food"};
 	static final String[] PART_NAMES = {"Hotbar plate", "Slots", "Selected slot", "XP bar", "Armour bar", "Food bar"};
 	static final String[] SLOT_SHAPES = {"circle", "square", "rounded", "hex", "diamond", "image"};
@@ -177,7 +177,8 @@ public class DesignerScreen extends KScreen {
 		switch (tab) {
 			case 1 -> buildHeart();
 			case 2 -> buildBackgrounds();
-			case 3 -> buildDesigns();
+			case 3 -> buildWindows();
+			case 4 -> buildDesigns();
 			default -> buildParts();
 		}
 	}
@@ -227,11 +228,7 @@ public class DesignerScreen extends KScreen {
 					items.add(colour("Colour", () -> s.color, v -> s.color = v));
 					items.add(new Note("The selected slot takes the slot\nshape of \"Slots\"."));
 				}
-				default -> {
-					Design.Bar bar = bar(d, part);
-					items.add(colour("Colour", () -> bar.color, v -> bar.color = v));
-					items.add(colour("Track", () -> bar.track, v -> bar.track = v));
-				}
+				default -> barEditor(items, bar(d, part));
 			}
 		} else {
 			items.add(new Note("Drawn by the standard design.\nSwitch \"Look\" to Custom to\nchange it."));
@@ -286,6 +283,24 @@ public class DesignerScreen extends KScreen {
 		};
 	}
 
+	private void barEditor(List<Object> items, Design.Bar bar) {
+		items.add("Colours");
+		items.add(colour("Colour", () -> bar.color, v -> bar.color = v));
+		items.add(sw("Gradient", "Colour runs to a second colour along the bar", () -> bar.color2 != 0, v -> bar.color2 = v ? CustomDraw.lighter(bar.color) : 0));
+		if (bar.color2 != 0) items.add(colour("End colour", () -> bar.color2, v -> bar.color2 = v == 0 ? 1 : v));
+		items.add(colour("Track", () -> bar.track, v -> bar.track = v));
+		items.add(sw("Outline", "A 1 px line around the bar", () -> bar.outline != 0, v -> bar.outline = v ? 0xFF000000 : 0));
+		if (bar.outline != 0) items.add(colour("Outline colour", () -> bar.outline, v -> bar.outline = v == 0 ? 0x01000000 : v));
+		items.add("Shape");
+		items.add(slider("Thickness", 0, 8, 0.5, () -> bar.height, v -> bar.height = (float) v, " px").fmt(v -> v <= 0 ? "Style" : String.format(java.util.Locale.ROOT, "%.1f px", v)));
+		items.add(slider("Rounding", 0, 6, 0.5, () -> bar.radius, v -> bar.radius = (float) v, " px").fmt(v -> v >= 6 ? "Pill" : String.format(java.util.Locale.ROOT, "%.1f px", v)));
+		items.add(slider("Length", 30, 100, 5, () -> bar.length, v -> bar.length = (int) Math.round(v), "%"));
+		items.add(slider("Pieces", 0, 20, 1, () -> bar.segments, v -> bar.segments = (int) Math.round(v), "").fmt(v -> v <= 1 ? "One bar" : String.valueOf((int) Math.round(v))));
+		items.add("Effects");
+		items.add(sw("Glow", "Soft light around the filled part", () -> bar.glow, v -> bar.glow = v));
+		items.add(sw("Shine", "Light line on top of the fill", () -> bar.shine, v -> bar.shine = v));
+	}
+
 	private void slotEditor(List<Object> items, Design d) {
 		Design.Slots s = d.slots;
 		items.add("Shape");
@@ -310,8 +325,10 @@ public class DesignerScreen extends KScreen {
 		}
 		items.add("Size");
 		items.add(slider("Size", 60, 130, 5, () -> s.size, v -> s.size = (int) Math.round(v), "%"));
-		if ("rounded".equals(s.shape)) items.add(slider("Corner", 0, 10, 1, () -> s.corner, v -> s.corner = (float) v, " px"));
+		if ("rounded".equals(s.shape)) items.add(slider("Rounding", 0, 10, 0.5, () -> s.corner, v -> s.corner = (float) v, " px"));
 		items.add(slider("Border", 0, 3, 0.5, () -> s.borderWidth, v -> s.borderWidth = (float) v, " px"));
+		items.add(new Choice("Border grows", new String[] {"Inside", "Both", "Outside"}, () -> idx(new String[] {"inside", "centre", "outside"}, s.borderAlign),
+			v -> { s.borderAlign = new String[] {"inside", "centre", "outside"}[v]; commit(); }).desc("Inside: into the slot\nBoth: half in, half out\nOutside: around the slot"));
 		items.add("Look");
 		items.add(colour("Fill", () -> s.fill, v -> s.fill = v));
 		items.add(colour("Border", () -> s.border, v -> s.border = v));
@@ -362,11 +379,21 @@ public class DesignerScreen extends KScreen {
 				items.add(new Comp[] {new Button("Open folder", () -> open(d.folder())).withIcon(Icon.FOLDER).tip("Open folder\nPut a PNG or GIF for the heart here")});
 			}
 			if (!"drawing".equals(h.shape) && !"image".equals(h.shape)) items.add(colour("Colour", () -> h.fill, v -> h.fill = v));
+			items.add("Place and size");
+			items.add(slider("Size", 50, 200, 5, () -> h.size, v -> h.size = (int) Math.round(v), "%"));
+			items.add(slider("Up / down", -20, 20, 0.5, () -> h.up, v -> h.up = (float) v, " px"));
+			items.add(slider("Width", 50, 200, 5, () -> h.width, v -> h.width = (int) Math.round(v), "%"));
+			items.add(slider("Height", 50, 200, 5, () -> h.height, v -> h.height = (int) Math.round(v), "%"));
 			items.add("Number");
 			items.add(new Choice("Shows", new String[] {"20", "10.0", "100%", "Off"}, () -> h.number, v -> { h.number = v; commit(); }));
 			items.add(colour("Text", () -> h.textColor, v -> h.textColor = v));
+			items.add(slider("Number size", 20, 300, 5, () -> h.numberSize, v -> h.numberSize = (int) Math.round(v), "%"));
+			items.add(slider("Left / right", -20, 20, 0.5, () -> h.numberX, v -> h.numberX = (float) v, " px"));
+			items.add(slider("Number up", -20, 20, 0.5, () -> h.numberY, v -> h.numberY = (float) v, " px"));
+			items.add(sw("Shadow", "Dark shadow under the number", () -> h.numberShadow, v -> h.numberShadow = v));
+			items.add(sw("Outline", "Outline around the number", () -> h.numberOutline, v -> { h.numberOutline = v; rebuild(); }));
+			if (h.numberOutline) items.add(colour("Outline colour", () -> h.numberOutlineColor, v -> h.numberOutlineColor = v));
 			items.add("Extras");
-			items.add(slider("Size", 60, 160, 5, () -> h.size, v -> h.size = (int) Math.round(v), "%"));
 			items.add(sw("Ring", "A thin ring around the heart in the heart colour", () -> h.ring, v -> h.ring = v));
 			items.add(sw("Beat when low", "The heart beats below the warning level\n(\"Animations\" must be on)", () -> h.beat, v -> h.beat = v));
 			items.add(sw("Gold absorption", "Gold heart while you have absorption", () -> h.goldAbsorb, v -> h.goldAbsorb = v));
@@ -528,8 +555,112 @@ public class DesignerScreen extends KScreen {
 			items.add("Frame");
 			items.add(new Choice("Style", FRAME_NAMES, () -> Math.max(0, idx(FRAMES, bg.frame)), v -> { bg.frame = FRAMES[v]; commit(); rebuild(); }));
 			if (!"none".equals(bg.frame)) items.add(colour("Colour", () -> bg.frameColor, v -> bg.frameColor = v));
-			items.add(new Choice("Corners", CORNER_NAMES, () -> idx(CORNERS, bg.corners), v -> { bg.corners = CORNERS[v]; commit(); }));
+			items.add(new Choice("Corners", CORNER_NAMES, () -> idx(CORNERS, bg.corners), v -> { bg.corners = CORNERS[v]; commit(); rebuild(); }));
+			if ("round".equals(bg.corners)) items.add(slider("Rounding", 1, 12, 1, () -> bg.radius, v -> bg.radius = (int) Math.round(v), " px"));
 		}
+	}
+
+	// ------------------------------------------------------------------ tab: windows
+
+	static String winPart = "windows";
+	static int winPreview;
+	static final String[] WIN_PREVIEWS = {"textures/gui/container/generic_54.png", "textures/gui/container/inventory.png", "textures/gui/container/furnace.png"};
+	static final String[] WIN_PREVIEW_NAMES = {"Chest", "Inventory", "Furnace"};
+
+	private void buildWindows() {
+		ScrollBox lb = leftBox();
+		int y = top + 4;
+		putAt(lb, new Header("WINDOWS"), 4, y, left - 8, 14);
+		y += 16;
+		putAt(lb, new Row("Inventory & chests", () -> winPart.equals("windows"), () -> d() != null && d().windows != null, () -> { winPart = "windows"; rebuild(); }), 4, y, left - 8, 16);
+		y += 17;
+		putAt(lb, new Row("Cobblemon party", () -> winPart.equals("party"), () -> d() != null && d().party != null, () -> { winPart = "party"; rebuild(); }), 4, y, left - 8, 16);
+		y += 17;
+		lb.contentH = y - top + 4;
+
+		List<Object> items = new ArrayList<>();
+		Design d = d();
+		if (winPart.equals("party")) {
+			items.add("Cobblemon party");
+			items.add(new Choice("Look", new String[] {"Design", "Custom"}, () -> d != null && d.party != null ? 1 : 0, v -> {
+				Design dd = v == 1 ? edit() : d();
+				if (dd != null) dd.party = v == 1 ? new Design.Party() : null;
+				commit();
+				rebuild();
+			}).desc("Text and bar colours of the party tiles\n(the tiles take the window colours)"));
+			if (d != null && d.party != null) {
+				Design.Party pa = d.party;
+				items.add("Text");
+				items.add(colour("Name", () -> pa.name, v -> pa.name = v));
+				items.add(colour("Level", () -> pa.level, v -> pa.level = v));
+				items.add("Bars");
+				items.add(colour("HP high", () -> pa.hpHigh, v -> pa.hpHigh = v));
+				items.add(colour("HP middle", () -> pa.hpMid, v -> pa.hpMid = v));
+				items.add(colour("HP low", () -> pa.hpLow, v -> pa.hpLow = v));
+				items.add(colour("XP", () -> pa.xp, v -> pa.xp = v));
+				items.add(colour("Track", () -> pa.track, v -> pa.track = v));
+			}
+			items.add(new Note("Only with Cobblemon installed.\nThe layout is in the settings\n(Cobblemon party)."));
+		} else {
+			items.add("Inventory & chests");
+			String[] ids = new String[PoxHud.STYLE_IDS.length + 2], names = new String[ids.length];
+			ids[0] = "off"; names[0] = "Off";
+			ids[1] = "hotbar"; names[1] = "Same as hotbar";
+			for (int k = 0; k < PoxHud.STYLE_IDS.length; k++) {
+				ids[k + 2] = PoxHud.STYLE_IDS[k];
+				names[k + 2] = PoxHud.STYLES[k];
+			}
+			items.add(new Choice("Style", names, () -> idx(ids, Config.screenStyle), v -> {
+				Config.screenStyle = ids[v];
+				Config.save();
+				Design.windowsChanged();
+			}).desc("Vanilla windows (inventory, chests, furnaces ...)\nin a hotbar style"));
+			items.add(new Choice("Look", new String[] {"Design", "Custom"}, () -> d != null && d.windows != null ? 1 : 0, v -> {
+				Design dd = v == 1 ? edit() : d();
+				if (dd != null) dd.windows = v == 1 ? new Design.Windows() : null;
+				commit();
+				rebuild();
+			}).desc("Design: the style's colours\nCustom: your own colours and slots"));
+			if (d != null && d.windows != null) {
+				Design.Windows w = d.windows;
+				items.add("Plate");
+				items.add(colour("Top", () -> w.plateTop, v -> w.plateTop = v));
+				items.add(colour("Bottom", () -> w.plateBottom, v -> w.plateBottom = v));
+				items.add(sw("Pattern", "Keep the style's pattern on the plate", () -> w.pattern, v -> w.pattern = v));
+				items.add("Rim and text");
+				items.add(colour("Rim light", () -> w.rimLight, v -> w.rimLight = v));
+				items.add(colour("Rim dark", () -> w.rimDark, v -> w.rimDark = v));
+				items.add(colour("Labels", () -> w.label, v -> w.label = v));
+				items.add("Slots");
+				items.add(sw("Slot shape", "Sockets in the shape of \"Slots\" (Parts tab,\nwhen it is Custom)", () -> w.ownSlots, v -> w.ownSlots = v));
+			}
+			items.add(sw("Emblem", "The style's health symbol on the window rim", () -> Config.screenEmblem, v -> { Config.screenEmblem = v; Config.save(); }));
+			items.add("Preview");
+			items.add(new Choice("Shows", WIN_PREVIEW_NAMES, () -> winPreview, v -> { winPreview = v; }));
+		}
+		layout(rightBox(), items);
+	}
+
+	private void drawWindow(DrawContext g, int x0, int y0, int w, int h) {
+		if (winPart.equals("party")) {
+			Gfx.textCentered(g, "The party tiles show in the game", x0 + w / 2, y0 + h / 2 - 4, Theme.TEXT_MUTED);
+			return;
+		}
+		if (dev.pox.poxhotbar.skin.ScreenSkins.styleId() == null) {
+			Gfx.textCentered(g, "Window style is Off", x0 + w / 2, y0 + h / 2 - 4, Theme.TEXT_MUTED);
+			return;
+		}
+		var id = net.minecraft.util.Identifier.of("minecraft", WIN_PREVIEWS[Math.max(0, Math.min(WIN_PREVIEWS.length - 1, winPreview))]);
+		var t = dev.pox.poxhotbar.skin.ScreenSkins.preview(id);
+		if (t == null || !t.ready()) {
+			Gfx.textCentered(g, "No preview for this window", x0 + w / 2, y0 + h / 2 - 4, Theme.TEXT_MUTED);
+			return;
+		}
+		int k = dev.pox.poxhotbar.skin.ScreenSkins.PREVIEW_K;
+		int pw = 176, ph = winPreview == 0 ? 222 : 166;
+		float sc = Math.min(1.5f, Math.min((w - 16) / (float) pw, (h - 24) / (float) ph));
+		float dw = pw * sc, dh = ph * sc;
+		dev.pox.poxhotbar.Tint.draw(g, t, 0xFFFFFFFF, x0 + (w - dw) / 2f, y0 + (h - dh) / 2f, dw, dh, 0, 0, pw * k, ph * k);
 	}
 
 	// ------------------------------------------------------------------ tab: my designs
@@ -754,13 +885,13 @@ public class DesignerScreen extends KScreen {
 	protected void paintBackground(DrawContext g) {
 		Gfx.fill(g, 0, 0, width, height, Theme.BG);
 		Gfx.fill(g, 0, 24 + 19, width, 1, Theme.PANEL_BORDER);
-		if (tab != 3) Gfx.fill(g, 0, top, left, bottom - top, Theme.PANEL);
+		if (tab != 4) Gfx.fill(g, 0, top, left, bottom - top, Theme.PANEL);
 		Gfx.fill(g, width - right, top, right, bottom - top, Theme.PANEL);
-		if (tab != 3) Gfx.fill(g, left - 1, top, 1, bottom - top, Theme.PANEL_BORDER);
+		if (tab != 4) Gfx.fill(g, left - 1, top, 1, bottom - top, Theme.PANEL_BORDER);
 		Gfx.fill(g, width - right, top, 1, bottom - top, Theme.PANEL_BORDER);
 		Gfx.fill(g, 0, bottom, width, 1, Theme.PANEL_BORDER);
 		Gfx.fill(g, 0, bottom + 1, width, height - bottom - 1, Theme.PANEL);
-		if (tab == 0 || tab == 2 || (tab == 1 && pixels == null)) drawStage(g);
+		if (tab == 0 || tab == 2 || tab == 3 || (tab == 1 && pixels == null)) drawStage(g);
 	}
 
 	@Override
@@ -793,6 +924,7 @@ public class DesignerScreen extends KScreen {
 		g.enableScissor(x0, y0, x0 + w, y0 + h);
 		try {
 			if (tab == 2 && !panel.equals("plate")) drawPanels(g, x0, y0, w, h);
+			else if (tab == 3) drawWindow(g, x0, y0, w, h);
 			else drawHotbar(g, x0, y0, w, h);
 		} finally {
 			g.disableScissor();
@@ -845,7 +977,7 @@ public class DesignerScreen extends KScreen {
 
 	@Override
 	protected boolean onEmptyClick(double mx, double my, int button) {
-		if (mx >= midX && mx < midX + midW && my >= top && my < bottom && tab != 3 && pixels == null) {
+		if (mx >= midX && mx < midX + midW && my >= top && my < bottom && tab != 4 && pixels == null) {
 			backdrop = (backdrop + 1) % BACKDROPS.length;
 			return true;
 		}

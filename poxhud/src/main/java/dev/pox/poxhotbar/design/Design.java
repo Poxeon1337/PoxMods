@@ -41,6 +41,10 @@ public final class Design {
 	public Sel sel;
 	public Heart heart;
 	public Bar xp, armour, food;
+	/** Container windows (inventory, chests ...) */
+	public Windows windows;
+	/** Cobblemon party tiles */
+	public Party party;
 	/** Panel backgrounds by PoxPanel id ("*" = all panels). */
 	public Map<String, Bg> panels = new LinkedHashMap<>();
 
@@ -65,6 +69,8 @@ public final class Design {
 		public float corner = 4;
 		public int fill = 0xE014122A, border = 0xFF8C7BE0;
 		public float borderWidth = 1f;
+		/** where the border grows: inside, centre, outside */
+		public String borderAlign = "inside";
 		public boolean glow = true;
 		/** picture file in the design folder for shape "image" */
 		public String image = "";
@@ -87,6 +93,15 @@ public final class Design {
 		public boolean ring = true;
 		public boolean beat = true;
 		public boolean goldAbsorb = true;
+		/** GUI px up (+) / down (-) */
+		public float up = 0;
+		/** stretch of the heart: width / height in % */
+		public int width = 100, height = 100;
+		/** number: size in %, offsets in GUI px, shadow, outline */
+		public int numberSize = 100;
+		public float numberX = 0, numberY = 0;
+		public boolean numberShadow = true, numberOutline = false;
+		public int numberOutlineColor = 0xFF000000;
 		/** picture file in the design folder for shape "image" */
 		public String image = "";
 		/** states of the own drawing painted by hand (else coloured from the full heart) */
@@ -95,7 +110,37 @@ public final class Design {
 
 	public static final class Bar {
 		public int color = 0xFFA88BFF;
+		/** end colour of a gradient along the bar (0 = one colour) */
+		public int color2 = 0;
 		public int track = 0x66000000;
+		/** 1 px outline (0 = none) */
+		public int outline = 0;
+		/** thickness in GUI px (0 = as the style) */
+		public float height = 0;
+		/** corner radius in GUI px (big = pill) */
+		public float radius = 1.5f;
+		/** length in % of the style's bar, centred */
+		public int length = 100;
+		/** pieces (0 = one smooth bar) */
+		public int segments = 0;
+		public boolean glow = false, shine = true;
+	}
+
+	/** Container windows in the design: colours of the plate, rim, labels and the slot sockets. */
+	public static final class Windows {
+		public int plateTop = 0xF0241E3A, plateBottom = 0xF0120E22;
+		public int rimLight = 0xFFA88BFF, rimDark = 0xFF5A4A9A;
+		public int label = 0xFFE6E8EB;
+		/** keep the style's pattern on the plate */
+		public boolean pattern = true;
+		/** sockets from the design's slot shape (when Slots is custom) */
+		public boolean ownSlots = true;
+	}
+
+	/** Cobblemon party tiles: text and bar colours. */
+	public static final class Party {
+		public int name = 0xFFFFFFFF, level = 0xFFFFFFFF;
+		public int hpHigh = 0xFF5AD76E, hpMid = 0xFFF0C846, hpLow = 0xFFEB5046, xp = 0xFF6EC8FF, track = 0x96000000;
 	}
 
 	/** A background (plate or panel). */
@@ -114,6 +159,8 @@ public final class Design {
 		public int frameColor = 0xFF8C7BE0;
 		/** cut, round, square */
 		public String corners = "cut";
+		/** radius of "round" corners in GUI px */
+		public int radius = 3;
 
 		public Bg copy() {
 			return GSON.fromJson(GSON.toJson(this), Bg.class);
@@ -151,6 +198,16 @@ public final class Design {
 		}
 		LIST = null;
 		Art.changed();
+		windowsChanged();
+	}
+
+	/** Window pictures and party tiles are made again (colours / sockets of the design). */
+	static void windowsChanged() {
+		try {
+			dev.pox.poxhotbar.skin.ScreenSkins.invalidateAll();
+			dev.pox.poxhotbar.party.PartyHud.invalidate();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	static Design read(Path dir) {
@@ -207,6 +264,7 @@ public final class Design {
 		active = null;
 		activeSlug = null;
 		Art.changed();
+		windowsChanged();
 	}
 
 	public static Design bySlug(String slug) {
@@ -245,6 +303,7 @@ public final class Design {
 		activeSlug = null;
 		Config.save();
 		Art.changed();
+		windowsChanged();
 	}
 
 	/** Standard style chosen: no custom design. */
@@ -254,6 +313,7 @@ public final class Design {
 		activeSlug = null;
 		Config.save();
 		Art.changed();
+		windowsChanged();
 	}
 
 	/** New design based on a style. */
@@ -340,7 +400,7 @@ public final class Design {
 	/** Number of parts set to Custom. */
 	public int changedParts() {
 		int n = 0;
-		for (Object o : new Object[] {plate, slots, sel, heart, xp, armour, food}) if (o != null) n++;
+		for (Object o : new Object[] {plate, slots, sel, heart, xp, armour, food, windows, party}) if (o != null) n++;
 		return n + (panels.isEmpty() ? 0 : 1);
 	}
 }

@@ -100,6 +100,8 @@ public final class ScreenSkins {
 
 	/** drops every repainted picture (style changed, resources reloaded) */
 	public static void invalidate() {
+		for (DynTex t : PREVIEW.values()) t.close();
+		PREVIEW.clear();
 		for (Object o : textures.values()) if (o instanceof DynTex t) t.close();
 		for (Object o : sprites.values()) if (o instanceof Swapped sw) sw.tex.close();
 		textures.clear();
@@ -247,6 +249,34 @@ public final class ScreenSkins {
 		}
 	}
 
+	private static final Map<Identifier, DynTex> PREVIEW = new HashMap<>();
+
+	/** A container picture repainted with the window style in use (HUD Designer preview); null if not possible. */
+	public static DynTex preview(Identifier id) {
+		DynTex t = PREVIEW.get(id);
+		if (t != null) return t;
+		if (!ensureParams()) return null;
+		try {
+			int[][] img = read(id, -1, -1);
+			if (img == null) return null;
+			int w = img[1][0], h = img[1][1];
+			Screen keep = current;
+			current = null;
+			int[] out = SkinProcessor.panel(img[0], w, h, params, K, slotHints(id, w, h));
+			current = keep;
+			t = new DynTex("skinpreview");
+			t.linear = true;
+			t.upload(out, w * K, h * K);
+			PREVIEW.put(id, t);
+			return t;
+		} catch (Throwable e) {
+			return null;
+		}
+	}
+
+	/** Size of the preview pictures' source (texture px of the container picture). */
+	public static final int PREVIEW_K = K;
+
 	// ------------------------------------------------------------------ style data
 	private static final Map<String, SkinProcessor.Params> shared = new HashMap<>();
 
@@ -305,6 +335,7 @@ public final class ScreenSkins {
 				dev.pox.poxhotbar.Recolor.apply(p.socket, c);
 				dev.pox.poxhotbar.Recolor.apply(p.tile, c);
 			}
+			dev.pox.poxhotbar.design.WindowDesign.apply(p);
 			return p;
 		} catch (Exception e) {
 			return null;

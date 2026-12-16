@@ -318,7 +318,9 @@ public final class PoxHud {
 			barLevel = p.experienceProgress;
 			barCol = dsg != null && dsg.xp != null ? dsg.xp.color : pox ? Theme.GOOD : XP_C;
 		}
-		if (barLevel >= 0) {
+		if (barLevel >= 0 && jm == null && dsg != null && dsg.xp != null) {
+			CustomDraw.bar(g, dsg.xp, bx0, bx1, b - 3.5f, glass ? 5 : 3, barLevel, false);
+		} else if (barLevel >= 0) {
 			if (pox || !art) {
 				int by = b - 5, w = bx1 - bx0;
 				Gfx.fill(g, bx0, by, w, 3, alpha(Theme.KEY_FILL, Math.max(0.7, op)));
@@ -344,18 +346,27 @@ public final class PoxHud {
 			float lx = cx - 21 - HudArt.WING_START_X, wy = b - 40 - HudArt.WING_START_Y;
 			float rx = cx + 21 - (HudArt.WING_W - HudArt.WING_START_X);
 			int track = glass ? alpha(0xFF2B313C, Math.max(0.85, op)) : alpha(0xFF000000, 0.35);
-			HudArt.wingTrack(g, false, lx, wy, track);
-			HudArt.wingTrack(g, true, rx, wy, track);
-			HudArt.wingFill(g, false, lx, wy, Math.min(1f, p.getArmor() / 20f), ARMOR_C);
-			int gain = foodGain(p);
-			if (gain > 0 && food < 20) HudArt.wingFill(g, true, rx, wy, Math.min(1f, (food + gain) / 20f), alpha(foodCol, 0.35));
-			HudArt.wingFill(g, true, rx, wy, food / 20f, foodCol);
-			float sat = Math.min(food, p.getHungerManager().getSaturationLevel());
-			if (Config.saturation && sat > 0) HudArt.wingFill(g, true, rx, wy, sat / 20f, 0x99FFE58A);
-			if (glass) {
-				HudArt.wingShine(g, false, lx, wy, 0xAAFFFFFF);
-				HudArt.wingShine(g, true, rx, wy, 0xAAFFFFFF);
+			boolean ownArm = dsg != null && dsg.armour != null, ownFood = dsg != null && dsg.food != null;
+			if (!ownArm) {
+				HudArt.wingTrack(g, false, lx, wy, track);
+				HudArt.wingFill(g, false, lx, wy, Math.min(1f, p.getArmor() / 20f), ARMOR_C);
+				if (glass) HudArt.wingShine(g, false, lx, wy, 0xAAFFFFFF);
 			}
+			if (!ownFood) {
+				HudArt.wingTrack(g, true, rx, wy, track);
+				int gain = foodGain(p);
+				if (gain > 0 && food < 20) HudArt.wingFill(g, true, rx, wy, Math.min(1f, (food + gain) / 20f), alpha(foodCol, 0.35));
+				HudArt.wingFill(g, true, rx, wy, food / 20f, foodCol);
+				float sat = Math.min(food, p.getHungerManager().getSaturationLevel());
+				if (Config.saturation && sat > 0) HudArt.wingFill(g, true, rx, wy, sat / 20f, 0x99FFE58A);
+				if (glass) HudArt.wingShine(g, true, rx, wy, 0xAAFFFFFF);
+			}
+		}
+		// own armour / food bars (HUD Designer) above the two slot groups
+		if (statusBars && dsg != null && (dsg.armour != null || dsg.food != null)) {
+			float wy = sy - 5;
+			if (dsg.armour != null) CustomDraw.bar(g, dsg.armour, cx + LEFT_X + 2, cx - 18, wy, 3, Math.min(1f, p.getArmor() / 20f), true);
+			if (dsg.food != null) CustomDraw.bar(g, dsg.food, cx + 18, cx + RIGHT_END - 2, wy, 3, food / 20f, false);
 		}
 
 		// ---------------------------------------------------------------- slots
@@ -420,10 +431,9 @@ public final class PoxHud {
 		}
 		if (ownHeart != null) {
 			int state = heartState(p, ownHeart, low, absorb);
-			float hcy = ey + HudArt.CELL_H / 2f;
+			float hcy = ey + HudArt.CELL_H / 2f - ownHeart.up;
 			float size = CustomDraw.heart(g, dsg, ownHeart, cx, hcy, shownHealth / max, state, low, pulse);
-			String num = CustomDraw.number(ownHeart.number, hp, max);
-			if (!num.isEmpty()) textScaled(g, num, cx, hcy, 1.5f * Math.max(0.6f, size / Art.HEART), low ? Col.lerp(ownHeart.textColor, 0xFFFF5050, 0.4f + 0.6f * pulse) : ownHeart.textColor, true);
+			heartNumber(g, ownHeart, hp, max, cx, hcy, 1.5f * Math.max(0.6f, ownHeart.size / 100f), low, pulse);
 			if (showAbs) textScaled(g, "+" + (int) Math.ceil(absorb), cx, hcy - size / 2f - 4, 0.75f, GOLD_LIGHT, true);
 		} else {
 		float lvl = shownHealth / max, lagLvl = lagHealth / max;
@@ -729,11 +739,10 @@ public final class PoxHud {
 		}
 		if (ownHeart != null) {
 			int state = heartState(p, ownHeart, low, absorb);
-			float size = CustomDraw.heart(g, dsg, ownHeart, cx, hcy, shownHealth / max, state, low, pulse);
-			String num = CustomDraw.number(ownHeart.number, hp, max);
-			float ts = st.hpScale * Math.max(0.6f, size / Art.HEART);
-			if (!num.isEmpty()) textScaled(g, num, cx, hcy, ts, low ? Col.lerp(ownHeart.textColor, 0xFFFF5050, 0.4f + 0.6f * pulse) : ownHeart.textColor, true);
-			if (absorb > 0 && Config.effects) textScaled(g, "+" + (int) Math.ceil(absorb), cx, hcy - size / 2f - 4, 0.75f, 0xFFFFE070, true);
+			float oy = hcy - ownHeart.up;
+			float size = CustomDraw.heart(g, dsg, ownHeart, cx, oy, shownHealth / max, state, low, pulse);
+			heartNumber(g, ownHeart, hp, max, cx, oy, st.hpScale * Math.max(0.6f, ownHeart.size / 100f), low, pulse);
+			if (absorb > 0 && Config.effects) textScaled(g, "+" + (int) Math.ceil(absorb), cx, oy - size / 2f - 4, 0.75f, 0xFFFFE070, true);
 		} else {
 			int symTint = low ? Col.lerp(tint, 0xFFFF9090, pulse * 0.6f) : tint;
 			st.health(g, cx, b, shownHealth / max, symTint);
@@ -858,8 +867,25 @@ public final class PoxHud {
 		float e0 = l.extra.length >= 3 ? Float.parseFloat(l.extra[1]) : l.x;
 		float e1 = l.extra.length >= 3 ? Float.parseFloat(l.extra[2]) : l.x + l.gw();
 		float h = Math.max(2f, Math.min(4f, l.gh() * 0.5f));
-		float y = b + l.y + l.gh() / 2f - h / 2f;
+		float y = b + l.y + l.gh() / 2f;
 		CustomDraw.bar(g, bar, cx + e0, cx + e1, y, h, level, fromRight);
+	}
+
+	/** The number on an own heart: size, offset, shadow, outline. */
+	static void heartNumber(DrawContext g, Design.Heart h, float hp, float max, float cx, float cy, float base, boolean low, float pulse) {
+		String num = CustomDraw.number(h.number, hp, max);
+		if (num.isEmpty()) return;
+		float ts = base * Math.max(20, Math.min(300, h.numberSize)) / 100f;
+		float x = cx + h.numberX, y = cy - h.numberY;
+		int col = low ? Col.lerp(h.textColor, 0xFFFF5050, 0.4f + 0.6f * pulse) : h.textColor;
+		if (h.numberOutline) {
+			float o = Math.max(0.5f, ts * 0.5f);
+			for (int k = 0; k < 8; k++) {
+				double a = k * Math.PI / 4;
+				textScaled(g, num, x + (float) Math.cos(a) * o, y + (float) Math.sin(a) * o, ts, h.numberOutlineColor, false);
+			}
+		}
+		textScaled(g, num, x, y, ts, col, h.numberShadow && !h.numberOutline);
 	}
 
 	/** Heart state for an own heart: 2 poison, 3 wither, 4 frozen, 5 absorption, 1 low, 0 full. */
