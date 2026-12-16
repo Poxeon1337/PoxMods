@@ -46,6 +46,9 @@ public final class ArtStyle {
 	public int offCut = -1, offStep = 78;
 	final Map<String, Layer> layers = new HashMap<>();
 	private DynTex tex;
+	/** The base plate without its slot sockets (HUD Designer: own slot shapes on a designed plate). */
+	private DynTex plateTex;
+	private boolean plateFailed;
 	private boolean failed;
 
 	private ArtStyle(String id) {
@@ -142,7 +145,10 @@ public final class ArtStyle {
 
 	/** Drops every loaded style (colours changed); loaded again on next use. */
 	static void invalidateAll() {
-		for (ArtStyle s : CACHE.values()) if (s.tex != null) s.tex.close();
+		for (ArtStyle s : CACHE.values()) {
+			if (s.tex != null) s.tex.close();
+			if (s.plateTex != null) s.plateTex.close();
+		}
 		CACHE.clear();
 	}
 
@@ -171,6 +177,44 @@ public final class ArtStyle {
 		}
 		region(g, l, x, y, offCut + offStep, l.w, argb);
 		region(g, l, x + offStep / scale, y, 0, offCut, argb);
+	}
+
+	/**
+	 * The base plate without the slot sockets ({@code styles/<id>_plate.png}, made by tools/style_plates.py: the
+	 * socket band is filled row by row from the plate left and right of it). Same offhand handling as drawBase.
+	 * False when the picture is missing (then nothing is drawn).
+	 */
+	public boolean drawPlate(DrawContext g, float cx, float b, boolean offhand, int argb) {
+		Layer l = layers.get("base");
+		if (l == null || Col.a(argb) == 0) return l != null;
+		if (plateTex == null && !plateFailed) {
+			try (InputStream png = ArtStyle.class.getResourceAsStream("/assets/poxhotbar/styles/" + id + "_plate.png")) {
+				if (png == null) throw new IllegalStateException();
+				double[] col = Config.colours(id);
+				Recolor.Mat m = Config.recoloured(id) ? Recolor.matrix(col) : null;
+				plateTex = HudArt.upload(png, "plate_" + id, m == null ? null : (px, w) -> {
+					for (int i = 0; i < px.length; i++) px[i] = m.apply(px[i]);
+				});
+			} catch (Exception e) {
+				plateFailed = true;
+			}
+		}
+		if (plateTex == null) return false;
+		float x = cx + l.x, y = b + l.y;
+		if (offhand || offCut <= 0 || offCut + offStep >= l.w) {
+			plateRegion(g, l, x, y, 0, l.w, argb);
+		} else {
+			plateRegion(g, l, x, y, offCut + offStep, l.w, argb);
+			plateRegion(g, l, x + offStep / scale, y, 0, offCut, argb);
+		}
+		return true;
+	}
+
+	private void plateRegion(DrawContext g, Layer l, float x, float y, int c0, int c1, int argb) {
+		c0 = Math.max(0, c0);
+		c1 = Math.min(l.w, c1);
+		if (c1 <= c0) return;
+		Tint.draw(g, plateTex, argb, x + c0 / scale, y, (c1 - c0) / scale, l.h / scale, c0, 0, c1 - c0, l.h);
 	}
 
 	/** GUI px the plate's left end moves when the offhand slot is left out. */

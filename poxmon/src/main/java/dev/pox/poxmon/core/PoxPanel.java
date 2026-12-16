@@ -410,6 +410,22 @@ public final class PoxPanel {
 	 * panels, remembered for the joins of the others. Use {@link #width(String, int)} and {@link #gridHeight(int)}
 	 * for w / h so it fits the grid. accent: thin line on top (0 = none).
 	 */
+	/**
+	 * Draws a panel's background in another look (e.g. a HUD design the player made). Corner flags: true = this
+	 * corner is free (not joined to a touching panel). Return true when drawn: then the PoxUI background and border
+	 * are left out. (API 2026-12-16)
+	 */
+	public interface Skin {
+		boolean draw(DrawContext g, String id, int x, int y, int w, int h, boolean tl, boolean tr, boolean br, boolean bl);
+	}
+
+	private static final Object[] SKIN = Share.get("poxmods:panel/skin/v1", () -> new Object[1]);
+
+	/** Sets the look of every panel's background (null: PoxUI). One mod sets it: the HUD that owns the layout. */
+	public static void setSkin(Skin s) {
+		SKIN[0] = s == null ? null : (java.util.function.Function<Object[], Object>) a -> s.draw((DrawContext) a[0], (String) a[1], (Integer) a[2], (Integer) a[3], (Integer) a[4], (Integer) a[5], (Boolean) a[6], (Boolean) a[7], (Boolean) a[8], (Boolean) a[9]);
+	}
+
 	public static void frame(DrawContext g, String id, int x, int y, int w, int h, int accent) {
 		long now = System.currentTimeMillis();
 		forgetOld(now);
@@ -427,6 +443,19 @@ public final class PoxPanel {
 		boolean tr = covers(j.get(0), me[2]) || covers(j.get(1), me[1]);
 		boolean br = covers(j.get(2), me[2]) || covers(j.get(1), me[3]);
 		boolean bl = covers(j.get(2), me[0]) || covers(j.get(3), me[3]);
+		Object sk = SKIN[0];
+		if (sk instanceof java.util.function.Function<?, ?> fn) {
+			boolean drawn = false;
+			try {
+				@SuppressWarnings("unchecked") java.util.function.Function<Object[], Object> f = (java.util.function.Function<Object[], Object>) fn;
+				drawn = Boolean.TRUE.equals(f.apply(new Object[] {g, id, x, y, w, h, !tl, !tr, !br, !bl}));
+			} catch (Throwable ignored) {
+			}
+			if (drawn) {
+				if (accent != 0 && j.get(0).isEmpty()) g.fill(x + (tl ? 1 : RADIUS), y, x + w - (tr ? 1 : RADIUS), y + 1, accent);
+				return;
+			}
+		}
 		box(g, x, y, w, h, tl, tr, br, bl);
 		// border; the top / left border is left out where a panel above / on the left draws its own
 		edgeH(g, x, y, w, tl, tr, toLocal(j.get(0), me[0], sx, x));

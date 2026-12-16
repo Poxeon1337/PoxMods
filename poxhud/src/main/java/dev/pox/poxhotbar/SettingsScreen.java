@@ -167,8 +167,10 @@ public class SettingsScreen extends KScreen {
 
 		List<Object> colA = new ArrayList<>(), colB = new ArrayList<>();
 		colA.add("Style");
-		colA.add(new Choice("Style", PoxHud.STYLES, () -> Config.style, v -> { Config.style = v; Config.save(); })
+		colA.add(new Choice("Style", PoxHud.STYLES, () -> Config.style, v -> { Config.style = v; Config.customDesign = ""; Config.save(); })
 			.desc("PoxUI, Minimal: built-in styles\nRoyal ... Hologram: designed styles with their own\nslots, bars and health symbol.\nClick: next, right click: previous"));
+		colA.add(new Comp[] {new Button("Open HUD Designer", () -> { if (client != null) client.setScreen(new dev.pox.poxhotbar.design.DesignerScreen(this)); })
+			.withIcon(Icon.BRUSH).tip("HUD Designer\nOwn slot shapes, heart, bars and panel\nbackgrounds (also pictures and GIFs)")});
 		colA.add(new Choice("Centre symbol", PoxHud.SYMBOLS, () -> Config.symbol, v -> { Config.symbol = v; Config.save(); })
 			.desc("Only for PoxUI and Minimal.\nShape of the health display in the middle.\nCustom: your own picture from\nconfig/poxhud/symbol.png"));
 		colA.add(new Choice("Health colour", PoxHud.HP_COLOURS, () -> Config.hpColour, v -> { Config.hpColour = v; Config.save(); })

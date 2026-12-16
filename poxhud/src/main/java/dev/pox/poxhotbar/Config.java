@@ -35,6 +35,8 @@ public final class Config {
 	public static boolean screenEmblem = true;
 	/** Cobblemon party HUD: off / staggered / leader; style "hotbar" or a style id */
 	public static String partyLayout = "staggered", partyStyle = "hotbar";
+	/** own HUD design (folder name in config/poxhud/designs), "" = the standard style */
+	public static String customDesign = "";
 	public static int hpColour = 0;
 	public static boolean wings = true;
 	// layout
@@ -130,7 +132,7 @@ public final class Config {
 	}
 
 	public static void resetDefaults() {
-		style = defaultStyle(); symbol = 0; screenStyle = "hotbar"; screenEmblem = true; partyLayout = "staggered"; partyStyle = "hotbar"; hpColour = 0; wings = true;
+		style = defaultStyle(); symbol = 0; screenStyle = "hotbar"; screenEmblem = true; partyLayout = "staggered"; partyStyle = "hotbar"; customDesign = ""; hpColour = 0; wings = true;
 		enabled = true; animations = true; tooltips = true; sounds = true; hoverSounds = true;
 		offhandAlways = true; slotNumbers = false; itemName = true; scale = 1.0; opacity = 0.85;
 		statNumbers = true; xpBar = true; effects = true; air = true; mount = true;
@@ -169,6 +171,7 @@ public final class Config {
 		screenStyle = p.getProperty("screenStyle", screenStyle).trim();
 		screenEmblem = b(p, "screenEmblem", screenEmblem);
 		partyLayout = p.getProperty("partyLayout", partyLayout).trim();
+		customDesign = p.getProperty("customDesign", customDesign).trim();
 		partyStyle = p.getProperty("partyStyle", partyStyle).trim();
 		wings = b(p, "wings", wings);
 		offhandAlways = b(p, "offhandAlways", offhandAlways);
@@ -243,6 +246,7 @@ public final class Config {
 		p.setProperty("screenStyle", screenStyle);
 		p.setProperty("screenEmblem", String.valueOf(screenEmblem));
 		p.setProperty("partyLayout", partyLayout);
+		p.setProperty("customDesign", customDesign);
 		p.setProperty("partyStyle", partyStyle);
 		p.setProperty("wings", String.valueOf(wings));
 		p.setProperty("offhandAlways", String.valueOf(offhandAlways));

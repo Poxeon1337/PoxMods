@@ -26,6 +26,8 @@ public class PoxHotbarClient implements ClientModInitializer {
 			return;
 		}
 		Migration.run();
+		// HUD Designer: panel backgrounds of the chosen own design for every PoxPanel (all Pox mods)
+		dev.pox.poxhotbar.core.PoxPanel.setSkin(dev.pox.poxhotbar.design.Skin::panel);
 		Durability.declarePanel();
 		dev.pox.poxhotbar.todo.TodoHud.declarePanel();
 		Effects.declarePanel();

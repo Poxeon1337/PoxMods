@@ -19,6 +19,10 @@ import net.minecraft.util.Identifier;
 
 import java.util.Collection;
 import java.util.List;
+import dev.pox.poxhotbar.design.Art;
+import dev.pox.poxhotbar.design.CustomDraw;
+import dev.pox.poxhotbar.design.Design;
+import dev.pox.poxhotbar.design.Skin;
 
 /**
  * Draws the PoxHotbar HUD in one of three styles:
@@ -280,8 +284,21 @@ public final class PoxHud {
 		}
 		boolean showAbs = absorb > 0 && Config.effects;
 
+		// own design (HUD Designer) on PoxUI / Minimal
+		Design dsg = Design.forStyle(STYLE_IDS[Math.max(0, Math.min(STYLE_IDS.length - 1, active))]);
+		boolean ownPlate = dsg != null && dsg.plate != null && dsg.plate.bg != null && !"design".equals(dsg.plate.bg.type);
+		boolean ownSlots = dsg != null && (dsg.slots != null || ownPlate);
+		Design.Slots slotCfg = dsg != null && dsg.slots != null ? dsg.slots : CustomDraw.DEFAULT_SLOTS;
+		Design.Heart ownHeart = dsg != null && dsg.heart != null && !"design".equals(dsg.heart.shape) ? dsg.heart : null;
+		if (ownHeart != null && !ownHeart.beat) beat = 1f;
+
 		// ---------------------------------------------------------------- PoxUI panel
-		if (pox) {
+		if (ownPlate) {
+			int left = cx + (showOff ? OFFHAND_X : LEFT_X) - 4 - (showGauge ? GAUGE_W + 4 : 0);
+			int right = cx + RIGHT_END + 4;
+			int panelY = sy - 3;
+			Skin.fill(g, dsg.plate.bg, left, panelY, right - left, b - panelY);
+		} else if (pox) {
 			int left = cx + (showOff ? OFFHAND_X : LEFT_X) - 4 - (showGauge ? GAUGE_W + 4 : 0);
 			int right = cx + RIGHT_END + 4;
 			int panelY = sy - 3;
@@ -299,7 +316,7 @@ public final class PoxHud {
 			barCol = jm.getJumpCooldown() > 0 ? Theme.TEXT_MUTED : GOLD;
 		} else if (Config.xpBar && xpAllowed) {
 			barLevel = p.experienceProgress;
-			barCol = pox ? Theme.GOOD : XP_C;
+			barCol = dsg != null && dsg.xp != null ? dsg.xp.color : pox ? Theme.GOOD : XP_C;
 		}
 		if (barLevel >= 0) {
 			if (pox || !art) {
@@ -347,7 +364,12 @@ public final class PoxHud {
 		else shownSel += (target - shownSel) * Math.min(1f, dt * 18f);
 		if (Math.abs(target - shownSel) < 0.3f) shownSel = target;
 		float hx = cx + shownSel;
-		if (pox || !art) {
+		if (ownSlots) {
+			for (int i = 0; i < 9; i++)
+				if (!CustomDraw.slotImage(g, dsg, slotCfg, cx + slotX(i), sy, SLOT)) CustomDraw.slot(g, slotCfg, cx + slotX(i), sy, SLOT);
+			if (showOff && !CustomDraw.slotImage(g, dsg, slotCfg, offX, sy, SLOT)) CustomDraw.slot(g, slotCfg, offX, sy, SLOT);
+			CustomDraw.selected(g, slotCfg, dsg.sel, hx, sy, SLOT, anim ? 0.85f + 0.15f * (float) Math.sin(time * 3.2) : 1f);
+		} else if (pox || !art) {
 			int slotFill = alpha(Theme.PANEL_LIGHT, op), slotBorder = alpha(Theme.PANEL_BORDER, op + 0.15);
 			for (int i = 0; i < 9; i++) Gfx.box(g, cx + slotX(i), sy, SLOT, SLOT, slotFill, slotBorder);
 			if (showOff) Gfx.box(g, offX, sy, SLOT, SLOT, alpha(Theme.INPUT_BG, op), slotBorder);
@@ -396,6 +418,14 @@ public final class PoxHud {
 			g.getMatrices().scale(beat, beat, 1f);
 			g.getMatrices().translate(-cx, -pcy, 0);
 		}
+		if (ownHeart != null) {
+			int state = heartState(p, ownHeart, low, absorb);
+			float hcy = ey + HudArt.CELL_H / 2f;
+			float size = CustomDraw.heart(g, dsg, ownHeart, cx, hcy, shownHealth / max, state, low, pulse);
+			String num = CustomDraw.number(ownHeart.number, hp, max);
+			if (!num.isEmpty()) textScaled(g, num, cx, hcy, 1.5f * Math.max(0.6f, size / Art.HEART), low ? Col.lerp(ownHeart.textColor, 0xFFFF5050, 0.4f + 0.6f * pulse) : ownHeart.textColor, true);
+			if (showAbs) textScaled(g, "+" + (int) Math.ceil(absorb), cx, hcy - size / 2f - 4, 0.75f, GOLD_LIGHT, true);
+		} else {
 		float lvl = shownHealth / max, lagLvl = lagHealth / max;
 		float amp = anim && !pox ? 0.9f : 0f;
 		int rimCol = pox ? Theme.PANEL_BORDER : glass ? GOLD : alpha(0xFFFFFFFF, 0.55);
@@ -440,6 +470,7 @@ public final class PoxHud {
 			textScaled(g, String.valueOf((int) Math.ceil(hp)), cx, ncy - 2, 1.5f, Theme.WHITE, true);
 			textScaled(g, "/" + (int) Math.ceil(max), cx, ncy + 8, 0.75f, 0xFFD5D9E0, true);
 			if (showAbs) textScaled(g, "+" + (int) Math.ceil(absorb), cx, ncy - 12, 0.75f, GOLD_LIGHT, true);
+		}
 		}
 		g.getMatrices().pop();
 
@@ -622,19 +653,46 @@ public final class PoxHud {
 
 		// plate + empty slots, bars (the offhand slot only when set or holding something)
 		boolean showOff = Config.offhandAlways || !off.isEmpty();
-		st.drawBase(g, cx, b, showOff, Col.withAlpha(0xFFFFFFFF, bgA));
+		// own design (HUD Designer): plate, slot shapes, heart and bars that are set to Custom
+		Design dsg = Design.forStyle(st.id);
+		boolean ownPlate = dsg != null && dsg.plate != null && dsg.plate.bg != null && !"design".equals(dsg.plate.bg.type);
+		boolean ownSlots = dsg != null && (dsg.slots != null || ownPlate);
+		Design.Slots slotCfg = dsg != null && dsg.slots != null ? dsg.slots : CustomDraw.DEFAULT_SLOTS;
+		boolean gaugeOn = Config.armorGauge && statusBars;
+		if (ownPlate) {
+			int left = cx + (showOff ? A_OFF : A_L0) - (gaugeOn ? 10 : 5);
+			Skin.fill(g, dsg.plate.bg, left, sy - 6, cx + A_RE + 5 - left, b - 1 - (sy - 6));
+		} else if (ownSlots) {
+			if (!st.drawPlate(g, cx, b, showOff, Col.withAlpha(0xFFFFFFFF, bgA))) st.drawBase(g, cx, b, showOff, Col.withAlpha(0xFFFFFFFF, bgA));
+		} else {
+			st.drawBase(g, cx, b, showOff, Col.withAlpha(0xFFFFFFFF, bgA));
+		}
+		if (ownSlots) {
+			for (int i = 0; i < 9; i++)
+				if (!CustomDraw.slotImage(g, dsg, slotCfg, cx + artSlotX(i), sy, SLOT)) CustomDraw.slot(g, slotCfg, cx + artSlotX(i), sy, SLOT);
+			if (showOff && !CustomDraw.slotImage(g, dsg, slotCfg, cx + A_OFF, sy, SLOT)) CustomDraw.slot(g, slotCfg, cx + A_OFF, sy, SLOT);
+		}
 		int food = p.getHungerManager().getFoodLevel();
 		if (statusBars && Config.wings) {
-			st.bar(g, "arm", cx, b, Math.min(1f, p.getArmor() / 20f), 0xFFFFFFFF);
+			if (dsg != null && dsg.armour != null) artBar(g, st, "arm", cx, b, Math.min(1f, p.getArmor() / 20f), dsg.armour);
+			else st.bar(g, "arm", cx, b, Math.min(1f, p.getArmor() / 20f), 0xFFFFFFFF);
 			int gain = foodGain(p);
-			if (gain > 0 && food < 20) st.bar(g, "food", cx, b, Math.min(1f, (food + gain) / 20f), 0x66FFFFFF);
-			st.bar(g, "food", cx, b, food / 20f, Config.effects && effect(p, "hunger") ? 0xFFB8E070 : 0xFFFFFFFF);
-			float sat = Math.min(food, p.getHungerManager().getSaturationLevel());
-			if (Config.saturation && sat > 0) st.barShine(g, "food", cx, b, sat / 20f, 0x70FFE9A0);
+			if (dsg != null && dsg.food != null) {
+				artBar(g, st, "food", cx, b, food / 20f, dsg.food);
+			} else {
+				if (gain > 0 && food < 20) st.bar(g, "food", cx, b, Math.min(1f, (food + gain) / 20f), 0x66FFFFFF);
+				st.bar(g, "food", cx, b, food / 20f, Config.effects && effect(p, "hunger") ? 0xFFB8E070 : 0xFFFFFFFF);
+				float sat = Math.min(food, p.getHungerManager().getSaturationLevel());
+				if (Config.saturation && sat > 0) st.barShine(g, "food", cx, b, sat / 20f, 0x70FFE9A0);
+			}
 		}
 		JumpingMount jm = p.getJumpingMount();
+		Design.Bar xpBar = dsg != null && dsg.xp != null ? dsg.xp : ownPlate ? TRACK_ONLY : null;
 		if (jm != null) st.bar(g, "xp", cx, b, Math.max(0f, Math.min(1f, p.getMountJumpStrength())), jm.getJumpCooldown() > 0 ? 0xFF888888 : 0xFFFFE070);
-		else if (Config.xpBar && xpAllowed) st.bar(g, "xp", cx, b, p.experienceProgress, 0xFFFFFFFF);
+		else if (Config.xpBar && xpAllowed) {
+			if (xpBar != null) artBar(g, st, "xp", cx, b, xpBar == TRACK_ONLY ? 0 : p.experienceProgress, xpBar);
+			if (xpBar == null || xpBar == TRACK_ONLY) st.bar(g, "xp", cx, b, p.experienceProgress, 0xFFFFFFFF);
+		}
 
 		// selected slot (slides)
 		float target = artSlotX(sel);
@@ -642,7 +700,8 @@ public final class PoxHud {
 		else shownSel += (target - shownSel) * Math.min(1f, dt * 18f);
 		if (Math.abs(target - shownSel) < 0.3f) shownSel = target;
 		float glowA = anim ? 0.85f + 0.15f * (float) Math.sin(time * 3.2) : 1f;
-		st.draw(g, "sel", cx, b, shownSel - st.selRef(), 0, Col.withAlpha(0xFFFFFFFF, Math.round(255 * glowA)));
+		if (ownSlots) CustomDraw.selected(g, slotCfg, dsg.sel, cx + shownSel, sy, SLOT, glowA);
+		else st.draw(g, "sel", cx, b, shownSel - st.selRef(), 0, Col.withAlpha(0xFFFFFFFF, Math.round(255 * glowA)));
 
 		// armour durability dots left of the offhand slot
 		if (Config.armorGauge && statusBars) {
@@ -660,17 +719,28 @@ public final class PoxHud {
 
 		// health symbol (heartbeat when low)
 		float hcy = b + st.hpY;
+		Design.Heart ownHeart = dsg != null && dsg.heart != null && !"design".equals(dsg.heart.shape) ? dsg.heart : null;
+		if (ownHeart != null && !ownHeart.beat) beat = 1f;
 		g.getMatrices().push();
 		if (beat != 1f) {
 			g.getMatrices().translate(cx, hcy, 0);
 			g.getMatrices().scale(beat, beat, 1f);
 			g.getMatrices().translate(-cx, -hcy, 0);
 		}
-		int symTint = low ? Col.lerp(tint, 0xFFFF9090, pulse * 0.6f) : tint;
-		st.health(g, cx, b, shownHealth / max, symTint);
-		int hpCol = low ? Col.lerp(st.hpColor, 0xFFFF5050, 0.4f + 0.6f * pulse) : st.hpColor;
-		textScaled(g, String.valueOf((int) Math.ceil(hp)), cx, hcy, st.hpScale, hpCol, st.hpShadow);
-		if (absorb > 0 && Config.effects) textScaled(g, "+" + (int) Math.ceil(absorb), cx, hcy - 6 * st.hpScale - 3, 0.75f, 0xFFFFE070, true);
+		if (ownHeart != null) {
+			int state = heartState(p, ownHeart, low, absorb);
+			float size = CustomDraw.heart(g, dsg, ownHeart, cx, hcy, shownHealth / max, state, low, pulse);
+			String num = CustomDraw.number(ownHeart.number, hp, max);
+			float ts = st.hpScale * Math.max(0.6f, size / Art.HEART);
+			if (!num.isEmpty()) textScaled(g, num, cx, hcy, ts, low ? Col.lerp(ownHeart.textColor, 0xFFFF5050, 0.4f + 0.6f * pulse) : ownHeart.textColor, true);
+			if (absorb > 0 && Config.effects) textScaled(g, "+" + (int) Math.ceil(absorb), cx, hcy - size / 2f - 4, 0.75f, 0xFFFFE070, true);
+		} else {
+			int symTint = low ? Col.lerp(tint, 0xFFFF9090, pulse * 0.6f) : tint;
+			st.health(g, cx, b, shownHealth / max, symTint);
+			int hpCol = low ? Col.lerp(st.hpColor, 0xFFFF5050, 0.4f + 0.6f * pulse) : st.hpColor;
+			textScaled(g, String.valueOf((int) Math.ceil(hp)), cx, hcy, st.hpScale, hpCol, st.hpShadow);
+			if (absorb > 0 && Config.effects) textScaled(g, "+" + (int) Math.ceil(absorb), cx, hcy - 6 * st.hpScale - 3, 0.75f, 0xFFFFE070, true);
+		}
 		g.getMatrices().pop();
 
 		// items
@@ -771,6 +841,36 @@ public final class PoxHud {
 			}
 		}
 		g.getMatrices().pop();
+	}
+
+	/** Track-only bar (own plate without an own XP colour: the plate drew no track). */
+	static final Design.Bar TRACK_ONLY = new Design.Bar();
+	static {
+		TRACK_ONLY.color = 0;
+		TRACK_ONLY.track = 0x66000000;
+	}
+
+	/** Own bar on the place of a style's bar layer (arm, food, xp). */
+	static void artBar(DrawContext g, ArtStyle st, String key, int cx, int b, float level, Design.Bar bar) {
+		ArtStyle.Layer l = st.layer(key);
+		if (l == null) return;
+		boolean fromRight = l.extra.length >= 3 && "R".equals(l.extra[0]);
+		float e0 = l.extra.length >= 3 ? Float.parseFloat(l.extra[1]) : l.x;
+		float e1 = l.extra.length >= 3 ? Float.parseFloat(l.extra[2]) : l.x + l.gw();
+		float h = Math.max(2f, Math.min(4f, l.gh() * 0.5f));
+		float y = b + l.y + l.gh() / 2f - h / 2f;
+		CustomDraw.bar(g, bar, cx + e0, cx + e1, y, h, level, fromRight);
+	}
+
+	/** Heart state for an own heart: 2 poison, 3 wither, 4 frozen, 5 absorption, 1 low, 0 full. */
+	static int heartState(ClientPlayerEntity p, Design.Heart h, boolean low, float absorb) {
+		if (Config.effects) {
+			if (effect(p, "wither")) return 3;
+			if (effect(p, "poison")) return 2;
+			if (p.isFrozen()) return 4;
+			if (h.goldAbsorb && absorb > 0) return 5;
+		}
+		return low ? 1 : 0;
 	}
 
 	/** Round glass socket (Glass style). */

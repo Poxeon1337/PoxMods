@@ -1,0 +1,1139 @@
+package dev.pox.poxhotbar.design;
+
+import dev.pox.poxhotbar.ArtStyle;
+import dev.pox.poxhotbar.Config;
+import dev.pox.poxhotbar.PoxHud;
+import dev.pox.poxhotbar.ui.Button;
+import dev.pox.poxhotbar.ui.Choice;
+import dev.pox.poxhotbar.ui.Col;
+import dev.pox.poxhotbar.ui.Comp;
+import dev.pox.poxhotbar.ui.Dialogs;
+import dev.pox.poxhotbar.ui.Gfx;
+import dev.pox.poxhotbar.ui.Icon;
+import dev.pox.poxhotbar.ui.KScreen;
+import dev.pox.poxhotbar.ui.ScrollBox;
+import dev.pox.poxhotbar.ui.Slider;
+import dev.pox.poxhotbar.ui.Switch;
+import dev.pox.poxhotbar.ui.Theme;
+import dev.pox.poxhotbar.ui.TitleBar;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.util.Util;
+import dev.pox.poxhotbar.core.PoxPanel;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+/**
+ * HUD Designer (owner 2026-12-16): one window with four tabs - Parts (plate, slot shapes, selected slot, bars),
+ * Heart & bars (own heart: shapes, 16 x 16 pixel drawing with states, own picture, number), Backgrounds (every HUD
+ * panel and the hotbar plate: colour, gradient, picture or GIF) and My designs (standard designs and own ones). Every
+ * change is saved at once and shows live in the preview and in the game behind.
+ */
+public class DesignerScreen extends KScreen {
+	private final Screen parent;
+
+	static int tab;
+	static String part = "slots";
+	static String panel = "*";
+	static String pick;
+	static int backdrop;
+
+	static final String[] TABS = {"Parts", "Heart", "Backgrounds", "My designs"};
+	static final String[] PARTS = {"plate", "slots", "sel", "xp", "armour", "food"};
+	static final String[] PART_NAMES = {"Hotbar plate", "Slots", "Selected slot", "XP bar", "Armour bar", "Food bar"};
+	static final String[] SLOT_SHAPES = {"circle", "square", "rounded", "hex", "diamond", "image"};
+	static final String[] SLOT_SHAPE_NAMES = {"Circle", "Square", "Rounded", "Hexagon", "Diamond", "Own picture"};
+	static final String[] HEART_SHAPES = {"design", "heart", "shield", "gem", "drawing", "image"};
+	static final String[] HEART_SHAPE_NAMES = {"Design", "Heart", "Shield", "Gem", "Own drawing", "Own picture"};
+	static final String[] BG_TYPES = {"design", "colour", "gradient", "image", "none"};
+	static final String[] BG_TYPE_NAMES = {"Design", "Colour", "Gradient", "Picture", "None"};
+	static final String[] FITS = {"stretch", "tile", "cover", "slice"};
+	static final String[] FIT_NAMES = {"Stretch", "Tile", "Cover", "9-slice"};
+	static final String[] FRAMES = {"line", "double", "none"};
+	static final String[] FRAME_NAMES = {"Line", "Double", "None"};
+	static final String[] CORNERS = {"cut", "round", "square"};
+	static final String[] CORNER_NAMES = {"Cut", "Round", "Square"};
+	static final String[] BACKDROPS = {"Cave", "Day", "Nether"};
+
+	/** Undo history (design.json texts) of the design being edited. */
+	private static final List<String> HISTORY = new ArrayList<>();
+	private static int histPos = -1;
+	private static String histSlug;
+
+	private int left, right, top, bottom, midX, midW;
+	private PixelEditor pixels;
+
+	/** Test bench: opens on a tab. */
+	public static void tabForBench(int t) {
+		tab = t;
+	}
+
+	public DesignerScreen(Screen parent) {
+		super("HUD Designer");
+		this.parent = parent;
+	}
+
+	// ------------------------------------------------------------------ the design being edited
+
+	static Design d() {
+		return Design.chosen();
+	}
+
+	static String styleId() {
+		return PoxHud.STYLE_IDS[Math.max(0, Math.min(PoxHud.STYLE_IDS.length - 1, Config.style))];
+	}
+
+	static String styleName(String id) {
+		for (int k = 0; k < PoxHud.STYLE_IDS.length; k++) if (PoxHud.STYLE_IDS[k].equals(id)) return PoxHud.STYLES[k];
+		return id;
+	}
+
+	/** The design to change; a standard style gets its own copy first ("My <style>"). */
+	Design edit() {
+		Design d = d();
+		if (d == null) {
+			d = Design.create("My " + styleName(styleId()), styleId());
+			Design.use(d);
+			d = d();
+			HISTORY.clear();
+			histPos = -1;
+			remember();
+		}
+		return d;
+	}
+
+	/** Saves the design and keeps the state for Undo. */
+	void commit() {
+		Design d = d();
+		if (d == null) return;
+		d.save();
+		remember();
+	}
+
+	static void remember() {
+		Design d = d();
+		if (d == null) return;
+		if (!d.slug.equals(histSlug)) {
+			HISTORY.clear();
+			histPos = -1;
+			histSlug = d.slug;
+		}
+		String json = Design.GSON.toJson(d);
+		if (histPos >= 0 && HISTORY.get(histPos).equals(json)) return;
+		while (HISTORY.size() > histPos + 1) HISTORY.remove(HISTORY.size() - 1);
+		HISTORY.add(json);
+		if (HISTORY.size() > 60) HISTORY.remove(0);
+		histPos = HISTORY.size() - 1;
+	}
+
+	void undo(int step) {
+		Design d = d();
+		if (d == null || !d.slug.equals(histSlug)) return;
+		int to = histPos + step;
+		if (to < 0 || to >= HISTORY.size()) return;
+		histPos = to;
+		try {
+			Files.writeString(d.folder().resolve("design.json"), HISTORY.get(to));
+		} catch (Exception ignored) {
+		}
+		Design.refresh();
+		rebuild();
+	}
+
+	// ------------------------------------------------------------------ layout
+
+	@Override
+	protected void build() {
+		if (histPos < 0) remember();
+		left = Math.min(118, Math.max(90, width / 5));
+		right = Math.min(170, Math.max(130, width / 4));
+		top = 24 + 20;
+		bottom = height - 14;
+		midX = left;
+		midW = width - left - right;
+		root.add(new TitleBar(Icon.BRUSH, "PoxHud", "HUD Designer")).bounds(0, 0, width, 24);
+		int bx = width - 8 - 50;
+		root.add(new Button("Done", this::close).style(Button.Style.ACCENT)).bounds(bx, 3, 50, 18);
+		bx -= 4 + 20;
+		root.add(new Button(Icon.REDO, () -> undo(1)).enabledWhen(() -> histPos < HISTORY.size() - 1).tip("Redo\nThe change you undid")).bounds(bx, 3, 20, 18);
+		bx -= 4 + 20;
+		root.add(new Button(Icon.UNDO, () -> undo(-1)).enabledWhen(() -> histPos > 0).tip("Undo\nThe last change")).bounds(bx, 3, 20, 18);
+		int tx = 8;
+		for (int i = 0; i < TABS.length; i++) {
+			int k = i;
+			int tw = Gfx.width(TABS[i]) + 16;
+			root.add(new Button(TABS[i], () -> { tab = k; rebuild(); }).activeWhen(() -> tab == k)).bounds(tx, 25, tw, 18);
+			tx += tw + 4;
+		}
+		pixels = null;
+		switch (tab) {
+			case 1 -> buildHeart();
+			case 2 -> buildBackgrounds();
+			case 3 -> buildDesigns();
+			default -> buildParts();
+		}
+	}
+
+	private ScrollBox leftBox() {
+		ScrollBox b = root.add(new ScrollBox());
+		b.bounds(0, top, left, bottom - top);
+		return b;
+	}
+
+	private ScrollBox rightBox() {
+		ScrollBox b = root.add(new ScrollBox());
+		b.bounds(width - right, top, right, bottom - top);
+		return b;
+	}
+
+	// ------------------------------------------------------------------ tab: parts
+
+	private void buildParts() {
+		ScrollBox lb = leftBox();
+		int y = top + 4;
+		putAt(lb, new Header("HUD PARTS"), 4, y, left - 8, 14);
+		y += 16;
+		for (int i = 0; i < PARTS.length; i++) {
+			String id = PARTS[i];
+			putAt(lb, new Row(PART_NAMES[i], () -> part.equals(id), () -> custom(id), () -> { part = id; rebuild(); }), 4, y, left - 8, 16);
+			y += 17;
+		}
+		lb.contentH = y - top + 4;
+
+		List<Object> items = new ArrayList<>();
+		Design d = d();
+		items.add(partName(part));
+		items.add(new Choice("Look", new String[] {"Design", "Custom"}, () -> custom(part) ? 1 : 0, v -> {
+			setCustom(part, v == 1);
+			commit();
+			rebuild();
+		}).desc("Design: as the chosen standard design draws it\nCustom: your own setting"));
+		if (custom(part) && d != null) {
+			switch (part) {
+				case "plate" -> bgEditor(items, d.plate.bg, true);
+				case "slots" -> slotEditor(items, d);
+				case "sel" -> {
+					Design.Sel s = d.sel;
+					items.add(new Choice("Style", new String[] {"Ring", "Glow", "Filled"}, () -> idx(new String[] {"ring", "glow", "fill"}, s.style),
+						v -> { s.style = new String[] {"ring", "glow", "fill"}[v]; commit(); }));
+					items.add(colour("Colour", () -> s.color, v -> s.color = v));
+					items.add(new Note("The selected slot takes the slot\nshape of \"Slots\"."));
+				}
+				default -> {
+					Design.Bar bar = bar(d, part);
+					items.add(colour("Colour", () -> bar.color, v -> bar.color = v));
+					items.add(colour("Track", () -> bar.track, v -> bar.track = v));
+				}
+			}
+		} else {
+			items.add(new Note("Drawn by the standard design.\nSwitch \"Look\" to Custom to\nchange it."));
+		}
+		layout(rightBox(), items);
+	}
+
+	static String partName(String id) {
+		for (int i = 0; i < PARTS.length; i++) if (PARTS[i].equals(id)) return PART_NAMES[i];
+		return id;
+	}
+
+	boolean custom(String id) {
+		Design d = d();
+		if (d == null) return false;
+		return switch (id) {
+			case "plate" -> d.plate != null;
+			case "slots" -> d.slots != null;
+			case "sel" -> d.sel != null;
+			case "xp" -> d.xp != null;
+			case "armour" -> d.armour != null;
+			case "food" -> d.food != null;
+			default -> false;
+		};
+	}
+
+	void setCustom(String id, boolean on) {
+		Design d = on ? edit() : d();
+		if (d == null) return;
+		switch (id) {
+			case "plate" -> d.plate = on ? new Design.Plate() : null;
+			case "slots" -> d.slots = on ? new Design.Slots() : null;
+			case "sel" -> d.sel = on ? new Design.Sel() : null;
+			case "xp" -> d.xp = on ? new Design.Bar() : null;
+			case "armour" -> {
+				d.armour = on ? new Design.Bar() : null;
+				if (on) d.armour.color = 0xFF8EC5FF;
+			}
+			case "food" -> {
+				d.food = on ? new Design.Bar() : null;
+				if (on) d.food.color = 0xFFF2A65A;
+			}
+			default -> { }
+		}
+	}
+
+	static Design.Bar bar(Design d, String id) {
+		return switch (id) {
+			case "armour" -> d.armour;
+			case "food" -> d.food;
+			default -> d.xp;
+		};
+	}
+
+	private void slotEditor(List<Object> items, Design d) {
+		Design.Slots s = d.slots;
+		items.add("Shape");
+		items.add(new OptionGrid(SLOT_SHAPES, SLOT_SHAPE_NAMES, 3, () -> idx(SLOT_SHAPES, s.shape), v -> {
+			s.shape = SLOT_SHAPES[v];
+			commit();
+			rebuild();
+		}, (g, i, cx, cy) -> {
+			if (SLOT_SHAPES[i].equals("image")) Gfx.icon(g, Icon.UPLOAD, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
+			else {
+				Design.Slots t = new Design.Slots();
+				t.shape = SLOT_SHAPES[i];
+				t.fill = 0xFF101114;
+				t.border = Theme.TEXT;
+				t.glow = false;
+				CustomDraw.slot(g, t, cx - 7, cy - 7, 14);
+			}
+		}));
+		if ("image".equals(s.shape)) {
+			items.add(fileChoice("Picture", d, () -> s.image, v -> s.image = v));
+			items.add(new Comp[] {new Button("Open folder", () -> open(d.folder())).withIcon(Icon.FOLDER).tip("Open folder\nPut a PNG or GIF for the slots here")});
+		}
+		items.add("Size");
+		items.add(slider("Size", 60, 130, 5, () -> s.size, v -> s.size = (int) Math.round(v), "%"));
+		if ("rounded".equals(s.shape)) items.add(slider("Corner", 0, 10, 1, () -> s.corner, v -> s.corner = (float) v, " px"));
+		items.add(slider("Border", 0, 3, 0.5, () -> s.borderWidth, v -> s.borderWidth = (float) v, " px"));
+		items.add("Look");
+		items.add(colour("Fill", () -> s.fill, v -> s.fill = v));
+		items.add(colour("Border", () -> s.border, v -> s.border = v));
+		items.add(sw("Glow", "Soft light around every slot", () -> s.glow, v -> s.glow = v));
+		items.add(sw("Slot numbers", "Small 1-9 in the corner of each slot\n(the same switch as in the settings)", () -> Config.slotNumbers, v -> { Config.slotNumbers = v; Config.save(); }));
+	}
+
+	// ------------------------------------------------------------------ tab: heart
+
+	private void buildHeart() {
+		Design d = d();
+		Design.Heart h = d == null ? null : d.heart;
+		ScrollBox lb = leftBox();
+		int y = top + 4;
+		putAt(lb, new Header("HEART SHAPE"), 4, y, left - 8, 14);
+		y += 16;
+		putAt(lb, new OptionGrid(HEART_SHAPES, HEART_SHAPE_NAMES, 2, () -> h == null ? 0 : idx(HEART_SHAPES, h.shape), v -> {
+			if (v == 0) {
+				Design dd = d();
+				if (dd != null) dd.heart = null;
+			} else {
+				Design dd = edit();
+				if (dd.heart == null) dd.heart = new Design.Heart();
+				dd.heart.shape = HEART_SHAPES[v];
+			}
+			commit();
+			rebuild();
+		}, (g, i, cx, cy) -> {
+			switch (HEART_SHAPES[i]) {
+				case "design" -> Gfx.icon(g, Icon.HOTBAR, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
+				case "drawing" -> Gfx.icon(g, Icon.PENCIL, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
+				case "image" -> Gfx.icon(g, Icon.UPLOAD, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
+				default -> {
+					DynTex2.heartIcon(g, HEART_SHAPES[i], cx, cy);
+				}
+			}
+		}), 4, y, left - 8, 3 * 30);
+		y += 3 * 30 + 6;
+		lb.contentH = y - top + 4;
+
+		List<Object> items = new ArrayList<>();
+		items.add("Heart");
+		if (h == null) {
+			items.add(new Note("The standard design draws the\nheart. Pick a shape on the left\nto make your own."));
+		} else {
+			if ("image".equals(h.shape)) {
+				items.add(fileChoice("Picture", d, () -> h.image, v -> h.image = v));
+				items.add(new Comp[] {new Button("Open folder", () -> open(d.folder())).withIcon(Icon.FOLDER).tip("Open folder\nPut a PNG or GIF for the heart here")});
+			}
+			if (!"drawing".equals(h.shape) && !"image".equals(h.shape)) items.add(colour("Colour", () -> h.fill, v -> h.fill = v));
+			items.add("Number");
+			items.add(new Choice("Shows", new String[] {"20", "10.0", "100%", "Off"}, () -> h.number, v -> { h.number = v; commit(); }));
+			items.add(colour("Text", () -> h.textColor, v -> h.textColor = v));
+			items.add("Extras");
+			items.add(slider("Size", 60, 160, 5, () -> h.size, v -> h.size = (int) Math.round(v), "%"));
+			items.add(sw("Ring", "A thin ring around the heart in the heart colour", () -> h.ring, v -> h.ring = v));
+			items.add(sw("Beat when low", "The heart beats below the warning level\n(\"Animations\" must be on)", () -> h.beat, v -> h.beat = v));
+			items.add(sw("Gold absorption", "Gold heart while you have absorption", () -> h.goldAbsorb, v -> h.goldAbsorb = v));
+			if ("drawing".equals(h.shape)) {
+				items.add("Drawing");
+				items.add(new Comp[] {
+					new Button("Reset state", () -> {
+						h.painted[Math.max(1, pixState)] = false;
+						if (pixState == 0) {
+							int[][] st = Art.pixelStates(null);
+							Art.writeHeart(d, st);
+							java.util.Arrays.fill(h.painted, false);
+						} else {
+							int[][] st = Art.pixelStates(d);
+							st[pixState] = Art.stateFrom(st[0], pixState);
+							Art.writeHeart(d, st);
+						}
+						commit();
+						rebuild();
+					}).withIcon(Icon.RESET).tip("Reset state\nFull: the built-in heart\nOther states: coloured from Full again")});
+			}
+		}
+		layout(rightBox(), items);
+
+		if (h != null && "drawing".equals(h.shape)) buildPixelEditor(d, h);
+	}
+
+	static int pixState;
+	static int pixColour = 0xFFE0284F;
+	static PixelEditor.Tool pixTool = PixelEditor.Tool.PENCIL;
+	static boolean pixMirror = true;
+
+	private void buildPixelEditor(Design d, Design.Heart h) {
+		int[][] states = Art.pixelStates(d);
+		int bar = 22, sbar = 30;
+		int size = Math.min(midW - 20, bottom - top - bar - sbar - 26);
+		size = Math.max(64, size / Art.PIX * Art.PIX);
+		int ex = midX + (midW - size) / 2, ey = top + bar + 6;
+		pixels = root.add(new PixelEditor(states));
+		pixels.bounds(ex, ey, size, size);
+		pixels.state = pixState;
+		pixels.colour = pixColour;
+		pixels.tool = pixTool;
+		pixels.mirror = pixMirror;
+		pixels.onChange = () -> {
+			if (pixState > 0) h.painted[pixState] = true;
+			else for (int s = 1; s < Art.STATES; s++) if (!h.painted[s]) states[s] = Art.stateFrom(states[0], s);
+			Art.writeHeart(d, states);
+			commit();
+		};
+		pixels.onPick = () -> pixColour = pixels.colour;
+		// tools
+		int tx = midX + 6;
+		Object[][] tools = {{Icon.PENCIL, PixelEditor.Tool.PENCIL, "Pencil\nRight click: pick colour"}, {Icon.FILL, PixelEditor.Tool.FILL, "Fill"},
+			{Icon.ERASER, PixelEditor.Tool.ERASER, "Eraser"}, {Icon.PICKER, PixelEditor.Tool.PICKER, "Pick colour"}};
+		for (Object[] t : tools) {
+			PixelEditor.Tool tool = (PixelEditor.Tool) t[1];
+			root.add(new Button((Icon) t[0], () -> { pixTool = tool; pixels.tool = tool; }).activeWhen(() -> pixTool == tool).tip((String) t[2])).bounds(tx, top + 2, 20, 18);
+			tx += 22;
+		}
+		root.add(new Button(Icon.MIRROR_X, () -> { pixMirror = !pixMirror; pixels.mirror = pixMirror; }).activeWhen(() -> pixMirror)
+			.tip("Mirror\nThe right half follows the left one")).bounds(tx + 4, top + 2, 20, 18);
+		root.add(new ColourRow(this, "Colour", () -> pixColour, v -> { pixColour = v; pixels.colour = v; })).bounds(midX + midW - 6 - 110, top + 2, 110, 18);
+		// states
+		int sy = ey + size + 6;
+		int cell = Math.min(40, (midW - 12) / Art.STATES);
+		int sx = midX + (midW - cell * Art.STATES) / 2;
+		for (int s = 0; s < Art.STATES; s++) {
+			int k = s;
+			root.add(new StateCell(d, k, () -> pixState == k, () -> {
+				pixState = k;
+				pixels.state = k;
+			})).bounds(sx + s * cell, sy, cell - 2, sbar);
+		}
+	}
+
+	// ------------------------------------------------------------------ tab: backgrounds
+
+	private void buildBackgrounds() {
+		ScrollBox lb = leftBox();
+		int y = top + 4;
+		putAt(lb, new Header("HUD PANELS"), 4, y, left - 8, 14);
+		y += 16;
+		List<String[]> list = new ArrayList<>();
+		list.add(new String[] {"*", "All panels"});
+		list.add(new String[] {"plate", "Hotbar plate"});
+		for (PoxPanel.Info i : PoxPanel.declared()) list.add(new String[] {i.id(), i.name()});
+		for (String[] e : list) {
+			String id = e[0];
+			putAt(lb, new Row(e[1], () -> panel.equals(id), () -> panelBg(id) != null, () -> { panel = id; rebuild(); }), 4, y, left - 8, 16);
+			y += 17;
+		}
+		lb.contentH = y - top + 4;
+
+		List<Object> items = new ArrayList<>();
+		String name = list.stream().filter(e -> e[0].equals(panel)).map(e -> e[1]).findFirst().orElse(panel);
+		items.add(name);
+		Design.Bg bg = panelBg(panel);
+		items.add(new Choice("Type", BG_TYPE_NAMES, () -> bg == null ? 0 : idx(BG_TYPES, bg.type), v -> {
+			Design dd = edit();
+			if (v == 0) {
+				if (panel.equals("plate")) dd.plate = null;
+				else dd.panels.remove(panel);
+			} else {
+				Design.Bg b = panelBg(panel);
+				if (b == null) {
+					Design.Bg from = !panel.equals("*") && !panel.equals("plate") ? dd.panels.get("*") : null;
+					b = from != null ? from.copy() : new Design.Bg();
+					if (panel.equals("plate")) {
+						dd.plate = new Design.Plate();
+						dd.plate.bg = b;
+					} else dd.panels.put(panel, b);
+				}
+				b.type = BG_TYPES[v];
+			}
+			commit();
+			rebuild();
+		}).desc(panel.equals("*") ? "For every HUD panel without its own setting\n(panels of all Pox mods)" : "Design: as the panel looks without a design"));
+		if (bg != null) bgEditor(items, bg, false);
+		else if (!panel.equals("*") && !panel.equals("plate") && panelBg("*") != null) items.add(new Note("Uses \"All panels\"."));
+		items.add("Pictures");
+		items.add(new Comp[] {new Button("Open folder", () -> open(Design.backgrounds())).withIcon(Icon.FOLDER).tip("Open folder\nPut PNG or GIF pictures here\n(config/poxhud/backgrounds)")});
+		layout(rightBox(), items);
+	}
+
+	/** Own background of a panel id ("*", "plate" or a PoxPanel id) or null. */
+	static Design.Bg panelBg(String id) {
+		Design d = d();
+		if (d == null) return null;
+		if (id.equals("plate")) return d.plate == null ? null : d.plate.bg;
+		return d.panels.get(id);
+	}
+
+	private void bgEditor(List<Object> items, Design.Bg bg, boolean withType) {
+		if (withType) {
+			items.add(new Choice("Type", BG_TYPE_NAMES, () -> idx(BG_TYPES, bg.type), v -> { bg.type = BG_TYPES[v]; commit(); rebuild(); }));
+		}
+		switch (bg.type) {
+			case "colour" -> items.add(colour("Colour", () -> bg.color, v -> bg.color = v));
+			case "gradient" -> {
+				items.add(colour("Top", () -> bg.color, v -> bg.color = v));
+				items.add(colour("Bottom", () -> bg.color2, v -> bg.color2 = v));
+			}
+			case "image" -> {
+				List<String> files = Art.backgroundFiles();
+				if (files.isEmpty()) items.add(new Note("No pictures yet: put PNG or GIF\nfiles into the backgrounds folder."));
+				else {
+					String[] names = files.toArray(new String[0]);
+					items.add(new Choice("Picture", names, () -> Math.max(0, files.indexOf(bg.image)), v -> { bg.image = names[v]; commit(); }));
+					if (!files.contains(bg.image)) { bg.image = names[0]; }
+				}
+				items.add(new Choice("Fit", FIT_NAMES, () -> idx(FITS, bg.fit), v -> { bg.fit = FITS[v]; commit(); }));
+				items.add(colour("Tint", () -> bg.tint, v -> bg.tint = v));
+			}
+			default -> { }
+		}
+		if (!"design".equals(bg.type) && !"none".equals(bg.type)) items.add(slider("Opacity", 0, 100, 5, () -> bg.opacity, v -> bg.opacity = (int) Math.round(v), "%"));
+		if (!"design".equals(bg.type)) {
+			items.add("Frame");
+			items.add(new Choice("Style", FRAME_NAMES, () -> Math.max(0, idx(FRAMES, bg.frame)), v -> { bg.frame = FRAMES[v]; commit(); rebuild(); }));
+			if (!"none".equals(bg.frame)) items.add(colour("Colour", () -> bg.frameColor, v -> bg.frameColor = v));
+			items.add(new Choice("Corners", CORNER_NAMES, () -> idx(CORNERS, bg.corners), v -> { bg.corners = CORNERS[v]; commit(); }));
+		}
+	}
+
+	// ------------------------------------------------------------------ tab: my designs
+
+	private void buildDesigns() {
+		ScrollBox mid = root.add(new ScrollBox());
+		mid.bounds(0, top, width - right, bottom - top);
+		int pad = 8, y = top + 6;
+		int cw = Math.max(90, Math.min(130, (width - right - 2 * pad) / 3 - 4));
+		int cols = Math.max(1, (width - right - 2 * pad + 4) / (cw + 4));
+		putAt(mid, new Header("MY DESIGNS"), pad, y, width - right - 2 * pad, 14);
+		y += 16;
+		List<Design> own = Design.all();
+		if (pick == null) pick = Config.customDesign.isEmpty() ? "std:" + Config.style : "own:" + Config.customDesign;
+		int i = 0;
+		for (Design d : own) {
+			String key = "own:" + d.slug;
+			putAt(mid, new Card(d.name, "based on " + styleName(d.base), d.base, d, () -> pick.equals(key), () -> key.equals("own:" + Config.customDesign),
+				() -> { pick = key; rebuild(); }), pad + (i % cols) * (cw + 4), y + (i / cols) * 40, cw, 36);
+			i++;
+		}
+		putAt(mid, new NewCard(() -> openPopup(Dialogs.prompt(this, "New design", "Name", "My design", "Create", name -> {
+			if (name.isBlank()) return;
+			Design d = Design.create(name.trim(), styleId());
+			Design.use(d);
+			pick = "own:" + d.slug;
+			rebuild();
+		}))), pad + (i % cols) * (cw + 4), y + (i / cols) * 40, cw, 36);
+		i++;
+		y += ((i + cols - 1) / cols) * 40 + 6;
+		putAt(mid, new Header("STANDARD DESIGNS"), pad, y, width - right - 2 * pad, 14);
+		y += 16;
+		for (int k = 0; k < PoxHud.STYLES.length; k++) {
+			String key = "std:" + k;
+			int kk = k;
+			putAt(mid, new Card(PoxHud.STYLES[k], "standard", PoxHud.STYLE_IDS[k], null, () -> pick.equals(key),
+				() -> Config.customDesign.isEmpty() && Config.style == kk, () -> { pick = key; rebuild(); }),
+				pad + (k % cols) * (cw + 4), y + (k / cols) * 40, cw, 36);
+		}
+		y += ((PoxHud.STYLES.length + cols - 1) / cols) * 40;
+		mid.contentH = y - top + 6;
+
+		List<Object> items = new ArrayList<>();
+		if (pick.startsWith("own:")) {
+			Design d = Design.bySlug(pick.substring(4));
+			if (d == null) {
+				pick = "std:" + Config.style;
+				items.add(new Note("This design is gone."));
+			} else {
+				items.add(d.name);
+				items.add(new Note("Based on " + styleName(d.base) + "\n" + d.changedParts() + " parts changed"));
+				items.add(new Comp[] {new Button("Use this design", () -> { Design.use(d); rebuild(); }).style(Button.Style.ACCENT)
+					.enabledWhen(() -> !d.slug.equals(Config.customDesign))});
+				items.add(new Comp[] {
+					new Button("Duplicate", () -> { Design c = d.duplicate(); pick = "own:" + c.slug; Design.refresh(); rebuild(); }).withIcon(Icon.COPY).tip("Duplicate\nA copy to change"),
+					new Button("Rename", () -> openPopup(Dialogs.prompt(this, "Rename design", "Name", d.name, "Rename", n -> {
+						if (n.isBlank()) return;
+						d.name = n.trim();
+						d.save();
+						Design.refresh();
+						rebuild();
+					}))).withIcon(Icon.EDIT).tip("Rename")});
+				items.add(new Comp[] {
+					new Button("Export", () -> {
+						try {
+							Path out = d.export();
+							open(out.getParent());
+							openPopup(Dialogs.message("Exported", "Saved as " + out.getFileName() + " in\nconfig/poxhud/designs/export.\nGive it to a friend: they drop it into\nconfig/poxhud/designs."));
+						} catch (Exception e) {
+							openPopup(Dialogs.message("Export failed", String.valueOf(e.getMessage()), true));
+						}
+					}).withIcon(Icon.UPLOAD).tip("Export\nOne .poxdesign file to share"),
+					new Button("Import", this::importDesigns).withIcon(Icon.DOWNLOAD).tip("Import\nOpens the designs folder: drop a\n.poxdesign file there, then Reload")});
+				items.add(new Comp[] {new Button("Delete design", () -> openPopup(Dialogs.confirm("Delete design?", "\"" + d.name + "\" and its pictures are deleted.",
+					"This cannot be undone.", "Delete", () -> {
+						d.delete();
+						pick = "std:" + Config.style;
+						rebuild();
+					}))).style(Button.Style.DANGER).withIcon(Icon.TRASH)});
+			}
+		} else {
+			int k = Math.max(0, Math.min(PoxHud.STYLES.length - 1, Integer.parseInt(pick.substring(4))));
+			items.add(PoxHud.STYLES[k]);
+			items.add(new Note("Standard design: it never\nchanges. \"Customize\" makes\nyour own copy of it."));
+			items.add(new Comp[] {new Button("Use this design", () -> { Design.useStandard(k); rebuild(); }).style(Button.Style.ACCENT)
+				.enabledWhen(() -> !(Config.customDesign.isEmpty() && Config.style == k))});
+			items.add(new Comp[] {new Button("Customize", () -> {
+				Design d = Design.create("My " + PoxHud.STYLES[k], PoxHud.STYLE_IDS[k]);
+				Design.use(d);
+				pick = "own:" + d.slug;
+				tab = 0;
+				rebuild();
+			}).withIcon(Icon.BRUSH).tip("Customize\nYour own copy of this design")});
+			items.add(new Comp[] {new Button("Import", this::importDesigns).withIcon(Icon.DOWNLOAD).tip("Import\nOpens the designs folder: drop a\n.poxdesign file there, then Reload")});
+		}
+		items.add(new Comp[] {new Button("Reload", () -> { Design.refresh(); Art.changed(); rebuild(); }).withIcon(Icon.RESET).tip("Reload\nRead the designs folder again")});
+		layout(rightBox(), items);
+	}
+
+	void importDesigns() {
+		open(Design.root());
+		openPopup(Dialogs.message("Import", "Drop .poxdesign files (or design folders)\ninto config/poxhud/designs, then press\nReload. They show up under My designs."));
+	}
+
+	static void open(Path dir) {
+		try {
+			Files.createDirectories(dir);
+			Util.getOperatingSystem().open(dir.toFile());
+		} catch (Exception ignored) {
+		}
+	}
+
+	// ------------------------------------------------------------------ inspector helpers
+
+	private ColourRow colour(String label, IntSupplier get, IntConsumer set) {
+		return new ColourRow(this, label, get, v -> {
+			set.accept(v);
+			Art.changed();
+			commitLater = true;
+		});
+	}
+
+	/** Colour windows change live; saved when the window closes or the next action happens. */
+	private boolean commitLater;
+
+	@Override
+	public void closePopup(dev.pox.poxhotbar.ui.Popup p) {
+		super.closePopup(p);
+		if (commitLater) {
+			commitLater = false;
+			commit();
+		}
+	}
+
+	private Slider slider(String label, double min, double max, double step, java.util.function.DoubleSupplier get, java.util.function.DoubleConsumer set, String unit) {
+		Slider s = new Slider(label, min, max, step, get, v -> {
+			set.accept(v);
+			Art.changed();
+		}).fmt(v -> (step < 1 ? String.format(java.util.Locale.ROOT, "%.1f", v) : String.valueOf((int) Math.round(v))) + unit);
+		s.onRelease = this::commit;
+		return s;
+	}
+
+	private Switch sw(String label, String desc, BooleanSupplier get, Consumer<Boolean> set) {
+		return new Switch(label, get, v -> {
+			set.accept(v);
+			commit();
+		}).desc(desc);
+	}
+
+	private Choice fileChoice(String label, Design d, Supplier<String> get, Consumer<String> set) {
+		List<String> files = new ArrayList<>();
+		try {
+			Files.createDirectories(d.folder());
+			try (var s = Files.list(d.folder())) {
+				for (Path p : s.toList()) {
+					String n = p.getFileName().toString();
+					if (Art.isPicture(n) && !n.equals("heart.png")) files.add(n);
+				}
+			}
+		} catch (Exception ignored) {
+		}
+		files.sort(String.CASE_INSENSITIVE_ORDER);
+		if (files.isEmpty()) files.add("(none: open the folder)");
+		String[] names = files.toArray(new String[0]);
+		if (!files.contains(get.get()) && !names[0].startsWith("(")) set.accept(names[0]);
+		return new Choice(label, names, () -> Math.max(0, files.indexOf(get.get())), v -> {
+			if (!names[v].startsWith("(")) {
+				set.accept(names[v]);
+				commit();
+			}
+		}).desc("PNG or GIF in the design's folder");
+	}
+
+	/** Puts a component into a scroll box at its place (the box remembers the place given before put). */
+	static <T extends Comp> T putAt(ScrollBox box, T c, int x, int y, int w, int h) {
+		c.bounds(x, y, w, h);
+		return box.put(c);
+	}
+
+	static int idx(String[] values, String v) {
+		for (int i = 0; i < values.length; i++) if (values[i].equals(v)) return i;
+		return 0;
+	}
+
+	/** Same layout as the settings screen: CAPS headers, rows, sliders, button rows. */
+	private void layout(ScrollBox box, List<Object> items) {
+		int x = width - right + 4, w = right - 8, y = top + 4;
+		boolean first = true;
+		for (Object o : items) {
+			if (o instanceof String s) {
+				if (!first) y += 4;
+				putAt(box, new Header(s.toUpperCase()), x, y, w, 14);
+				y += 16;
+			} else if (o instanceof Slider sl) {
+				box.put(sl.bounds(x + 2, y + 1, w - 2, 16));
+				y += 19;
+			} else if (o instanceof Comp[] row) {
+				int bw = (w - 4 * (row.length - 1)) / row.length;
+				for (int i = 0; i < row.length; i++) box.put(row[i].bounds(x + i * (bw + 4), y + 1, bw, 18));
+				y += 22;
+			} else if (o instanceof Note n) {
+				int lines = n.text.split("\n").length;
+				box.put(n.bounds(x, y, w, lines * 10 + 4));
+				y += lines * 10 + 6;
+			} else if (o instanceof OptionGrid og) {
+				int rows = (og.values.length + og.cols - 1) / og.cols;
+				box.put(og.bounds(x, y, w, rows * 30));
+				y += rows * 30 + 4;
+			} else if (o instanceof Comp c) {
+				box.put(c.bounds(x, y, w, 18));
+				y += 18;
+			}
+			first = false;
+		}
+		box.contentH = y - top + 6;
+	}
+
+	// ------------------------------------------------------------------ drawing
+
+	@Override
+	protected void paintBackground(DrawContext g) {
+		Gfx.fill(g, 0, 0, width, height, Theme.BG);
+		Gfx.fill(g, 0, 24 + 19, width, 1, Theme.PANEL_BORDER);
+		if (tab != 3) Gfx.fill(g, 0, top, left, bottom - top, Theme.PANEL);
+		Gfx.fill(g, width - right, top, right, bottom - top, Theme.PANEL);
+		if (tab != 3) Gfx.fill(g, left - 1, top, 1, bottom - top, Theme.PANEL_BORDER);
+		Gfx.fill(g, width - right, top, 1, bottom - top, Theme.PANEL_BORDER);
+		Gfx.fill(g, 0, bottom, width, 1, Theme.PANEL_BORDER);
+		Gfx.fill(g, 0, bottom + 1, width, height - bottom - 1, Theme.PANEL);
+		if (tab == 0 || tab == 2 || (tab == 1 && pixels == null)) drawStage(g);
+	}
+
+	@Override
+	protected void renderOverlay(DrawContext g, int mx, int my, float delta) {
+		Design d = d();
+		String chip = d == null ? "Design: " + styleName(styleId()) + " (standard)" : "Design: " + d.name + " · based on " + styleName(d.base);
+		int cx = 8 + Gfx.width("PoxHud") + Gfx.width("HUD Designer") + 40;
+		int maxW = width - cx - 8 - 50 - 4 - 48 - 8;
+		if (maxW > 40) Gfx.text(g, Gfx.trim(chip, maxW), cx, 8, Theme.TEXT_DIM);
+		String st = d == null ? "Changes make your own copy of the standard design" : "Saved · config/poxhud/designs/" + d.slug;
+		Gfx.text(g, Gfx.trim("Changes show live in the game behind this window", width / 2 - 8), 6, bottom + 3, Theme.TEXT_MUTED);
+		Gfx.textRight(g, Gfx.trim(st, width / 2 - 8), width - 6, bottom + 3, d == null ? Theme.TEXT_MUTED : Theme.GOOD);
+		if (tab == 2 && !Config.customDesign.isEmpty() && d != null && !d.base.equals(Config.activeStyleId()))
+			Gfx.textCentered(g, "Another style is drawn here now (style by place)", midX + midW / 2, top + 4, Theme.CONFLICT);
+	}
+
+	/** The middle preview: backdrop, the hotbar (Parts, Heart) or sample panels (Backgrounds). */
+	private void drawStage(DrawContext g) {
+		int x0 = midX + 1, y0 = top, w = midW - 2, h = bottom - top;
+		int bg = switch (backdrop) {
+			case 1 -> 0xFF6E9FCF;
+			case 2 -> 0xFF3A1414;
+			default -> 0xFF1A1C20;
+		};
+		Gfx.fill(g, x0, y0, w, h, bg);
+		for (int gx = x0; gx < x0 + w; gx += 16) Gfx.fill(g, gx, y0, 1, h, 0x0AFFFFFF);
+		for (int gy = y0; gy < y0 + h; gy += 16) Gfx.fill(g, x0, gy, w, 1, 0x0AFFFFFF);
+		if (backdrop == 1) Gfx.fill(g, x0, y0 + h * 2 / 3, w, h - h * 2 / 3, 0xFF5A8A3A);
+		Gfx.text(g, "Backdrop: " + BACKDROPS[backdrop] + "  (click)", x0 + 6, y0 + h - 12, 0x99FFFFFF);
+		g.enableScissor(x0, y0, x0 + w, y0 + h);
+		try {
+			if (tab == 2 && !panel.equals("plate")) drawPanels(g, x0, y0, w, h);
+			else drawHotbar(g, x0, y0, w, h);
+		} finally {
+			g.disableScissor();
+		}
+	}
+
+	private void drawHotbar(DrawContext g, int x0, int y0, int w, int h) {
+		if (client == null || client.player == null) {
+			Gfx.textCentered(g, "Join a world to see the preview", x0 + w / 2, y0 + h / 2, Theme.TEXT_MUTED);
+			return;
+		}
+		float zoom = Math.min(2.5f, Math.max(0.5f, (w - 16) / 300f));
+		int cx = x0 + w / 2, b = y0 + h / 2 + 40;
+		g.getMatrices().push();
+		g.getMatrices().translate(cx, b, 0);
+		g.getMatrices().scale(zoom, zoom, 1);
+		g.getMatrices().translate(-cx, -b, 0);
+		PoxHud.draw(g, client.player, cx, b, true);
+		g.getMatrices().pop();
+	}
+
+	private void drawPanels(DrawContext g, int x0, int y0, int w, int h) {
+		List<String[]> show = new ArrayList<>();
+		if (panel.equals("*")) {
+			for (PoxPanel.Info i : PoxPanel.declared()) {
+				show.add(new String[] {i.id(), i.name()});
+				if (show.size() >= 4) break;
+			}
+			if (show.isEmpty()) show.add(new String[] {"*", "Panel"});
+		} else {
+			String name = panel;
+			for (PoxPanel.Info i : PoxPanel.declared()) if (i.id().equals(panel)) name = i.name();
+			show.add(new String[] {panel, name});
+		}
+		int pw = Math.min(150, (w - 30) / 2), ph = 60;
+		for (int i = 0; i < show.size(); i++) {
+			int px = x0 + 10 + (i % 2) * (pw + 10), py = y0 + 24 + (i / 2) * (ph + 10);
+			Design.Bg bg = panelBg(show.get(i)[0]);
+			if (bg == null) bg = panelBg("*");
+			if (bg == null || !Skin.fill(g, bg, px, py, pw, ph)) Gfx.box(g, px, py, pw, ph, PoxPanel.BG, PoxPanel.BORDER);
+			Gfx.text(g, Gfx.trim(show.get(i)[1], pw - 12), px + 6, py + 5, Theme.WHITE);
+			Gfx.fill(g, px + 6, py + 15, pw - 12, 1, 0x33FFFFFF);
+			String[][] rows = {{"Rounds", "28"}, {"Catches", "24"}, {"Eggs hatched", "8"}};
+			for (int r = 0; r < rows.length; r++) {
+				Gfx.text(g, rows[r][0], px + 6, py + 20 + r * 11, Theme.TEXT);
+				Gfx.textRight(g, rows[r][1], px + pw - 6, py + 20 + r * 11, Theme.TEXT);
+			}
+		}
+	}
+
+	@Override
+	protected boolean onEmptyClick(double mx, double my, int button) {
+		if (mx >= midX && mx < midX + midW && my >= top && my < bottom && tab != 3 && pixels == null) {
+			backdrop = (backdrop + 1) % BACKDROPS.length;
+			return true;
+		}
+		return super.onEmptyClick(mx, my, button);
+	}
+
+	@Override
+	public void close() {
+		Config.save();
+		if (client != null) client.setScreen(parent);
+	}
+
+	@Override
+	public boolean shouldPause() {
+		return false;
+	}
+
+	// ------------------------------------------------------------------ small components
+
+	static class Header extends Comp {
+		final String text;
+
+		Header(String text) {
+			this.text = text;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			Gfx.header(g, text, x, y + 3, w);
+		}
+	}
+
+	static class Note extends Comp {
+		final String text;
+
+		Note(String text) {
+			this.text = text;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			String[] l = text.split("\n");
+			for (int i = 0; i < l.length; i++) Gfx.text(g, Gfx.trim(l[i], w - 8), x + 4, y + 2 + i * 10, Theme.TEXT_MUTED);
+		}
+	}
+
+	/** List row: name and DESIGN / CUSTOM tag. */
+	static class Row extends Comp {
+		final String label;
+		final BooleanSupplier on, own;
+		final Runnable action;
+
+		Row(String label, BooleanSupplier on, BooleanSupplier own, Runnable action) {
+			this.label = label;
+			this.on = on;
+			this.own = own;
+			this.action = action;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			boolean sel = on.getAsBoolean(), hover = over(mx, my);
+			if (sel) Gfx.box(g, x, y, w, h, Theme.SELECTED, Theme.ACCENT);
+			else if (hover) Gfx.fill(g, x, y, w, h, Theme.ROW_HOVER);
+			boolean c = own.getAsBoolean();
+			Gfx.fill(g, x + 4, y + 5, 6, 6, c ? Theme.GOOD : Theme.PANEL_BORDER);
+			String tag = c ? "CUSTOM" : "";
+			int tw = tag.isEmpty() ? 0 : Gfx.width(tag) / 2 + 4;
+			Gfx.text(g, Gfx.trim(label, w - 18 - tw), x + 14, y + 4, sel ? Theme.WHITE : Theme.TEXT);
+			if (!tag.isEmpty()) {
+				g.getMatrices().push();
+				g.getMatrices().translate(x + w - tw, y + 6, 0);
+				g.getMatrices().scale(0.5f, 0.5f, 1);
+				Gfx.text(g, tag, 0, 0, Theme.GOOD);
+				g.getMatrices().pop();
+			}
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			action.run();
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
+
+	interface CellDrawer {
+		void draw(DrawContext g, int index, float cx, float cy);
+	}
+
+	/** Grid of options with a picture each (slot shapes, heart shapes). */
+	static class OptionGrid extends Comp {
+		final String[] values, names;
+		final int cols;
+		final IntSupplier get;
+		final IntConsumer set;
+		final CellDrawer drawer;
+
+		OptionGrid(String[] values, String[] names, int cols, IntSupplier get, IntConsumer set, CellDrawer drawer) {
+			this.values = values;
+			this.names = names;
+			this.cols = cols;
+			this.get = get;
+			this.set = set;
+			this.drawer = drawer;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			int cw = (w - 2 * (cols - 1)) / cols, ch = 28;
+			for (int i = 0; i < values.length; i++) {
+				int cx = x + (i % cols) * (cw + 2), cy = y + (i / cols) * (ch + 2);
+				boolean on = get.getAsInt() == i, hover = mx >= cx && mx < cx + cw && my >= cy && my < cy + ch;
+				Gfx.box(g, cx, cy, cw, ch, on ? Theme.SELECTED : Theme.INPUT_BG, on ? Theme.ACCENT : hover ? Theme.TEXT_DIM : Theme.PANEL_BORDER);
+				drawer.draw(g, i, cx + cw / 2f, cy + 10);
+				g.getMatrices().push();
+				g.getMatrices().translate(cx + cw / 2f, cy + 20, 0);
+				g.getMatrices().scale(0.5f, 0.5f, 1);
+				String n = names[i];
+				Gfx.text(g, n, -Gfx.width(n) / 2, 0, on ? Theme.WHITE : Theme.TEXT_DIM);
+				g.getMatrices().pop();
+			}
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			int cw = (w - 2 * (cols - 1)) / cols, ch = 28;
+			int c = (int) ((mx - x) / (cw + 2)), r = (int) ((my - y) / (ch + 2));
+			int i = r * cols + c;
+			if (c < 0 || c >= cols || i < 0 || i >= values.length) return false;
+			set.accept(i);
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
+
+	/** One heart state under the pixel editor. */
+	static class StateCell extends Comp {
+		final Design d;
+		final int state;
+		final BooleanSupplier on;
+		final Runnable action;
+
+		StateCell(Design d, int state, BooleanSupplier on, Runnable action) {
+			this.d = d;
+			this.state = state;
+			this.on = on;
+			this.action = action;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			boolean sel = on.getAsBoolean();
+			Gfx.box(g, x, y, w, h, sel ? Theme.SELECTED : Theme.INPUT_BG, sel ? Theme.ACCENT : over(mx, my) ? Theme.TEXT_DIM : Theme.PANEL_BORDER);
+			var t = Art.pixelHeart(d);
+			dev.pox.poxhotbar.Tint.draw(g, t, 0xFFFFFFFF, x + w / 2f - 8, y + 2, 16, 16, state * Art.PIX, 0, Art.PIX, Art.PIX);
+			g.getMatrices().push();
+			g.getMatrices().translate(x + w / 2f, y + h - 7, 0);
+			g.getMatrices().scale(0.5f, 0.5f, 1);
+			String n = Art.STATE_NAMES[state];
+			boolean painted = state == 0 || (d.heart != null && d.heart.painted != null && d.heart.painted[state]);
+			Gfx.text(g, n, -Gfx.width(n) / 2, 0, painted ? Theme.WHITE : Theme.TEXT_MUTED);
+			g.getMatrices().pop();
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			action.run();
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
+
+	/** Design card in "My designs": the base style's plate small, name, line below. */
+	static class Card extends Comp {
+		final String name, sub, base;
+		final Design d;
+		final BooleanSupplier on, used;
+		final Runnable action;
+
+		Card(String name, String sub, String base, Design d, BooleanSupplier on, BooleanSupplier used, Runnable action) {
+			this.name = name;
+			this.sub = sub;
+			this.base = base;
+			this.d = d;
+			this.on = on;
+			this.used = used;
+			this.action = action;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			boolean sel = on.getAsBoolean();
+			Gfx.box(g, x, y, w, h, sel ? Theme.SELECTED : Theme.PANEL, sel ? Theme.ACCENT : over(mx, my) ? Theme.TEXT_DIM : Theme.PANEL_BORDER);
+			// small picture of the plate
+			int px = x + 4, py = y + 3, pw = w - 8, ph = 14;
+			g.enableScissor(px, py, px + pw, py + ph);
+			try {
+				boolean drawn = false;
+				if (d != null && d.plate != null && d.plate.bg != null) drawn = Skin.fill(g, d.plate.bg, px, py, pw, ph);
+				if (!drawn) {
+					ArtStyle st = null;
+					for (int k = 0; k < ArtStyle.IDS.length; k++) if (ArtStyle.IDS[k].equals(base)) st = ArtStyle.get(k);
+					if (st != null) {
+						float s = pw / 300f;
+						g.getMatrices().push();
+						g.getMatrices().translate(px + pw / 2f, py + ph / 2f + 28 * s, 0);
+						g.getMatrices().scale(s, s, 1);
+						st.drawBase(g, 0, 0, true, 0xFFFFFFFF);
+						g.getMatrices().pop();
+					} else Gfx.box(g, px, py, pw, ph, base.equals("minimal") ? 0x66000000 : Theme.PANEL_LIGHT, Theme.PANEL_BORDER);
+				}
+			} finally {
+				g.disableScissor();
+			}
+			Gfx.text(g, Gfx.trim(name, w - 8), x + 4, y + 19, Theme.WHITE);
+			g.getMatrices().push();
+			g.getMatrices().translate(x + 4, y + 28, 0);
+			g.getMatrices().scale(0.5f, 0.5f, 1);
+			Gfx.text(g, used.getAsBoolean() ? "IN USE" : sub.toUpperCase(), 0, 0, used.getAsBoolean() ? Theme.GOOD : Theme.TEXT_MUTED);
+			g.getMatrices().pop();
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			action.run();
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
+
+	static class NewCard extends Comp {
+		final Runnable action;
+
+		NewCard(Runnable action) {
+			this.action = action;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			int c = over(mx, my) ? Theme.TEXT : Theme.PANEL_BORDER;
+			for (int i = 0; i < w; i += 4) {
+				Gfx.fill(g, x + i, y, 2, 1, c);
+				Gfx.fill(g, x + i, y + h - 1, 2, 1, c);
+			}
+			for (int i = 0; i < h; i += 4) {
+				Gfx.fill(g, x, y + i, 1, 2, c);
+				Gfx.fill(g, x + w - 1, y + i, 1, 2, c);
+			}
+			Gfx.icon(g, Icon.PLUS, x + w / 2 - 5, y + 7, 10, Theme.TEXT, Theme.ACCENT);
+			Gfx.textCentered(g, "New design", x + w / 2, y + 21, Theme.TEXT_DIM);
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			action.run();
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
+
+	/** Small outline of a heart shape for the shape grid. */
+	static final class DynTex2 {
+		static void heartIcon(DrawContext g, String shape, float cx, float cy) {
+			var t = Art.heartShape(shape);
+			int n = t.height();
+			float s = 14f / Art.HEART * n / Art.K;
+			dev.pox.poxhotbar.Tint.draw(g, t, Theme.TEXT, cx - s / 2f, cy - s / 2f, s, s, n, 0, n, n);
+		}
+	}
+}
