@@ -104,10 +104,10 @@ public final class SettingsScreen extends Base {
 			root.add(new Button("Background: " + dev.pox.poxmon.gts.Backgrounds.label(), () -> {
 				dev.pox.poxmon.gts.Backgrounds.next();
 				rebuild();
-			}).withIcon(Icon.SUN).tip("Your own picture behind the GTS (PNG files in config/poxmon/backgrounds).\nClick: next picture. Panels keep their dark backing."))
+			}).withIcon(Icon.SUN).tip("Your own picture behind the GTS (PNG or GIF files in config/poxmon/backgrounds; GIFs play).\nClick: next picture. Panels keep their dark backing."))
 				.bounds(bx, s.cy + 2, bw - 4 - 90, 16);
 			root.add(new Button("Open folder", dev.pox.poxmon.gts.Backgrounds::openFolder).withIcon(Icon.FOLDER)
-				.tip("Put PNG pictures here, then pick one with the button on the left")).bounds(bx + bw - 90, s.cy + 2, 90, 16);
+				.tip("Put PNG or GIF pictures here, then pick one with the button on the left")).bounds(bx + bw - 90, s.cy + 2, 90, 16);
 			s.cy += 22;
 			Slider op = root.add(new Slider("Background opacity", 0, 100, 5, () -> c.gtsBackgroundOpacity, v -> c.gtsBackgroundOpacity = (int) Math.round(v))
 				.fmt(v -> Math.round(v) + "%"));
