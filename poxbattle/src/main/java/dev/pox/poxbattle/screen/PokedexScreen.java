@@ -178,7 +178,8 @@ public class PokedexScreen extends PbScreen {
 		int bx = x + 11, by = fy + 3;
 		// Shiny and Radiant are the two colour variants of a Pokemon: one or the other, never both
 		Button sh = root.add(new Button("Shiny", () -> { shiny = !shiny; if (shiny && "radiant".equals(skin)) skin = ""; }));
-		sh.activeWhen(() -> shiny);
+		sh.activeWhen(() -> shiny || Models.shinyOnly(form, skin));
+		sh.tip("Shiny colours (some skins exist only as shiny and are always shown that way)");
 		int sw = Gfx.width("Shiny") + 10;
 		sh.bounds(bx, by, sw, 14);
 		int px = bx + sw + 2;
@@ -537,6 +538,9 @@ public class PokedexScreen extends PbScreen {
 	}
 
 	/** Test bench: the skin group filter and the search text. */
+	/** Test bench: chooses a skin of the Pokemon shown ("" = none). */
+	public void benchSkin(String k) { skin = k; shiny = false; rebuild(); }
+
 	public void benchSkins(String group, String q) { skinGroup = group; query = q; listScroll = 0; rebuild(); }
 
 	/** Test bench: the skin groups, and the filter popup. */

@@ -538,8 +538,8 @@ public class TeamBuilderScreen extends PbScreen {
 		int bx = x + 3, by = y + 3;
 		// Shiny and Radiant are the two colour variants: one or the other, never both
 		Button shiny = root.add(new Button("Shiny", () -> { s.shiny = !s.shiny; if (s.shiny && "radiant".equals(s.skin)) s.skin = ""; changed(); }));
-		shiny.activeWhen(() -> s.shiny && !"radiant".equals(s.skin));
-		shiny.tip("Shiny colours (only the look)");
+		shiny.activeWhen(() -> s.shiny && !"radiant".equals(s.skin) || Models.shinyOnly(s.species, s.skin));
+		shiny.tip("Shiny colours (only the look; some skins exist only as shiny and are always shown that way)");
 		int sw = Gfx.width("Shiny") + 10, rw = Gfx.width("Radiant") + 10;
 		shiny.bounds(bx, by, sw, 14);
 		Button rad = root.add(new Button("Radiant", () -> { s.skin = "radiant".equals(s.skin) ? "" : "radiant"; if ("radiant".equals(s.skin)) s.shiny = false; changed(); }));

@@ -460,11 +460,32 @@ public final class Models {
 					if (missing < bestMissing) { bestMissing = missing; best = v; }
 				}
 				if (best != null && bestMissing > 0) for (String a : best) if (!NOT_SKINS.contains(a)) asp.add(a);
+				// a look that exists only as shiny (the server's "egg_machine" skins) or for one gender gets that too
+				for (String x : NOT_SKINS) {
+					if (asp.contains(x) || x.equals("male") && asp.contains("female") || x.equals("female") && asp.contains("male")) continue;
+					boolean any = false, every = true;
+					for (Set<String> v : sets) if (v.contains(c)) { any = true; if (!v.contains(x)) every = false; }
+					if (any && every) asp.add(x);
+				}
 			}
 		} catch (Throwable ignored) {}
 	}
 
 	private static Set<String> asp(Resolved r, Set<String> extra) { Set<String> a = new TreeSet<>(r.formAspects()); a.addAll(extra); return a; }
+
+	/** Whether this skin of the Pokemon exists only as shiny (then it is always drawn shiny). */
+	public static boolean shinyOnly(String speciesName, String skin) {
+		if (skin == null || skin.isEmpty() || speciesName == null || !init() || variations() == null) return false;
+		try {
+			Optional<Resolved> r = resolve(speciesName);
+			if (r.isEmpty()) return false;
+			boolean any = false;
+			for (Set<String> v : variantSets(r.get().species())) if (v.contains(skin)) { any = true; if (!v.contains("shiny")) return false; }
+			return any;
+		} catch (Throwable t) {
+			return false;
+		}
+	}
 
 	/** Aspects that are not looks: forms come from the species, these from gender / shininess. */
 	private static final Set<String> NOT_SKINS = Set.of("shiny", "female", "male");
