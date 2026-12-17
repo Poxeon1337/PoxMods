@@ -681,7 +681,7 @@ public class DesignerScreen extends KScreen {
 	static int partyDrag = 0;
 	static String partyElem = "name";
 	/** where the party preview was drawn: origin and scale (for the drag) */
-	static float partyOX, partyOY, partySc = 1;
+	public static float partyOX, partyOY, partySc = 1;
 
 	static final String[] WIN_PREVIEWS = {"textures/gui/container/generic_54.png", "textures/gui/container/inventory.png", "textures/gui/container/furnace.png"};
 	static final String[] WIN_PREVIEW_NAMES = {"Chest", "Inventory", "Furnace"};
@@ -720,7 +720,7 @@ public class DesignerScreen extends KScreen {
 				items.add(slider("Gap", -10, 20, 0.5, () -> pa.gap, v -> pa.gap = (float) v, " px"));
 				items.add(slider("Tile size", 50, 200, 5, () -> pa.tileSize, v -> pa.tileSize = (int) Math.round(v), "%"));
 				items.add(new Choice("Drag", new String[] {"Tiles", "Parts"}, () -> partyDrag, v -> { partyDrag = v; rebuild(); })
-					.desc("What a drag in the preview moves:\nTiles: one tile\nParts: a part (name, ball, bars ...) in every tile"));
+					.desc("What a drag in the preview moves:\nTiles: one tile\nParts: a part (name, ball, bars ...) in every tile\nEdges and middles snap like in Move HUD\n(Shift: no snapping)"));
 				items.add(new Comp[] {new Button("Reset tile places", () -> { pa.tileOffsets = new float[12]; commit(); })});
 				items.add("Parts of a tile");
 				items.add(new Choice("Part", dev.pox.poxhotbar.party.PartyHud.ELEM_NAMES, () -> Math.max(0, java.util.Arrays.asList(dev.pox.poxhotbar.party.PartyHud.ELEMS).indexOf(partyElem)),
@@ -1033,6 +1033,24 @@ public class DesignerScreen extends KScreen {
 		return new double[] {before, after};
 	}
 
+	/** Test bench: drags in the party preview from the middle of a tile (Drag: Tiles) by dx, dy screen px in steps. */
+	public static float[] benchPartyDrag(int tile, float dx, float dy) {
+		if (!(net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof DesignerScreen ds)) return null;
+		PartyStage st = null;
+		for (Comp c : ds.root.children) if (c instanceof PartyStage p) st = p;
+		Design d = d();
+		if (st == null || d == null || d.party == null) return null;
+		partyDrag = 0;
+		float[] p = dev.pox.poxhotbar.party.PartyHud.layout()[tile];
+		double mx = partyOX + (p[0] + dev.pox.poxhotbar.skin.PartyArt.W * p[2] / 2f) * partySc;
+		double my = partyOY + (p[1] + dev.pox.poxhotbar.skin.PartyArt.H * p[2] / 2f) * partySc;
+		st.click(mx, my, 0);
+		for (int i = 1; i <= 4; i++) st.drag(mx + dx * i / 4f, my + dy * i / 4f, 0, dx / 4f, dy / 4f);
+		float[] out = {d.party.tileOffsets[2 * tile], d.party.tileOffsets[2 * tile + 1]};
+		st.release(mx + dx, my + dy, 0);
+		return out;
+	}
+
 	/** Test bench: opens the colour window of the n-th colour row shown and turns its hue (live change, window placement). */
 	public static void benchColour(int n, float hue) {
 		if (!(net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof DesignerScreen ds)) return;
@@ -1321,6 +1339,10 @@ public class DesignerScreen extends KScreen {
 		int dragTile = -1;
 		String dragElem;
 		boolean moved;
+		/** place without snapping while dragging (tile offset or part move) */
+		float rawX, rawY;
+		/** snap guides in screen coordinates (NaN = none) */
+		float guideX = Float.NaN, guideY = Float.NaN;
 
 		PartyStage(DesignerScreen ds) {
 			this.ds = ds;
@@ -1375,11 +1397,16 @@ public class DesignerScreen extends KScreen {
 			if (partyDrag == 0) {
 				dragTile = (int) h[0];
 				dragElem = null;
+				rawX = pa().tileOffsets[2 * dragTile];
+				rawY = pa().tileOffsets[2 * dragTile + 1];
 			} else {
 				String k = elemAt(h[1], h[2]);
 				if (k == null) return false;
 				dragElem = k;
 				dragTile = (int) h[0];
+				Design.Elem e0 = pa().elems.get(k);
+				rawX = e0 == null ? 0 : e0.x;
+				rawY = e0 == null ? 0 : e0.y;
 				if (!k.equals(partyElem)) {
 					partyElem = k;
 					ds.rebuild();
@@ -1393,18 +1420,86 @@ public class DesignerScreen extends KScreen {
 			Design.Party pa = pa();
 			if (pa == null || dragTile < 0) return;
 			float[][] lay = dev.pox.poxhotbar.party.PartyHud.layout();
+			// 2.13.1 (owner 2026-12-17: "snap like Move HUD"): edges and middles snap to the other tiles / parts and
+			// the tile's edges and middle; Shift or Move HUD's "Snap: Off" turns it off
+			boolean snap = HudLayoutSnap.on() && !net.minecraft.client.gui.screen.Screen.hasShiftDown();
+			guideX = guideY = Float.NaN;
 			if (dragElem == null) {
-				pa.tileOffsets[2 * dragTile] += (float) dx / partySc;
-				pa.tileOffsets[2 * dragTile + 1] += (float) dy / partySc;
+				rawX += (float) dx / partySc;
+				rawY += (float) dy / partySc;
+				pa.tileOffsets[2 * dragTile] = rawX;
+				pa.tileOffsets[2 * dragTile + 1] = rawY;
+				if (snap) {
+					lay = dev.pox.poxhotbar.party.PartyHud.layout();
+					float W = dev.pox.poxhotbar.skin.PartyArt.W, H = dev.pox.poxhotbar.skin.PartyArt.H;
+					float[] me = lay[dragTile];
+					java.util.List<Float> xs = new java.util.ArrayList<>(), ys = new java.util.ArrayList<>();
+					for (int i = 0; i < lay.length; i++) {
+						if (i == dragTile) continue;
+						float[] o = lay[i];
+						xs.add(o[0]); xs.add(o[0] + W * o[2]); xs.add(o[0] + W * o[2] / 2f);
+						ys.add(o[1]); ys.add(o[1] + H * o[2]); ys.add(o[1] + H * o[2] / 2f);
+					}
+					float lim = 4f / partySc;
+					float[] cx = best(xs, new float[] {me[0], me[0] + W * me[2], me[0] + W * me[2] / 2f}, lim);
+					float[] cy = best(ys, new float[] {me[1], me[1] + H * me[2], me[1] + H * me[2] / 2f}, lim);
+					pa.tileOffsets[2 * dragTile] = rawX + cx[0];
+					pa.tileOffsets[2 * dragTile + 1] = rawY + cy[0];
+					// guides where the tile snapped (layout space -> screen, after the layout moved)
+					float[][] l2 = dev.pox.poxhotbar.party.PartyHud.layout();
+					float sx = l2[dragTile][0] - me[0] - cx[0], sy = l2[dragTile][1] - me[1] - cy[0];
+					if (!Float.isNaN(cx[1])) guideX = partyOX + (cx[1] + sx) * partySc;
+					if (!Float.isNaN(cy[1])) guideY = partyOY + (cy[1] + sy) * partySc;
+				}
 			} else {
 				if (dragElem.equals("portrait")) return;
 				Design.Elem e = pa.elems.computeIfAbsent(dragElem, k -> new Design.Elem());
 				float k = partySc * lay[dragTile][2];
-				e.x += (float) dx / k;
-				e.y += (float) dy / k;
+				rawX += (float) dx / k;
+				rawY += (float) dy / k;
+				e.x = rawX;
+				e.y = rawY;
+				if (snap) {
+					int idx = java.util.Arrays.asList(dev.pox.poxhotbar.party.PartyHud.ELEMS).indexOf(dragElem);
+					float W = dev.pox.poxhotbar.skin.PartyArt.W, H = dev.pox.poxhotbar.skin.PartyArt.H;
+					java.util.List<Float> xs = new java.util.ArrayList<>(java.util.List.of(0f, W, W / 2f));
+					java.util.List<Float> ys = new java.util.ArrayList<>(java.util.List.of(0f, H, H / 2f));
+					for (int i = 0; i < dev.pox.poxhotbar.party.PartyHud.ELEMS.length; i++) {
+						String o = dev.pox.poxhotbar.party.PartyHud.ELEMS[i];
+						if (o.equals(dragElem)) continue;
+						Design.Elem oe = pa.elems.get(o);
+						if (oe != null && oe.hidden) continue;
+						float[] b = box(pa, o, i);
+						xs.add(b[0]); xs.add(b[0] + b[2]); xs.add(b[0] + b[2] / 2f);
+						ys.add(b[1]); ys.add(b[1] + b[3]); ys.add(b[1] + b[3] / 2f);
+					}
+					float[] b = box(pa, dragElem, idx);
+					float lim = 3f / k;
+					float[] cx = best(xs, new float[] {b[0], b[0] + b[2], b[0] + b[2] / 2f}, lim);
+					float[] cy = best(ys, new float[] {b[1], b[1] + b[3], b[1] + b[3] / 2f}, lim);
+					e.x = rawX + cx[0];
+					e.y = rawY + cy[0];
+					float[] p = lay[dragTile];
+					if (!Float.isNaN(cx[1])) guideX = partyOX + (p[0] + cx[1] * p[2]) * partySc;
+					if (!Float.isNaN(cy[1])) guideY = partyOY + (p[1] + cy[1] * p[2]) * partySc;
+				}
 			}
 			moved = true;
 			ds.liveDirty = true;
+		}
+
+		/** best correction (and the line snapped to, NaN = none) moving any of mine onto any target within lim */
+		static float[] best(java.util.List<Float> targets, float[] mine, float lim) {
+			float bd = lim + 1, corr = 0, line = Float.NaN;
+			for (float t : targets) for (float m : mine) {
+				float d = Math.abs(t - m);
+				if (d < bd) {
+					bd = d;
+					corr = t - m;
+					line = t;
+				}
+			}
+			return bd <= lim ? new float[] {corr, line} : new float[] {0, Float.NaN};
 		}
 
 		@Override
@@ -1412,6 +1507,7 @@ public class DesignerScreen extends KScreen {
 			if (moved) ds.commit();
 			moved = false;
 			dragTile = -1;
+			guideX = guideY = Float.NaN;
 		}
 
 		@Override
@@ -1419,6 +1515,10 @@ public class DesignerScreen extends KScreen {
 			Design.Party pa = pa();
 			if (pa == null) return;
 			float[][] lay = dev.pox.poxhotbar.party.PartyHud.layout();
+			if (dragTile >= 0) {
+				if (!Float.isNaN(guideX)) Gfx.fill(g, Math.round(guideX), y, 1, h, 0xCC000000 | (Theme.ACCENT & 0xFFFFFF));
+				if (!Float.isNaN(guideY)) Gfx.fill(g, x, Math.round(guideY), w, 1, 0xCC000000 | (Theme.ACCENT & 0xFFFFFF));
+			}
 			if (partyDrag == 0) {
 				float[] h = over(mx, my) ? hit(mx, my) : null;
 				if (h != null) {
@@ -1441,6 +1541,17 @@ public class DesignerScreen extends KScreen {
 		@Override
 		public boolean interactive() {
 			return true;
+		}
+	}
+
+	/** Move HUD's "Snap" setting, shared with the designer's party preview. */
+	static final class HudLayoutSnap {
+		static boolean on() {
+			try {
+				return dev.pox.poxhotbar.editor.HudLayout.get().snap;
+			} catch (Throwable t) {
+				return true;
+			}
 		}
 	}
 
