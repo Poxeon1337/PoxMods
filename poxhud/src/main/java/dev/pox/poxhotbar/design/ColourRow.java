@@ -44,7 +44,9 @@ public class ColourRow extends Comp {
 	@Override
 	public boolean click(double mx, double my, int button) {
 		if (button != 0) return false;
-		screen.openPopup(new Window(screen, label, get, set));
+		Window win = new Window(screen, label, get, set);
+		win.anchorY = y;
+		screen.openPopup(win);
 		return true;
 	}
 
@@ -70,6 +72,8 @@ public class ColourRow extends Comp {
 		float hue, sat, val;
 		int alpha;
 		TextBox hexBox;
+		/** Y of the colour row: the window opens at the left, level with it, and does not cover the preview. */
+		int anchorY = -1;
 
 		Window(KScreen screen, String label, IntSupplier get, IntConsumer set) {
 			super(label);
@@ -77,6 +81,7 @@ public class ColourRow extends Comp {
 			this.get = get;
 			this.set = set;
 			closeOnOutside = true;
+			modal = false; // no dark veil: the preview and the HUD behind show each change at once
 			read(get.getAsInt());
 		}
 
@@ -101,7 +106,9 @@ public class ColourRow extends Comp {
 		@Override
 		protected void build(int sw, int sh) {
 			int w = 200;
-			center(sw, sh, w, 22 + 4 * 20 + 22 + 2 * 14 + 30);
+			int wh = 22 + 4 * 20 + 22 + 2 * 14 + 30;
+			center(sw, sh, w, wh);
+			if (anchorY >= 0) bounds(6, Math.max(26, Math.min(sh - wh - 6, anchorY - 30)), w, wh);
 			int cy = contentY() + 2;
 			Slider sh1 = add(new Slider("Hue", 0, 360, 1, () -> hue, v -> { hue = (float) v; apply(); }).fmt(v -> (int) Math.round(v) + "°"));
 			sh1.bounds(x + 8, cy, w - 16, 16);

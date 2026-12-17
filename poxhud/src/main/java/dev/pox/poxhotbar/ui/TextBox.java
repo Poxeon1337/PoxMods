@@ -38,6 +38,8 @@ public class TextBox extends Comp {
 
 	public void setText(String s) {
 		tf.setText(s == null ? "" : s);
+		// the field scrolled to the cursor at the end while it was not focused: only the last characters showed
+		if (!tf.isFocused()) tf.setCursorToStart(false);
 	}
 
 	public void focus() {

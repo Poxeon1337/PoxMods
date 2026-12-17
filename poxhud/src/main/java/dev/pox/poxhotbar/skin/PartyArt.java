@@ -13,7 +13,7 @@ public final class PartyArt {
 	public static final int W = 60, H = 26;
 	/** portrait frame: square at (0, 0) of this size (GUI px) */
 	public static final int FRAME = 26;
-	static final float RADIUS = 6f;
+	public static final float RADIUS = 6f;
 
 	/** @param selected the slot Cobblemon has selected (brighter, wider rim) */
 	public static int[] plate(SkinProcessor.Params p, boolean selected) {

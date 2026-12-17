@@ -277,6 +277,11 @@ public final class ScreenSkins {
 
 	private static final Map<Identifier, DynTex> PREVIEW = new HashMap<>();
 
+	/** Label colour of the window style in use (HUD Designer preview), 0x404040 when there is none. */
+	public static int previewLabel() {
+		return ensureParams() && params != null ? 0xFF000000 | (params.label & 0xFFFFFF) : 0xFF404040;
+	}
+
 	/** A container picture repainted with the window style in use (HUD Designer preview); null if not possible. */
 	public static DynTex preview(Identifier id) {
 		DynTex t = PREVIEW.get(id);

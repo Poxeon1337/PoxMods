@@ -157,6 +157,7 @@ public class DesignerScreen extends KScreen {
 
 	@Override
 	protected void build() {
+		BENCH_ROWS.clear();
 		if (histPos < 0) remember();
 		left = Math.min(118, Math.max(90, width / 5));
 		right = Math.min(170, Math.max(130, width / 4));
@@ -179,6 +180,7 @@ public class DesignerScreen extends KScreen {
 			tx += tw + 4;
 		}
 		pixels = null;
+		leftNow = rightNow = midNow = null;
 		switch (tab) {
 			case 1 -> buildHeart();
 			case 2 -> buildBackgrounds();
@@ -188,15 +190,46 @@ public class DesignerScreen extends KScreen {
 		}
 	}
 
+	/**
+	 * 2.12.3 (owner 2026-12-17: every change jumped back to the top): each change builds the lists again; the scroll
+	 * places are kept per tab (and per part shown) and given back to the new lists.
+	 */
+	private static final java.util.Map<String, Double> SCROLLS = new java.util.HashMap<>();
+	private ScrollBox leftNow, rightNow, midNow;
+	private String keyNow = "", leftKey = "", midKey = "";
+
+	private String scrollKey() {
+		return tab + ":" + (tab == 0 ? part : tab == 3 ? winPart : "");
+	}
+
+	private void keepScrolls() {
+		// (keys taken when the boxes were made: a tab button changes the tab before the lists are built again)
+		if (leftNow != null) SCROLLS.put(leftKey, leftNow.scrollPos());
+		if (rightNow != null) SCROLLS.put(keyNow, rightNow.scrollPos());
+		if (midNow != null) SCROLLS.put(midKey, midNow.scrollPos());
+	}
+
+	@Override
+	public void rebuild() {
+		keepScrolls();
+		super.rebuild();
+	}
+
 	private ScrollBox leftBox() {
 		ScrollBox b = root.add(new ScrollBox());
 		b.bounds(0, top, left, bottom - top);
+		leftKey = "L" + tab;
+		b.scrollTo(SCROLLS.getOrDefault(leftKey, 0.0));
+		leftNow = b;
 		return b;
 	}
 
 	private ScrollBox rightBox() {
 		ScrollBox b = root.add(new ScrollBox());
 		b.bounds(width - right, top, right, bottom - top);
+		keyNow = "R" + scrollKey();
+		b.scrollTo(SCROLLS.getOrDefault(keyNow, 0.0));
+		rightNow = b;
 		return b;
 	}
 
@@ -723,7 +756,8 @@ public class DesignerScreen extends KScreen {
 			float sc = Math.max(0.5f, Math.min(2.5f, Math.min((w - 20) / sz[0], (h - 30) / sz[1])));
 			g.getMatrices().push();
 			g.getMatrices().translate(x0 + (w - sz[0] * sc) / 2f, y0 + (h - sz[1] * sc) / 2f, 0);
-			g.getMatrices().scale(sc, sc, 1);
+			// depth squeezed: the tiles lift names and badges forward, which put them over the colour window (2.12.3)
+			g.getMatrices().scale(sc, sc, 0.01f);
 			try {
 				dev.pox.poxhotbar.party.PartyHud.preview(g, 0, 0);
 			} catch (Throwable ignored) {
@@ -745,7 +779,26 @@ public class DesignerScreen extends KScreen {
 		int pw = 176, ph = winPreview == 0 ? 222 : 166;
 		float sc = Math.min(1.5f, Math.min((w - 16) / (float) pw, (h - 24) / (float) ph));
 		float dw = pw * sc, dh = ph * sc;
-		dev.pox.poxhotbar.Tint.draw(g, t, 0xFFFFFFFF, x0 + (w - dw) / 2f, y0 + (h - dh) / 2f, dw, dh, 0, 0, pw * k, ph * k);
+		float px = x0 + (w - dw) / 2f, py = y0 + (h - dh) / 2f;
+		dev.pox.poxhotbar.Tint.draw(g, t, 0xFFFFFFFF, px, py, dw, dh, 0, 0, pw * k, ph * k);
+		// 2.12.3 (owner 2026-12-17): the window's texts where the game writes them, in the label colour
+		int lc = dev.pox.poxhotbar.skin.ScreenSkins.previewLabel();
+		g.getMatrices().push();
+		g.getMatrices().translate(px, py, 0);
+		g.getMatrices().scale(sc, sc, 1);
+		var tr = net.minecraft.client.MinecraftClient.getInstance().textRenderer;
+		switch (winPreview) {
+			case 0 -> {
+				g.drawText(tr, "Large Chest", 8, 6, lc, false);
+				g.drawText(tr, "Inventory", 8, ph - 94, lc, false);
+			}
+			case 1 -> g.drawText(tr, "Crafting", 97, 8, lc, false);
+			default -> {
+				g.drawText(tr, "Furnace", (pw - tr.getWidth("Furnace")) / 2, 6, lc, false);
+				g.drawText(tr, "Inventory", 8, ph - 94, lc, false);
+			}
+		}
+		g.getMatrices().pop();
 	}
 
 	// ------------------------------------------------------------------ tab: my designs
@@ -753,6 +806,9 @@ public class DesignerScreen extends KScreen {
 	private void buildDesigns() {
 		ScrollBox mid = root.add(new ScrollBox());
 		mid.bounds(0, top, width - right, bottom - top);
+		midKey = "M" + tab;
+		mid.scrollTo(SCROLLS.getOrDefault(midKey, 0.0));
+		midNow = mid;
 		int pad = 8, y = top + 6;
 		int cw = Math.max(90, Math.min(130, (width - right - 2 * pad) / 3 - 4));
 		int cols = Math.max(1, (width - right - 2 * pad + 4) / (cw + 4));
@@ -861,11 +917,61 @@ public class DesignerScreen extends KScreen {
 	// ------------------------------------------------------------------ inspector helpers
 
 	private ColourRow colour(String label, IntSupplier get, IntConsumer set) {
-		return new ColourRow(this, label, get, v -> {
+		ColourRow row = new ColourRow(this, label, get, v -> {
 			set.accept(v);
 			Art.changed();
+			liveDirty = true;
 			commitLater = true;
 		});
+		BENCH_ROWS.add(row);
+		return row;
+	}
+
+	private static final List<ColourRow> BENCH_ROWS = new java.util.ArrayList<>();
+
+	/** Test bench: scrolls the settings list down, builds the lists again (as any change does) and gives both places. */
+	public static double[] benchScrollKeep(double notches) {
+		if (!(net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof DesignerScreen ds) || ds.rightNow == null) return null;
+		ScrollBox b = ds.rightNow;
+		b.scroll(b.x + 4, b.y + 4, -notches);
+		double before = b.scrollPos();
+		ds.rebuild();
+		ScrollBox n = ds.rightNow;
+		double after = n == null ? -1 : n.scrollPos();
+		return new double[] {before, after};
+	}
+
+	/** Test bench: opens the colour window of the n-th colour row shown and turns its hue (live change, window placement). */
+	public static void benchColour(int n, float hue) {
+		if (!(net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof DesignerScreen ds)) return;
+		List<ColourRow> shown = new java.util.ArrayList<>();
+		for (ColourRow c : BENCH_ROWS) if (c.screen == ds && c.w > 0 && c.y > 20 && c.y < ds.height - 20) shown.add(c);
+		if (shown.size() <= n) return;
+		ColourRow c = shown.get(n);
+		if (ds.popups.isEmpty()) c.click(c.x + 2, c.y + 2, 0);
+		if (!ds.popups.isEmpty() && ds.popups.get(ds.popups.size() - 1) instanceof ColourRow.Window w) {
+			w.hue = hue;
+			w.sat = 80;
+			w.val = 90;
+			w.apply();
+		}
+	}
+
+	/**
+	 * 2.12.3 (owner 2026-12-17: colours should change live): HUD shapes were already made again at once, but window
+	 * pictures, the party tiles and their previews only on saving (closing the colour window). Now they are made again
+	 * while the colour or slider moves, at most every 100 ms.
+	 */
+	private boolean liveDirty;
+	private long liveAt;
+
+	private void liveRefresh() {
+		if (!liveDirty) return;
+		long now = System.currentTimeMillis();
+		if (now - liveAt < 100) return;
+		liveAt = now;
+		liveDirty = false;
+		Design.windowsChanged();
 	}
 
 	/** Colour windows change live; saved when the window closes or the next action happens. */
@@ -884,6 +990,7 @@ public class DesignerScreen extends KScreen {
 		Slider s = new Slider(label, min, max, step, get, v -> {
 			set.accept(v);
 			Art.changed();
+			liveDirty = true;
 		}).fmt(v -> (step < 1 ? String.format(java.util.Locale.ROOT, "%.1f", v) : String.valueOf((int) Math.round(v))) + unit);
 		s.onRelease = this::commit;
 		return s;
@@ -1009,6 +1116,7 @@ public class DesignerScreen extends KScreen {
 
 	@Override
 	protected void renderOverlay(DrawContext g, int mx, int my, float delta) {
+		liveRefresh();
 		Design d = d();
 		String chip = d == null ? "Design: " + styleName(styleId()) + " (standard)" : "Design: " + d.name + " · based on " + styleName(d.base);
 		int cx = 8 + Gfx.width("PoxHud") + Gfx.width("HUD Designer") + 40;

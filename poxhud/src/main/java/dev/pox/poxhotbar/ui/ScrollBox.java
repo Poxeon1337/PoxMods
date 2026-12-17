@@ -25,6 +25,15 @@ public class ScrollBox extends Container {
 		contentH = 0;
 	}
 
+	public double scrollPos() {
+		return scroll;
+	}
+
+	/** Sets the scroll position (kept in range when the box is drawn). */
+	public void scrollTo(double s) {
+		scroll = Math.max(0, s);
+	}
+
 	private int maxScroll() {
 		return Math.max(0, contentH - h);
 	}

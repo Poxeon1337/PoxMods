@@ -211,6 +211,9 @@ public final class Cobble {
 	 * (Cobblemon clips it with a scissor box; the caller does that.)
 	 */
 	public static void portrait(MatrixStack ms, Mon mon, float partialTicks) {
+		// 2.12.3: the HUD Designer's sample party has no Pokemon; asking it for one threw, and that error switched the
+		// whole party HUD off until the game was restarted (Cobblemon's own list came back)
+		if (mon == null || mon.pokemon() == null) return;
 		try {
 			Object p = mon.pokemon();
 			Object species = call(p, "getSpecies");
