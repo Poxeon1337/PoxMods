@@ -47,6 +47,8 @@ public final class Design {
 	public Party party;
 	/** Panel backgrounds by PoxPanel id ("*" = all panels). */
 	public Map<String, Bg> panels = new LinkedHashMap<>();
+	/** title place of HUD panels by id ("*" = all): left, centre, right (2.13.0) */
+	public Map<String, String> titles = new LinkedHashMap<>();
 
 	/** Folder name (not saved). */
 	public transient String slug;
@@ -130,6 +132,32 @@ public final class Design {
 		public String imageFit = "reveal";
 		/** tint the pictures with the colours */
 		public boolean tintImage = false;
+		// 2.13.0 (owner 2026-12-17: build bars like the designs' own, in the game)
+		/** bar, wave (thickness swings like a glowing wave), spark (thin line with light knots), dots */
+		public String shape = "bar";
+		/** ends: round (by Rounding), flat, point */
+		public String caps = "round";
+		/** middle colour of a 3-colour gradient (0 = none) */
+		public int colorMid = 0;
+		/** colour by level: full = Colour, half = middle, low = low colour */
+		public boolean byLevel = false;
+		public int colorHalf = 0xFFF0C846, colorLow = 0xFFEB5046;
+		/** glow size in GUI px and colour (0 = fill colour) */
+		public float glowSize = 1.5f;
+		public int glowColor = 0;
+		/** shine strength in % */
+		public int shineStrength = 25;
+		/** none, pulse, flow (a light band runs along), shimmer (wave / knots move) */
+		public String anim = "none";
+		public int animSpeed = 5;
+		/** the fill slides to a new level instead of jumping */
+		public boolean smooth = false;
+		/** text: none, value, percent */
+		public String text = "none";
+		/** centre, left, right, above, below */
+		public String textPos = "centre";
+		public int textColor = 0xFFFFFFFF, textSize = 60;
+		public boolean textShadow = true;
 
 		/** Same shape with other colours (party HP / XP bars). */
 		public Bar with(int color, int track) {
@@ -137,6 +165,9 @@ public final class Design {
 			b.color = color; b.color2 = color2; b.track = track; b.outline = outline; b.height = height; b.radius = radius;
 			b.length = length; b.segments = segments; b.glow = glow; b.shine = shine; b.image = image; b.trackImage = trackImage;
 			b.imageFit = imageFit; b.tintImage = tintImage;
+			b.shape = shape; b.caps = caps; b.colorMid = colorMid; b.byLevel = byLevel; b.colorHalf = colorHalf; b.colorLow = colorLow;
+			b.glowSize = glowSize; b.glowColor = glowColor; b.shineStrength = shineStrength; b.anim = anim; b.animSpeed = animSpeed;
+			b.smooth = smooth; b.text = text; b.textPos = textPos; b.textColor = textColor; b.textSize = textSize; b.textShadow = textShadow;
 			return b;
 		}
 	}
@@ -176,6 +207,35 @@ public final class Design {
 		/** text size in % */
 		public int nameSize = 100;
 		public boolean dimOthers = true;
+		// 2.13.0 (owner 2026-12-17): arrangement and the parts of a tile
+		/** "" = as in the settings; staggered, leader, column, row, grid2, grid3 */
+		public String layout = "";
+		/** space between the tiles in GUI px, tile size in % */
+		public float gap = 2;
+		public int tileSize = 100;
+		/** own move of each tile (x, y for slot 1 to 6), dragged in the designer */
+		public float[] tileOffsets = new float[12];
+		/** the parts of a tile (name, level, ball, held, hp, xp, types, status, where, fainted, gender, portrait) */
+		public Map<String, Elem> elems = new LinkedHashMap<>();
+	}
+
+	/** One part of a party tile: move, size, hidden, colour (texts), own picture / GIF instead of the drawn part. */
+	public static final class Elem {
+		public float x, y;
+		public int size = 100;
+		public boolean hidden;
+		/** 0 = as drawn */
+		public int color = 0;
+		public String image = "";
+	}
+
+	/** Title place of a panel for the shared PoxPanel.titleAlign: 0 left, 1 centre, 2 right. */
+	public static int titleAlign(String id) {
+		Design d = chosen();
+		if (d == null || d.titles == null || d.titles.isEmpty()) return 0;
+		String t = d.titles.get(id);
+		if (t == null) t = d.titles.get("*");
+		return "centre".equals(t) ? 1 : "right".equals(t) ? 2 : 0;
 	}
 
 	/** A background (plate or panel). */
@@ -250,6 +310,7 @@ public final class Design {
 			Design d = GSON.fromJson(Files.readString(dir.resolve("design.json"), StandardCharsets.UTF_8), Design.class);
 			if (d == null) return null;
 			if (d.panels == null) d.panels = new LinkedHashMap<>();
+			if (d.titles == null) d.titles = new LinkedHashMap<>();
 			d.slug = dir.getFileName().toString();
 			return d;
 		} catch (Exception e) {

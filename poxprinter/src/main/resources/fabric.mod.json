@@ -24,7 +24,7 @@
 		"minecraft": "~1.21.1",
 		"java": ">=21",
 		"fabric-api": "*",
-		"poxshapes": ">=1.8.2"
+		"poxshapes": ">=1.8.3"
 	},
 	"mixins": [
 		"poxprinter.mixins.json"

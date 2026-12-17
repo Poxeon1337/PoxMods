@@ -346,6 +346,8 @@ public class DesignerScreen extends KScreen {
 		items.add(colour("Colour", () -> bar.color, v -> bar.color = v));
 		items.add(sw("Gradient", "Colour runs to a second colour along the bar", () -> bar.color2 != 0, v -> bar.color2 = v ? CustomDraw.lighter(bar.color) : 0));
 		if (bar.color2 != 0) items.add(colour("End colour", () -> bar.color2, v -> bar.color2 = v == 0 ? 1 : v));
+		items.add(sw("Middle colour", "A third colour in the middle of the gradient", () -> bar.colorMid != 0, v -> { bar.colorMid = v ? 0xFFFFFFFF : 0; rebuild(); }));
+		if (bar.colorMid != 0) items.add(colour("Middle", () -> bar.colorMid, v -> bar.colorMid = v == 0 ? 1 : v));
 		items.add(colour("Track", () -> bar.track, v -> bar.track = v));
 		items.add(sw("Outline", "A 1 px line around the bar", () -> bar.outline != 0, v -> bar.outline = v ? 0xFF000000 : 0));
 		if (bar.outline != 0) items.add(colour("Outline colour", () -> bar.outline, v -> bar.outline = v == 0 ? 0x01000000 : v));
@@ -353,14 +355,48 @@ public class DesignerScreen extends KScreen {
 			items.add(sw("Outline", "A 1 px line around the bar", () -> bar.outline != 0, v -> { bar.outline = v ? 0xFF000000 : 0; rebuild(); }));
 			if (bar.outline != 0) items.add(colour("Outline colour", () -> bar.outline, v -> bar.outline = v == 0 ? 0x01000000 : v));
 		}
+		items.add(sw("Colour by level", "Full: Colour, half: Half colour, low: Low colour\n(like an HP bar: green, yellow, red)", () -> bar.byLevel, v -> { bar.byLevel = v; rebuild(); }));
+		if (bar.byLevel) {
+			items.add(colour("Half colour", () -> bar.colorHalf, v -> bar.colorHalf = v));
+			items.add(colour("Low colour", () -> bar.colorLow, v -> bar.colorLow = v));
+		}
 		items.add("Shape");
+		String[] shapes = {"bar", "wave", "spark", "dots"};
+		items.add(new Choice("Form", new String[] {"Bar", "Wave", "Spark", "Dots"}, () -> idx(shapes, bar.shape), v -> { bar.shape = shapes[v]; commit(); })
+			.desc("Bar: a plain bar\nWave: the thickness swings (glowing wave)\nSpark: thin line with light knots\nDots: a row of dots"));
+		String[] caps = {"round", "flat", "point"};
+		items.add(new Choice("Ends", new String[] {"Round", "Flat", "Point"}, () -> idx(caps, bar.caps), v -> { bar.caps = caps[v]; commit(); })
+			.desc("Round: by Rounding\nFlat: square ends\nPoint: the bar runs out to a tip"));
 		items.add(slider("Thickness", 0, 8, 0.5, () -> bar.height, v -> bar.height = (float) v, " px").fmt(v -> v <= 0 ? "Style" : String.format(java.util.Locale.ROOT, "%.1f px", v)));
 		items.add(slider("Rounding", 0, 6, 0.5, () -> bar.radius, v -> bar.radius = (float) v, " px").fmt(v -> v >= 6 ? "Pill" : String.format(java.util.Locale.ROOT, "%.1f px", v)));
 		items.add(slider("Length", 30, 100, 5, () -> bar.length, v -> bar.length = (int) Math.round(v), "%"));
 		items.add(slider("Pieces", 0, 20, 1, () -> bar.segments, v -> bar.segments = (int) Math.round(v), "").fmt(v -> v <= 1 ? "One bar" : String.valueOf((int) Math.round(v))));
 		items.add("Effects");
-		items.add(sw("Glow", "Soft light around the filled part", () -> bar.glow, v -> bar.glow = v));
-		items.add(sw("Shine", "Light line on top of the fill", () -> bar.shine, v -> bar.shine = v));
+		items.add(sw("Glow", "Soft light around the filled part", () -> bar.glow, v -> { bar.glow = v; rebuild(); }));
+		if (bar.glow) {
+			items.add(slider("Glow size", 0.5, 6, 0.5, () -> bar.glowSize, v -> bar.glowSize = (float) v, " px").fmt(v -> String.format(java.util.Locale.ROOT, "%.1f px", v)));
+			items.add(sw("Own glow colour", "Glow in its own colour instead of the fill's", () -> bar.glowColor != 0, v -> { bar.glowColor = v ? 0xB0FFFFFF : 0; rebuild(); }));
+			if (bar.glowColor != 0) items.add(colour("Glow colour", () -> bar.glowColor, v -> bar.glowColor = v == 0 ? 0x01000000 : v));
+		}
+		items.add(sw("Shine", "Light line on top of the fill", () -> bar.shine, v -> { bar.shine = v; rebuild(); }));
+		if (bar.shine) items.add(slider("Shine", 5, 100, 5, () -> bar.shineStrength, v -> bar.shineStrength = (int) Math.round(v), "%"));
+		items.add("Animation");
+		String[] anims = {"none", "pulse", "flow", "shimmer"};
+		items.add(new Choice("Moves", new String[] {"Still", "Pulse", "Flow", "Shimmer"}, () -> idx(anims, bar.anim), v -> { bar.anim = anims[v]; commit(); rebuild(); })
+			.desc("Pulse: the fill gets lighter and darker\nFlow: a light band runs along the fill\nShimmer: wave and knots move"));
+		if (!"none".equals(bar.anim)) items.add(slider("Speed", 1, 10, 1, () -> bar.animSpeed, v -> bar.animSpeed = (int) Math.round(v), ""));
+		items.add(sw("Smooth fill", "The fill slides to a new level instead of jumping", () -> bar.smooth, v -> bar.smooth = v));
+		items.add("Text");
+		String[] texts = {"none", "value", "percent"};
+		items.add(new Choice("Shows", new String[] {"Nothing", "Value", "Percent"}, () -> idx(texts, bar.text), v -> { bar.text = texts[v]; commit(); rebuild(); })
+			.desc("Value: level, armour points, food, HP ...\nPercent: how full the bar is"));
+		if (!"none".equals(bar.text)) {
+			String[] pos = {"centre", "left", "right", "above", "below"};
+			items.add(new Choice("Place", new String[] {"On it", "Left", "Right", "Above", "Below"}, () -> idx(pos, bar.textPos), v -> { bar.textPos = pos[v]; commit(); }));
+			items.add(colour("Text colour", () -> bar.textColor, v -> bar.textColor = v));
+			items.add(slider("Text size", 30, 150, 5, () -> bar.textSize, v -> bar.textSize = (int) Math.round(v), "%"));
+			items.add(sw("Text shadow", "A dark shadow under the text", () -> bar.textShadow, v -> bar.textShadow = v));
+		}
 	}
 
 	private void slotEditor(List<Object> items, Design d, Design.Slots s) {
@@ -575,6 +611,22 @@ public class DesignerScreen extends KScreen {
 		}).desc(panel.equals("*") ? "For every HUD panel without its own setting\n(panels of all Pox mods)" : "Design: as the panel looks without a design"));
 		if (bg != null) bgEditor(items, bg, false);
 		else if (!panel.equals("*") && !panel.equals("plate") && panelBg("*") != null) items.add(new Note("Uses \"All panels\"."));
+		if (!panel.equals("plate")) {
+			items.add("Title");
+			String[] al = panel.equals("*") ? new String[] {"left", "centre", "right"} : new String[] {"", "left", "centre", "right"};
+			String[] alN = panel.equals("*") ? new String[] {"Left", "Centre", "Right"} : new String[] {"As all panels", "Left", "Centre", "Right"};
+			String pid = panel;
+			items.add(new Choice("Title", alN, () -> {
+				Design dd = d();
+				String t = dd == null || dd.titles == null ? null : dd.titles.get(pid);
+				return idx(al, t == null ? (pid.equals("*") ? "left" : "") : t);
+			}, v -> {
+				Design dd = edit();
+				if (al[v].isEmpty() || (pid.equals("*") && al[v].equals("left"))) dd.titles.remove(pid);
+				else dd.titles.put(pid, al[v]);
+				commit();
+			}).desc("Where the panel's title sits: left, centre or right\n(info on the right moves left with a right title)"));
+		}
 		items.add("Pictures");
 		items.add(new Comp[] {new Button("Open folder", () -> open(Design.backgrounds())).withIcon(Icon.FOLDER).tip("Open folder\nPut PNG or GIF pictures here\n(config/poxhud/backgrounds)")});
 		layout(rightBox(), items);
@@ -625,6 +677,12 @@ public class DesignerScreen extends KScreen {
 
 	static String winPart = "windows";
 	static int winPreview;
+	/** Party tab: what a drag in the preview moves (0 tiles, 1 parts) and the part being edited. */
+	static int partyDrag = 0;
+	static String partyElem = "name";
+	/** where the party preview was drawn: origin and scale (for the drag) */
+	static float partyOX, partyOY, partySc = 1;
+
 	static final String[] WIN_PREVIEWS = {"textures/gui/container/generic_54.png", "textures/gui/container/inventory.png", "textures/gui/container/furnace.png"};
 	static final String[] WIN_PREVIEW_NAMES = {"Chest", "Inventory", "Furnace"};
 
@@ -651,6 +709,37 @@ public class DesignerScreen extends KScreen {
 			}).desc("Tiles, text and bars of the party overlay"));
 			if (d != null && d.party != null) {
 				Design.Party pa = d.party;
+				if (pa.tileOffsets == null || pa.tileOffsets.length < 12) pa.tileOffsets = new float[12];
+				if (pa.elems == null) pa.elems = new java.util.LinkedHashMap<>();
+				root.add(new PartyStage(this)).bounds(midX + 1, top, midW - 2, bottom - top - 14);
+				items.add("Arrangement");
+				String[] lays = {"", "staggered", "leader", "column", "row", "grid2", "grid3"};
+				items.add(new Choice("Layout", new String[] {"As settings", "Staggered", "First large", "Column", "Row", "2 columns", "3 columns"},
+					() -> idx(lays, pa.layout == null ? "" : pa.layout), v -> { pa.layout = lays[v]; commit(); })
+					.desc("How the 6 tiles sit; Row: all side by side\nDrag tiles in the preview to move them one by one\n(\"Move HUD\" takes the new size)"));
+				items.add(slider("Gap", -10, 20, 0.5, () -> pa.gap, v -> pa.gap = (float) v, " px"));
+				items.add(slider("Tile size", 50, 200, 5, () -> pa.tileSize, v -> pa.tileSize = (int) Math.round(v), "%"));
+				items.add(new Choice("Drag", new String[] {"Tiles", "Parts"}, () -> partyDrag, v -> { partyDrag = v; rebuild(); })
+					.desc("What a drag in the preview moves:\nTiles: one tile\nParts: a part (name, ball, bars ...) in every tile"));
+				items.add(new Comp[] {new Button("Reset tile places", () -> { pa.tileOffsets = new float[12]; commit(); })});
+				items.add("Parts of a tile");
+				items.add(new Choice("Part", dev.pox.poxhotbar.party.PartyHud.ELEM_NAMES, () -> Math.max(0, java.util.Arrays.asList(dev.pox.poxhotbar.party.PartyHud.ELEMS).indexOf(partyElem)),
+					v -> { partyElem = dev.pox.poxhotbar.party.PartyHud.ELEMS[v]; rebuild(); }).desc("Click a part in the preview to pick it\n(Drag: Parts)"));
+				Design.Elem el = pa.elems.computeIfAbsent(partyElem, k -> new Design.Elem());
+				boolean portrait = partyElem.equals("portrait");
+				items.add(sw("Shown", "Show this part in every tile", () -> !el.hidden, v -> el.hidden = !v));
+				if (!portrait) {
+					items.add(slider("Left / right", -60, 60, 0.5, () -> el.x, v -> el.x = (float) v, " px"));
+					items.add(slider("Up / down", -30, 30, 0.5, () -> el.y, v -> el.y = (float) v, " px"));
+					items.add(slider("Size", 20, 300, 5, () -> el.size, v -> el.size = (int) Math.round(v), "%"));
+				} else items.add(new Note("The portrait stays in its frame:\nhide it or show a picture there."));
+				if (java.util.Set.of("name", "level", "gender", "fainted", "status").contains(partyElem)) {
+					items.add(sw("Own colour", "Own colour for this part", () -> el.color != 0, v -> { el.color = v ? 0xFFFFFFFF : 0; rebuild(); }));
+					if (el.color != 0) items.add(colour("Colour", () -> el.color, v -> el.color = v == 0 ? 0x01000000 : v));
+				}
+				items.add(barFile("Picture", d, () -> el.image, v -> el.image = v));
+				items.add(new Comp[] {new Button("Open folder", () -> open(d.folder())).withIcon(Icon.FOLDER).tip("Open folder\nPNG or GIF pictures for the parts"),
+					new Button("Reset part", () -> { pa.elems.remove(partyElem); commit(); rebuild(); })});
 				items.add("Tile");
 				items.add(sw("Own colours", "Own tile colours instead of the window colours", () -> pa.ownColours, v -> { pa.ownColours = v; rebuild(); }));
 				if (pa.ownColours) {
@@ -755,7 +844,10 @@ public class DesignerScreen extends KScreen {
 			float[] sz = dev.pox.poxhotbar.party.PartyHud.size();
 			float sc = Math.max(0.5f, Math.min(2.5f, Math.min((w - 20) / sz[0], (h - 30) / sz[1])));
 			g.getMatrices().push();
-			g.getMatrices().translate(x0 + (w - sz[0] * sc) / 2f, y0 + (h - sz[1] * sc) / 2f, 0);
+			partyOX = x0 + (w - sz[0] * sc) / 2f;
+			partyOY = y0 + (h - sz[1] * sc) / 2f;
+			partySc = sc;
+			g.getMatrices().translate(partyOX, partyOY, 0);
 			// depth squeezed: the tiles lift names and badges forward, which put them over the colour window (2.12.3)
 			g.getMatrices().scale(sc, sc, 0.01f);
 			try {
@@ -1186,7 +1278,9 @@ public class DesignerScreen extends KScreen {
 			Design.Bg bg = panelBg(show.get(i)[0]);
 			if (bg == null) bg = panelBg("*");
 			if (bg == null || !Skin.fill(g, bg, px, py, pw, ph)) Gfx.box(g, px, py, pw, ph, PoxPanel.BG, PoxPanel.BORDER);
-			Gfx.text(g, Gfx.trim(show.get(i)[1], pw - 12), px + 6, py + 5, Theme.WHITE);
+			String tt = Gfx.trim(show.get(i)[1], pw - 12);
+			int ta = Design.titleAlign(show.get(i)[0]);
+			Gfx.text(g, tt, ta == 1 ? px + (pw - Gfx.width(tt)) / 2 : ta == 2 ? px + pw - 6 - Gfx.width(tt) : px + 6, py + 5, Theme.WHITE);
 			Gfx.fill(g, px + 6, py + 15, pw - 12, 1, 0x33FFFFFF);
 			String[][] rows = {{"Rounds", "28"}, {"Catches", "24"}, {"Eggs hatched", "8"}};
 			for (int r = 0; r < rows.length; r++) {
@@ -1217,6 +1311,138 @@ public class DesignerScreen extends KScreen {
 	}
 
 	// ------------------------------------------------------------------ small components
+
+	/**
+	 * The party preview as a place to drag in (2.13.0): Tiles moves one tile (its own offset), Parts moves the part under
+	 * the mouse in every tile. The picked one gets a frame.
+	 */
+	static class PartyStage extends Comp {
+		final DesignerScreen ds;
+		int dragTile = -1;
+		String dragElem;
+		boolean moved;
+
+		PartyStage(DesignerScreen ds) {
+			this.ds = ds;
+		}
+
+		Design.Party pa() {
+			Design d = d();
+			return d == null ? null : d.party;
+		}
+
+		/** tile under the mouse and the point in its coordinates */
+		float[] hit(double mx, double my) {
+			float[][] lay = dev.pox.poxhotbar.party.PartyHud.layout();
+			for (int i = lay.length - 1; i >= 0; i--) {
+				float tx = (float) ((mx - partyOX) / partySc - lay[i][0]) / lay[i][2];
+				float ty = (float) ((my - partyOY) / partySc - lay[i][1]) / lay[i][2];
+				if (tx >= 0 && ty >= 0 && tx <= dev.pox.poxhotbar.skin.PartyArt.W && ty <= dev.pox.poxhotbar.skin.PartyArt.H) return new float[] {i, tx, ty};
+			}
+			return null;
+		}
+
+		/** the smallest part whose (moved, sized) box holds the point */
+		String elemAt(float tx, float ty) {
+			Design.Party pa = pa();
+			String best = null;
+			float bestA = Float.MAX_VALUE;
+			for (int i = 0; i < dev.pox.poxhotbar.party.PartyHud.ELEMS.length; i++) {
+				String k = dev.pox.poxhotbar.party.PartyHud.ELEMS[i];
+				float[] b = box(pa, k, i);
+				if (tx >= b[0] && ty >= b[1] && tx <= b[0] + b[2] && ty <= b[1] + b[3] && b[2] * b[3] < bestA) {
+					bestA = b[2] * b[3];
+					best = k;
+				}
+			}
+			return best;
+		}
+
+		static float[] box(Design.Party pa, String k, int i) {
+			float[] b = dev.pox.poxhotbar.party.PartyHud.ELEM_BOX[i];
+			Design.Elem e = pa == null || pa.elems == null ? null : pa.elems.get(k);
+			if (e == null) return b.clone();
+			float s = Math.max(20, Math.min(400, e.size)) / 100f, cx = b[0] + b[2] / 2f + e.x, cy = b[1] + b[3] / 2f + e.y;
+			return new float[] {cx - b[2] * s / 2f, cy - b[3] * s / 2f, b[2] * s, b[3] * s};
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			if (button != 0 || pa() == null) return false;
+			float[] h = hit(mx, my);
+			if (h == null) return false;
+			moved = false;
+			if (partyDrag == 0) {
+				dragTile = (int) h[0];
+				dragElem = null;
+			} else {
+				String k = elemAt(h[1], h[2]);
+				if (k == null) return false;
+				dragElem = k;
+				dragTile = (int) h[0];
+				if (!k.equals(partyElem)) {
+					partyElem = k;
+					ds.rebuild();
+				}
+			}
+			return true;
+		}
+
+		@Override
+		public void drag(double mx, double my, int button, double dx, double dy) {
+			Design.Party pa = pa();
+			if (pa == null || dragTile < 0) return;
+			float[][] lay = dev.pox.poxhotbar.party.PartyHud.layout();
+			if (dragElem == null) {
+				pa.tileOffsets[2 * dragTile] += (float) dx / partySc;
+				pa.tileOffsets[2 * dragTile + 1] += (float) dy / partySc;
+			} else {
+				if (dragElem.equals("portrait")) return;
+				Design.Elem e = pa.elems.computeIfAbsent(dragElem, k -> new Design.Elem());
+				float k = partySc * lay[dragTile][2];
+				e.x += (float) dx / k;
+				e.y += (float) dy / k;
+			}
+			moved = true;
+			ds.liveDirty = true;
+		}
+
+		@Override
+		public void release(double mx, double my, int button) {
+			if (moved) ds.commit();
+			moved = false;
+			dragTile = -1;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			Design.Party pa = pa();
+			if (pa == null) return;
+			float[][] lay = dev.pox.poxhotbar.party.PartyHud.layout();
+			if (partyDrag == 0) {
+				float[] h = over(mx, my) ? hit(mx, my) : null;
+				if (h != null) {
+					float[] p = lay[(int) h[0]];
+					Gfx.outline(g, Math.round(partyOX + p[0] * partySc), Math.round(partyOY + p[1] * partySc),
+						Math.round(dev.pox.poxhotbar.skin.PartyArt.W * p[2] * partySc), Math.round(dev.pox.poxhotbar.skin.PartyArt.H * p[2] * partySc), Theme.ACCENT);
+				}
+				return;
+			}
+			int idx = java.util.Arrays.asList(dev.pox.poxhotbar.party.PartyHud.ELEMS).indexOf(partyElem);
+			if (idx < 0) return;
+			float[] b = box(pa, partyElem, idx);
+			for (float[] p : lay) {
+				float k = partySc * p[2];
+				int x = Math.round(partyOX + (p[0] + b[0] * p[2]) * partySc), y = Math.round(partyOY + (p[1] + b[1] * p[2]) * partySc);
+				Gfx.outline(g, x - 1, y - 1, Math.round(b[2] * k) + 2, Math.round(b[3] * k) + 2, Theme.ACCENT);
+			}
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
 
 	static class Header extends Comp {
 		final String text;

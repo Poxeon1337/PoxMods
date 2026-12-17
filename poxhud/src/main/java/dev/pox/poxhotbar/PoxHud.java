@@ -319,7 +319,7 @@ public final class PoxHud {
 			barCol = dsg != null && dsg.xp != null ? dsg.xp.color : pox ? Theme.GOOD : XP_C;
 		}
 		if (barLevel >= 0 && jm == null && dsg != null && dsg.xp != null) {
-			CustomDraw.bar(g, dsg, dsg.xp, bx0, bx1, b - 3.5f, glass ? 5 : 3, barLevel, false);
+			CustomDraw.bar(g, dsg, dsg.xp, bx0, bx1, b - 3.5f, glass ? 5 : 3, barLevel, false, String.valueOf(p.experienceLevel));
 		} else if (barLevel >= 0) {
 			if (pox || !art) {
 				int by = b - 5, w = bx1 - bx0;
@@ -365,8 +365,8 @@ public final class PoxHud {
 		// own armour / food bars (HUD Designer) above the two slot groups
 		if (statusBars && dsg != null && (dsg.armour != null || dsg.food != null)) {
 			float wy = sy - 5;
-			if (dsg.armour != null) CustomDraw.bar(g, dsg, dsg.armour, cx + LEFT_X + 2, cx - 18, wy, 3, Math.min(1f, p.getArmor() / 20f), true);
-			if (dsg.food != null) CustomDraw.bar(g, dsg, dsg.food, cx + 18, cx + RIGHT_END - 2, wy, 3, food / 20f, false);
+			if (dsg.armour != null) CustomDraw.bar(g, dsg, dsg.armour, cx + LEFT_X + 2, cx - 18, wy, 3, Math.min(1f, p.getArmor() / 20f), true, String.valueOf(p.getArmor()));
+			if (dsg.food != null) CustomDraw.bar(g, dsg, dsg.food, cx + 18, cx + RIGHT_END - 2, wy, 3, food / 20f, false, String.valueOf(food));
 		}
 
 		// ---------------------------------------------------------------- slots
@@ -684,11 +684,11 @@ public final class PoxHud {
 		}
 		int food = p.getHungerManager().getFoodLevel();
 		if (statusBars && Config.wings) {
-			if (dsg != null && dsg.armour != null) artBar(g, st, "arm", cx, b, Math.min(1f, p.getArmor() / 20f), dsg.armour);
+			if (dsg != null && dsg.armour != null) artBar(g, st, "arm", cx, b, Math.min(1f, p.getArmor() / 20f), dsg.armour, String.valueOf(p.getArmor()));
 			else st.bar(g, "arm", cx, b, Math.min(1f, p.getArmor() / 20f), 0xFFFFFFFF);
 			int gain = foodGain(p);
 			if (dsg != null && dsg.food != null) {
-				artBar(g, st, "food", cx, b, food / 20f, dsg.food);
+				artBar(g, st, "food", cx, b, food / 20f, dsg.food, String.valueOf(food));
 			} else {
 				if (gain > 0 && food < 20) st.bar(g, "food", cx, b, Math.min(1f, (food + gain) / 20f), 0x66FFFFFF);
 				st.bar(g, "food", cx, b, food / 20f, Config.effects && effect(p, "hunger") ? 0xFFB8E070 : 0xFFFFFFFF);
@@ -700,7 +700,7 @@ public final class PoxHud {
 		Design.Bar xpBar = dsg != null && dsg.xp != null ? dsg.xp : ownPlate ? TRACK_ONLY : null;
 		if (jm != null) st.bar(g, "xp", cx, b, Math.max(0f, Math.min(1f, p.getMountJumpStrength())), jm.getJumpCooldown() > 0 ? 0xFF888888 : 0xFFFFE070);
 		else if (Config.xpBar && xpAllowed) {
-			if (xpBar != null) artBar(g, st, "xp", cx, b, xpBar == TRACK_ONLY ? 0 : p.experienceProgress, xpBar);
+			if (xpBar != null) artBar(g, st, "xp", cx, b, xpBar == TRACK_ONLY ? 0 : p.experienceProgress, xpBar, String.valueOf(p.experienceLevel));
 			if (xpBar == null || xpBar == TRACK_ONLY) st.bar(g, "xp", cx, b, p.experienceProgress, 0xFFFFFFFF);
 		}
 
@@ -860,7 +860,7 @@ public final class PoxHud {
 	}
 
 	/** Own bar on the place of a style's bar layer (arm, food, xp). */
-	static void artBar(DrawContext g, ArtStyle st, String key, int cx, int b, float level, Design.Bar bar) {
+	static void artBar(DrawContext g, ArtStyle st, String key, int cx, int b, float level, Design.Bar bar, String value) {
 		ArtStyle.Layer l = st.layer(key);
 		if (l == null) return;
 		boolean fromRight = l.extra.length >= 3 && "R".equals(l.extra[0]);
@@ -868,7 +868,7 @@ public final class PoxHud {
 		float e1 = l.extra.length >= 3 ? Float.parseFloat(l.extra[2]) : l.x + l.gw();
 		float h = Math.max(2f, Math.min(4f, l.gh() * 0.5f));
 		float y = b + l.y + l.gh() / 2f;
-		CustomDraw.bar(g, Design.forStyle(st.id), bar, cx + e0, cx + e1, y, h, level, fromRight);
+		CustomDraw.bar(g, Design.forStyle(st.id), bar, cx + e0, cx + e1, y, h, level, fromRight, value);
 	}
 
 	/** The number on an own heart: size, offset, shadow, outline. */

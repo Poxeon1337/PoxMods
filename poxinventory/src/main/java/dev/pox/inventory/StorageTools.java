@@ -76,9 +76,15 @@ public final class StorageTools {
 		int ix = x + dev.pox.inventory.core.PoxPanel.PAD_X, iy = y + dev.pox.inventory.core.PoxPanel.PAD_Y;
 		String title = e == null ? "Container preview" : StorageMemory.nameOf(e);
 		String right = e == null ? "" : e.used + "/" + e.slots;
-		Gfx.text(g, Gfx.trim(title, w - 2 * dev.pox.inventory.core.PoxPanel.PAD_X - Gfx.width(right) - 6), ix, iy, Theme.WHITE);
-		if (!right.isEmpty()) Gfx.textRight(g, right, x + w - dev.pox.inventory.core.PoxPanel.PAD_X, iy,
-			e.slots > 0 && e.used >= e.slots ? Theme.CONFLICT : Theme.TEXT_MUTED);
+		String tFit = Gfx.trim(title, w - 2 * dev.pox.inventory.core.PoxPanel.PAD_X - Gfx.width(right) - 6);
+		// title place of the HUD design (left / centre / right); the count moves left when the title is on the right
+		boolean tRight = dev.pox.inventory.core.PoxPanel.titleAlign(PREVIEW_ID) == dev.pox.inventory.core.PoxPanel.TITLE_RIGHT;
+		Gfx.text(g, tFit, dev.pox.inventory.core.PoxPanel.titleX(PREVIEW_ID, ix, x + w - dev.pox.inventory.core.PoxPanel.PAD_X, Gfx.width(tFit)), iy, Theme.WHITE);
+		if (!right.isEmpty()) {
+			int rc = e.slots > 0 && e.used >= e.slots ? Theme.CONFLICT : Theme.TEXT_MUTED;
+			if (tRight) Gfx.text(g, right, ix, iy, rc);
+			else Gfx.textRight(g, right, x + w - dev.pox.inventory.core.PoxPanel.PAD_X, iy, rc);
+		}
 		if (e != null && items.isEmpty()) Gfx.text(g, "Empty", ix, iy + 15, Theme.TEXT_MUTED);
 		for (int i = 0; i < shown; i++) {
 			StorageMemory.Rec r = items.get(i);

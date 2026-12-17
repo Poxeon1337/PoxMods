@@ -120,9 +120,66 @@ public final class PartyHud {
 	}
 
 	static void draw(DrawContext g, Cobble.Party party, float delta) {
-		boolean leader = "leader".equals(Config.partyLayout);
-		float[] sz = size(leader);
+		float[] sz = size();
 		draw(g, party, delta, 2, (g.getScaledWindowHeight() - sz[1]) / 2f);
+	}
+
+	static dev.pox.poxhotbar.design.Design.Party own() {
+		dev.pox.poxhotbar.design.Design d = dev.pox.poxhotbar.design.Design.chosen();
+		return d == null ? null : d.party;
+	}
+
+	/** layout in use: the design's arrangement, else the setting (staggered / leader) */
+	public static String layoutId() {
+		var o = own();
+		if (o != null && o.layout != null && !o.layout.isEmpty()) return o.layout;
+		return "leader".equals(Config.partyLayout) ? "leader" : "staggered";
+	}
+
+	/**
+	 * Place (x, y) and size of each of the 6 tiles from (0, 0), with the design's arrangement, gap, tile size and the
+	 * tiles' own moves (2.13.0). Without a design: exactly the old staggered / leader places.
+	 */
+	public static float[][] layout() {
+		var o = own();
+		String id = layoutId();
+		float s = o == null ? 1f : Math.max(50, Math.min(200, o.tileSize)) / 100f;
+		float gap = o == null ? 2 : Math.max(-10, Math.min(30, o.gap));
+		float W = PartyArt.W * s, H = PartyArt.H * s, colW = W + gap, rowH = H + gap;
+		float[][] pos = new float[6][];
+		for (int i = 0; i < 6; i++) {
+			float x, y, sc = s;
+			switch (id) {
+				case "leader" -> {
+					float s0 = 1.25f * s, s1 = 0.82f * s;
+					float tw = PartyArt.W * s1, th = PartyArt.H * s1;
+					float total = 2 * tw + gap;
+					if (i == 0) { sc = s0; x = (total - PartyArt.W * s0) / 2f; y = 0; }
+					else {
+						sc = s1;
+						int k = i - 1;
+						float y0 = PartyArt.H * s0 + 3;
+						if (k < 4) { x = (k % 2) * (tw + gap); y = y0 + (k / 2) * (th + gap); }
+						else { x = (tw + gap) / 2f; y = y0 + 2 * (th + gap); }
+					}
+				}
+				case "column" -> { x = 0; y = i * rowH; }
+				case "row" -> { x = i * colW; y = 0; }
+				case "grid2" -> { x = (i % 2) * colW; y = (i / 2) * rowH; }
+				case "grid3" -> { x = (i % 3) * colW; y = (i / 3) * rowH; }
+				default -> { x = (i % 2) * colW; y = (i / 2) * rowH + (i % 2) * rowH / 2f; }
+			}
+			if (o != null && o.tileOffsets != null && o.tileOffsets.length >= 12) {
+				x += o.tileOffsets[2 * i];
+				y += o.tileOffsets[2 * i + 1];
+			}
+			pos[i] = new float[] {x, y, sc};
+		}
+		// keep the whole arrangement at (0, 0)
+		float mx = Float.MAX_VALUE, my = Float.MAX_VALUE;
+		for (float[] p : pos) { mx = Math.min(mx, p[0]); my = Math.min(my, p[1]); }
+		for (float[] p : pos) { p[0] -= mx; p[1] -= my; }
+		return pos;
 	}
 
 	/** Sample party for the HUD Designer's preview (no Pokemon models, the tiles only). */
@@ -132,46 +189,41 @@ public final class PartyHud {
 		String[][] data = {{"Pikachu", "34", "electric"}, {"Eevee", "28", "normal"}, {"Gengar", "51", "ghost"},
 			{"Lapras", "45", "water"}, {"Charizard", "62", "fire"}, {"Snorlax", "40", "normal"}};
 		int[] hp = {100, 70, 35, 12, 0, 88};
+		// a Poke Ball and a few held items, so these parts show in the preview (stand-ins without Cobblemon)
+		var reg = net.minecraft.registry.Registries.ITEM;
+		var ballItem = reg.get(net.minecraft.util.Identifier.of("cobblemon", "poke_ball"));
+		if (ballItem == net.minecraft.item.Items.AIR) ballItem = net.minecraft.item.Items.SNOWBALL;
+		var heldItem = reg.get(net.minecraft.util.Identifier.of("cobblemon", "leftovers"));
+		if (heldItem == net.minecraft.item.Items.AIR) heldItem = net.minecraft.item.Items.APPLE;
 		for (int i = 0; i < data.length; i++) {
 			int max = 100;
 			mons.add(new Cobble.Mon(null, java.util.UUID.nameUUIDFromBytes(data[i][0].getBytes()), net.minecraft.text.Text.literal(data[i][0]),
-				Integer.parseInt(data[i][1]), hp[i], max, hp[i] == 0, i % 2 == 0 ? "MALE" : "FEMALE", net.minecraft.item.ItemStack.EMPTY,
-				net.minecraft.item.ItemStack.EMPTY, i == 3 ? "psn" : null, 0.6f, null, new String[] {data[i][2]}));
+				Integer.parseInt(data[i][1]), hp[i], max, hp[i] == 0, i % 2 == 0 ? "MALE" : "FEMALE", i % 3 == 0 ? new net.minecraft.item.ItemStack(heldItem) : net.minecraft.item.ItemStack.EMPTY,
+				new net.minecraft.item.ItemStack(ballItem), i == 3 ? "psn" : null, 0.6f, i == 1 ? "out" : null, new String[] {data[i][2]}));
 		}
 		draw(g, new Cobble.Party(mons, 0), 0, x, y);
 	}
 
-	/** the whole HUD size of the layout in use (preview) */
+	/** the whole HUD size of the layout in use (preview, Move HUD, the HUD's place on the left) */
 	public static float[] size() {
-		return size("leader".equals(Config.partyLayout));
+		if (own() == null) return size("leader".equals(Config.partyLayout));
+		float w = 0, h = 0;
+		for (float[] p : layout()) {
+			w = Math.max(w, p[0] + PartyArt.W * p[2]);
+			h = Math.max(h, p[1] + PartyArt.H * p[2]);
+		}
+		return new float[] {w, h};
 	}
 
 	static void draw(DrawContext g, Cobble.Party party, float delta, float ox, float oy) {
-		boolean leader = "leader".equals(Config.partyLayout);
-		float[] sz = size(leader);
 		int anim = Cobble.animationMode();
+		float[][] lay = layout();
 		float[][] pos = new float[6][];
 		boolean[] sels = new boolean[6], anims = new boolean[6];
 		for (int i = 0; i < 6 && i < party.slots().size(); i++) {
 			Cobble.Mon mon = party.slots().get(i);
 			if (mon == null) continue;
-			float x, y, sc;
-			if (!leader) {
-				sc = 1f;
-				x = (i % 2) * 62f;
-				y = (i / 2) * 28f + (i % 2) * 14f;
-			} else if (i == 0) {
-				sc = 1.25f;
-				x = (sz[0] - PartyArt.W * sc) / 2f;
-				y = 0;
-			} else {
-				sc = 0.82f;
-				float tw = PartyArt.W * sc, th = PartyArt.H * sc, gap = 2;
-				int k = i - 1;
-				float y0 = PartyArt.H * 1.25f + 3;
-				if (k < 4) { x = (k % 2) * (tw + gap); y = y0 + (k / 2) * (th + gap); }
-				else { x = (tw + gap) / 2f; y = y0 + 2 * (th + gap); }
-			}
+			float x = lay[i][0], y = lay[i][1], sc = lay[i][2];
 			boolean sel = i == party.selected();
 			boolean animate = anim == 2 || (anim == 1 && sel);
 			pos[i] = new float[] {ox + x, oy + y, sc};
@@ -284,7 +336,14 @@ public final class PartyHud {
 		ms.translate(bx, by, 0);
 		float k = box / 21f;
 		ms.scale(k, k, k);
-		Cobble.portrait(ms, mon, delta);
+		// the portrait stays in its frame (the frame is part of the tile): hide it or show an own picture there
+		var pe = elem("portrait");
+		if (pe == null || !pe.hidden) {
+			var d0 = pe != null && pe.image != null && !pe.image.isEmpty() ? dev.pox.poxhotbar.design.Design.chosen() : null;
+			var pic = d0 == null ? null : dev.pox.poxhotbar.design.Art.pic(d0.folder().resolve(pe.image), true);
+			if (pic != null && pic.tex.ready()) dev.pox.poxhotbar.Tint.draw(g, pic.tex, 0xFFFFFFFF, 0, 0, 21, 21, pic.u(), pic.v(), pic.w, pic.h);
+			else Cobble.portrait(ms, mon, delta);
+		}
 		ms.pop();
 		g.disableScissor();
 		// the 3D model writes depth well in front of the GUI layer: the mask goes further forward so it covers it
@@ -308,17 +367,29 @@ public final class PartyHud {
 		float nameScale = Math.max(0.5f, Math.min(0.62f, avail / Math.max(1, tr.getWidth(name)))) * nameMul;
 		int maxW = (int) (avail / nameScale);
 		if (tr.getWidth(name) > maxW) name = tr.trimToWidth(name, maxW - tr.getWidth("..")) + "..";
-		text(g, tr, name, 27, 3 + (0.62f - nameScale) * 4, nameScale, label);
+		if (elemBegin(g, "name")) text(g, tr, name, 27, 3 + (0.62f - nameScale) * 4, nameScale, fainted ? label : elemColour("name", label));
+		elemEnd(g);
 		// line 2: level + gender, item + ball on the right
-		float lx = 27 + text(g, tr, "Lv", 27, 11.6f, 0.5f, 0xFFC8C8D2) + 0.8f;
-		lx += text(g, tr, String.valueOf(mon.level()), lx, 11f, 0.62f, own != null ? own.level : 0xFFFFFFFF) + 1.5f;
-		if ("MALE".equals(mon.gender())) text(g, tr, "♂", lx, 10.8f, 0.62f, 0xFF6EAAFF);
-		else if ("FEMALE".equals(mon.gender())) text(g, tr, "♀", lx, 10.8f, 0.62f, 0xFFFF78B4);
-		item(g, mon.ball(), 50.5f, 10f, 7f);
+		float lx = 27;
+		if (elemBegin(g, "level")) {
+			lx = 27 + text(g, tr, "Lv", 27, 11.6f, 0.5f, 0xFFC8C8D2) + 0.8f;
+			lx += text(g, tr, String.valueOf(mon.level()), lx, 11f, 0.62f, elemColour("level", own != null ? own.level : 0xFFFFFFFF)) + 1.5f;
+		} else lx = 27 + tr.getWidth("Lv") * 0.5f + 0.8f + tr.getWidth(String.valueOf(mon.level())) * 0.62f + 1.5f;
+		elemEnd(g);
+		if (elemBegin(g, "gender")) {
+			if ("MALE".equals(mon.gender())) text(g, tr, "♂", lx, 10.8f, 0.62f, elemColour("gender", 0xFF6EAAFF));
+			else if ("FEMALE".equals(mon.gender())) text(g, tr, "♀", lx, 10.8f, 0.62f, elemColour("gender", 0xFFFF78B4));
+		}
+		elemEnd(g);
+		if (elemBegin(g, "ball")) item(g, mon.ball(), 50.5f, 10f, 7f);
+		elemEnd(g);
 		// held item in the bottom right corner of the portrait frame (status badge sits bottom left)
 		if (Config.partyHeld && !mon.held().isEmpty()) {
-			fill(g, 17.5f, 17f, 8f, 8f, 0xA0000000);
-			item(g, mon.held(), 18f, 17.5f, 7f);
+			if (elemBegin(g, "held")) {
+				fill(g, 17.5f, 17f, 8f, 8f, 0xA0000000);
+				item(g, mon.held(), 18f, 17.5f, 7f);
+			}
+			elemEnd(g);
 		}
 		// line 3: HP bar (+ XP for the first one)
 		float hx = 27, hy = 19, hw = PartyArt.W - 27 - 4, hh = 3;
@@ -326,29 +397,45 @@ public final class PartyHud {
 		int hc = own != null ? (hp > 0.5f ? own.hpHigh : hp > 0.2f ? own.hpMid : own.hpLow) : hp > 0.5f ? 0xFF5AD76E : hp > 0.2f ? 0xFFF0C846 : 0xFFEB5046;
 		boolean xpRow = first ? mon.xp() > 0 : Config.partyXp && mon.level() < 100;
 		if (own != null && own.bars != null) {
-			dev.pox.poxhotbar.design.CustomDraw.bar(g, dsg, own.bars.with(hc, own.track), hx, hx + hw, hy + hh / 2f, hh, hp, false);
-			if (xpRow) dev.pox.poxhotbar.design.CustomDraw.bar(g, dsg, own.bars.with(own.xp, own.track), hx, hx + hw, hy + hh + 1.2f, 1.2f, mon.xp(), false);
-		} else {
-			fill(g, hx, hy, hw, hh, own != null ? own.track : 0x96000000);
-			if (hp > 0) fill(g, hx, hy, Math.max(1, hw * hp), hh, hc);
+			if (elemBegin(g, "hp")) dev.pox.poxhotbar.design.CustomDraw.bar(g, dsg, own.bars.with(hc, own.track), hx, hx + hw, hy + hh / 2f, hh, hp, false, mon.hp() + "/" + mon.maxHp());
+			elemEnd(g);
 			if (xpRow) {
-				fill(g, hx, hy + hh + 0.6f, hw, 1.2f, own != null ? own.track : 0x96000000);
-				fill(g, hx, hy + hh + 0.6f, hw * mon.xp(), 1.2f, own != null ? own.xp : 0xFF6EC8FF);
+				if (elemBegin(g, "xp")) dev.pox.poxhotbar.design.CustomDraw.bar(g, dsg, own.bars.with(own.xp, own.track), hx, hx + hw, hy + hh + 1.2f, 1.2f, mon.xp(), false);
+				elemEnd(g);
+			}
+		} else {
+			if (elemBegin(g, "hp")) {
+				fill(g, hx, hy, hw, hh, own != null ? own.track : 0x96000000);
+				if (hp > 0) fill(g, hx, hy, Math.max(1, hw * hp), hh, hc);
+			}
+			elemEnd(g);
+			if (xpRow) {
+				if (elemBegin(g, "xp")) {
+					fill(g, hx, hy + hh + 0.6f, hw, 1.2f, own != null ? own.track : 0x96000000);
+					fill(g, hx, hy + hh + 0.6f, hw * mon.xp(), 1.2f, own != null ? own.xp : 0xFF6EC8FF);
+				}
+				elemEnd(g);
 			}
 		}
 		// types: small colour marks on the left edge of the portrait (below the OUT / SHOULDER pill, above the status)
 		if (Config.partyTypes && mon.types() != null) {
-			float ty = 7.5f;
-			for (String t : mon.types()) {
-				if (t == null) continue;
-				fill(g, 1.5f, ty - 0.5f, 4.5f, 4.5f, 0xE0000000);
-				fill(g, 2f, ty, 3.5f, 3.5f, typeColour(t));
-				ty += 4.5f;
+			if (elemBegin(g, "types")) {
+				float ty = 7.5f;
+				for (String t : mon.types()) {
+					if (t == null) continue;
+					fill(g, 1.5f, ty - 0.5f, 4.5f, 4.5f, 0xE0000000);
+					fill(g, 2f, ty, 3.5f, 3.5f, typeColour(t));
+					ty += 4.5f;
+				}
 			}
+			elemEnd(g);
 		}
-		if (fainted) text(g, tr, "FAINTED", 31, 16.6f, 0.45f, 0xFFEB5A50);
+		if (fainted) {
+			if (elemBegin(g, "fainted")) text(g, tr, "FAINTED", 31, 16.6f, 0.45f, elemColour("fainted", 0xFFEB5A50));
+			elemEnd(g);
+		}
 		// status badge on the portrait
-		if (mon.status() != null && !fainted) {
+		if (mon.status() != null && !fainted && elemBegin(g, "status")) {
 			String s = mon.status().toUpperCase(java.util.Locale.ROOT);
 			int col = switch (mon.status()) {
 				case "psn", "tox" -> 0xFF9A3CBE;
@@ -357,11 +444,12 @@ public final class PartyHud {
 				case "frz" -> 0xFF5AB4E6;
 				default -> 0xFF8C8C9A;
 			};
-			fill(g, 2, 18.5f, 13, 5.5f, col);
+			fill(g, 2, 18.5f, 13, 5.5f, elemColour("status", col));
 			text(g, tr, s, 3.2f, 19.4f, 0.45f, 0xFFFFFFFF);
 		}
+		if (mon.status() != null && !fainted) elemEnd(g);
 		// where it is: "OUT" (sent out) or "SHOULDER" as a pill on top of the portrait frame
-		if (mon.where() != null) {
+		if (mon.where() != null && elemBegin(g, "where")) {
 			boolean out = mon.where().equals("out");
 			String w = out ? "OUT" : "SHOULDER";
 			int col = out ? 0xFF2EA84E : 0xFF3A7FD8;
@@ -370,8 +458,66 @@ public final class PartyHud {
 			fill(g, px, 0.5f, pw, 5.5f, col);
 			text(g, tr, w, px + 1.5f, 1.4f, 0.45f, 0xFFFFFFFF);
 		}
+		if (mon.where() != null) elemEnd(g);
 		ms.pop();
 		ms.pop();
+	}
+
+	// ------------------------------------------------------------------ parts of a tile (2.13.0)
+
+	/** The parts of a tile and their box in tile coordinates (x, y, w, h): pivot for size, place of own pictures. */
+	public static final String[] ELEMS = {"name", "level", "gender", "ball", "held", "hp", "xp", "types", "status", "where", "fainted", "portrait"};
+	public static final String[] ELEM_NAMES = {"Name", "Level", "Gender", "Poke Ball", "Held item", "HP bar", "XP bar", "Types", "Status", "Out / shoulder", "Fainted", "Portrait"};
+	public static final float[][] ELEM_BOX = {
+		{27, 3, 30, 6}, {27, 10.5f, 16, 6}, {43, 10.5f, 5, 6}, {50.5f, 10, 7, 7}, {17.5f, 17, 8, 8}, {27, 19, 29, 3},
+		{27, 22.6f, 29, 1.6f}, {1.5f, 7, 4.5f, 9}, {2, 18.5f, 13, 5.5f}, {6, 0, 14, 6.5f}, {31, 16.6f, 22, 4}, {3, 2, 21, 21}};
+
+	static int elemIndex(String key) {
+		for (int i = 0; i < ELEMS.length; i++) if (ELEMS[i].equals(key)) return i;
+		return -1;
+	}
+
+	static dev.pox.poxhotbar.design.Design.Elem elem(String key) {
+		var o = own();
+		return o == null || o.elems == null ? null : o.elems.get(key);
+	}
+
+	/**
+	 * Starts drawing a part: false when it is hidden. Moves and sizes it (around its box's middle); with an own
+	 * picture the picture is drawn in the box, and false is returned so the drawn part is left out.
+	 */
+	static boolean elemBegin(DrawContext g, String key) {
+		var e = elem(key);
+		g.getMatrices().push();
+		if (e == null) return true;
+		if (e.hidden) return false;
+		float[] b = ELEM_BOX[Math.max(0, elemIndex(key))];
+		float cx = b[0] + b[2] / 2f, cy = b[1] + b[3] / 2f, k = Math.max(20, Math.min(400, e.size)) / 100f;
+		g.getMatrices().translate(e.x + cx, e.y + cy, 0);
+		g.getMatrices().scale(k, k, 1);
+		g.getMatrices().translate(-cx, -cy, 0);
+		if (e.image != null && !e.image.isEmpty()) {
+			var d = dev.pox.poxhotbar.design.Design.chosen();
+			var pic = d == null ? null : dev.pox.poxhotbar.design.Art.pic(d.folder().resolve(e.image), true);
+			if (pic != null && pic.tex.ready()) {
+				// the picture keeps its shape inside the part's box (height of the box)
+				float ph = b[3], pw = ph * pic.w / (float) Math.max(1, pic.h);
+				if (key.equals("hp") || key.equals("xp")) pw = b[2];
+				dev.pox.poxhotbar.Tint.draw(g, pic.tex, 0xFFFFFFFF, b[0], b[1], pw, ph, pic.u(), pic.v(), pic.w, pic.h);
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static void elemEnd(DrawContext g) {
+		g.getMatrices().pop();
+	}
+
+	/** the part's own colour, or the given one */
+	static int elemColour(String key, int def) {
+		var e = elem(key);
+		return e != null && e.color != 0 ? e.color : def;
 	}
 
 	/** usual colour of a Pokemon type */

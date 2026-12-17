@@ -321,12 +321,25 @@ public final class PoxPanel {
 			return this;
 		}
 
-		/** Title row: muted caps on the left, small info on the right. */
+		/**
+		 * Title row: muted caps on the left, small info on the right. As the panel's first row it is its title and
+		 * follows {@link #titleAlign} (API 35): centred, or on the right with the info moved to the left.
+		 */
 		public Builder header(String left, String right) {
+			boolean title = lines.isEmpty();
+			String pid = id;
 			return custom(null, LINE + 1, (g, x, y, iw) -> {
 				String r = right == null ? "" : right;
 				int rw = r.isEmpty() ? 0 : font().getWidth(r) + 6;
-				g.drawText(font(), trim(left, iw - rw), x, y, TEXT_MUTED, false);
+				String l = trim(left, iw - rw);
+				int align = title ? titleAlign(pid) : TITLE_LEFT;
+				if (align == TITLE_RIGHT) {
+					g.drawText(font(), l, x + iw - font().getWidth(l), y, TEXT_MUTED, false);
+					if (!r.isEmpty()) g.drawText(font(), r, x, y, TEXT_MUTED, false);
+					return;
+				}
+				int lx = align == TITLE_CENTRE ? x + (iw - font().getWidth(l)) / 2 : x;
+				g.drawText(font(), l, lx, y, TEXT_MUTED, false);
 				if (!r.isEmpty()) g.drawText(font(), r, x + iw - font().getWidth(r), y, TEXT_MUTED, false);
 			});
 		}
@@ -424,6 +437,40 @@ public final class PoxPanel {
 	/** Sets the look of every panel's background (null: PoxUI). One mod sets it: the HUD that owns the layout. */
 	public static void setSkin(Skin s) {
 		SKIN[0] = s == null ? null : (java.util.function.Function<Object[], Object>) a -> s.draw((DrawContext) a[0], (String) a[1], (Integer) a[2], (Integer) a[3], (Integer) a[4], (Integer) a[5], (Boolean) a[6], (Boolean) a[7], (Boolean) a[8], (Boolean) a[9]);
+	}
+
+	/** Where a panel's title sits (API 35): left (default), centre, right. */
+	public static final int TITLE_LEFT = 0, TITLE_CENTRE = 1, TITLE_RIGHT = 2;
+
+	private static final Object[] TITLE_ALIGN = Share.get("poxmods:panel/title/v1", () -> new Object[1]);
+
+	/** Sets the title place for every panel id (null: left). One mod sets it: the HUD that owns the layout. (API 35) */
+	public static void setTitleAlign(java.util.function.ToIntFunction<String> f) {
+		TITLE_ALIGN[0] = f;
+	}
+
+	/** Title place of a panel: {@link #TITLE_LEFT}, {@link #TITLE_CENTRE} or {@link #TITLE_RIGHT}. (API 35) */
+	public static int titleAlign(String id) {
+		@SuppressWarnings("unchecked") var f = (java.util.function.ToIntFunction<String>) TITLE_ALIGN[0];
+		if (f == null) return TITLE_LEFT;
+		try {
+			return Math.max(TITLE_LEFT, Math.min(TITLE_RIGHT, f.applyAsInt(id)));
+		} catch (Throwable t) {
+			return TITLE_LEFT;
+		}
+	}
+
+	/**
+	 * x where a title (icon + text, width w) starts in a panel's title row from left to right, by its title place.
+	 * Panels that draw their own title row use it; info on the right moves to the left when the title is on the right
+	 * ({@link #titleAlign} == {@link #TITLE_RIGHT}). (API 35)
+	 */
+	public static int titleX(String id, int left, int right, int w) {
+		return switch (titleAlign(id)) {
+			case TITLE_CENTRE -> left + (right - left - w) / 2;
+			case TITLE_RIGHT -> right - w;
+			default -> left;
+		};
 	}
 
 	public static void frame(DrawContext g, String id, int x, int y, int w, int h, int accent) {
