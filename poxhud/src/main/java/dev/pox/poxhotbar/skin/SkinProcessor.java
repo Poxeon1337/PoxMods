@@ -27,6 +27,19 @@ public final class SkinProcessor {
 		/** seamless pattern tile, drawn 1:1 at output resolution */
 		public int[] tile;
 		public int tileW, tileH;
+		/** HUD Designer: how solid the dark parts (wells, lists) and the rim are (1 = as the style), own well colour (0 = auto) */
+		public float opacity = 1f, rimOpacity = 1f;
+		public int well;
+
+		/** A copy (own colours for one use, e.g. the party tiles). */
+		public Params copy() {
+			Params c = new Params();
+			c.plateTop = plateTop; c.plateBottom = plateBottom; c.rimLight = rimLight; c.rimDark = rimDark; c.label = label;
+			c.socket = socket; c.socketW = socketW; c.socketH = socketH; c.socketCell = socketCell;
+			c.tile = tile; c.tileW = tileW; c.tileH = tileH;
+			c.opacity = opacity; c.rimOpacity = rimOpacity; c.well = well;
+			return c;
+		}
 	}
 
 	public static final class Rect {
@@ -62,6 +75,10 @@ public final class SkinProcessor {
 			Math.round((g(src) * s + g(dst) * d * (1 - s)) / oa), Math.round((b(src) * s + b(dst) * d * (1 - s)) / oa));
 	}
 
+	static int rimA(Params p) {
+		return Math.round(255 * Math.max(0, Math.min(1, p.rimOpacity)));
+	}
+
 	/** grey level of a grey pixel, -1 if the pixel is coloured or transparent */
 	static int grey(int c) {
 		if (a(c) < 8) return -1;
@@ -81,14 +98,15 @@ public final class SkinProcessor {
 	/** maps a vanilla grey to the style (semantic anchors, linear in between) */
 	public static int ramp(Params p, int lum) {
 		int[] at = {0, 55, 85, 139, 198, 255};
+		int dark = Math.round(Math.max(220, a(p.plateBottom)) * p.opacity), well = Math.round(Math.max(230, a(p.plateBottom)) * p.opacity);
 		int[] col = {
-			withAlpha(scale(p.plateBottom, 0.35f), Math.max(220, a(p.plateBottom))),
-			withAlpha(scale(p.plateBottom, 0.45f), Math.max(220, a(p.plateBottom))),
-			withAlpha(scale(p.plateBottom, 0.55f), Math.max(220, a(p.plateBottom))),
+			withAlpha(scale(p.plateBottom, 0.35f), dark),
+			withAlpha(scale(p.plateBottom, 0.45f), dark),
+			withAlpha(scale(p.plateBottom, 0.55f), dark),
 			// 139 = inset areas (lists, slot wells): a dark well with a hint of the rim colour
-			withAlpha(lerp(scale(p.plateBottom, 0.6f), withAlpha(p.rimDark, 255), 0.15f), Math.max(230, a(p.plateBottom))),
+			p.well != 0 ? p.well : withAlpha(lerp(scale(p.plateBottom, 0.6f), withAlpha(p.rimDark, 255), 0.15f), well),
 			p.plateTop,
-			withAlpha(p.rimLight, 255)};
+			withAlpha(p.rimLight, Math.round(255 * p.rimOpacity))};
 		for (int i = 1; i < at.length; i++) {
 			if (lum <= at[i]) return lerp(col[i - 1], col[i], (lum - at[i - 1]) / (float) (at[i] - at[i - 1]));
 		}
@@ -181,7 +199,7 @@ public final class SkinProcessor {
 				boolean plate = false;
 				if (foreign && lum >= 0 && !inSlot[i]) {
 					if (dist[i] <= 1) {
-						fill(out, W, x * K, y * K, K, lum * 198 / Math.max(1, bg) >= 198 ? withAlpha(p.rimLight, 255) : withAlpha(p.rimDark, 255));
+						fill(out, W, x * K, y * K, K, lum * 198 / Math.max(1, bg) >= 198 ? withAlpha(p.rimLight, rimA(p)) : withAlpha(p.rimDark, rimA(p)));
 						continue;
 					}
 					lum = Math.abs(lum - bg) <= 4 ? 198 : Math.min(255, lum * 198 / Math.max(1, bg));
@@ -189,7 +207,7 @@ public final class SkinProcessor {
 				if (inSlot[i]) plate = true;
 				else if (lum < 0) col = c;
 				else if (dist[i] <= 3 && (lum == 0 || lum == 255 || lum == 85 || lum == 55)) {
-					col = lum == 0 ? scale(withAlpha(p.rimDark, 255), 0.55f) : lum == 255 ? withAlpha(p.rimLight, 255) : withAlpha(p.rimDark, 255);
+					col = lum == 0 ? scale(withAlpha(p.rimDark, rimA(p)), 0.55f) : lum == 255 ? withAlpha(p.rimLight, rimA(p)) : withAlpha(p.rimDark, rimA(p));
 					fill(out, W, x * K, y * K, K, col);
 					continue;
 				} else if (lum >= 190 && lum <= 206) plate = true;

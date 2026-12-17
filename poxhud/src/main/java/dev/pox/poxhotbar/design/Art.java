@@ -535,6 +535,24 @@ public final class Art {
 		}
 	}
 
+	/** First frame of a PNG / GIF as {width, height, pixels...} (ARGB), null if it cannot be read. */
+	public static int[] pixels(Path f) {
+		try {
+			Pic p = f.toString().toLowerCase().endsWith(".gif") ? readGif(f) : readPng(f);
+			int[] px = PIXELS;
+			PIXELS = null;
+			if (p == null || px == null) return null;
+			int aw = p.cols * p.w;
+			int[] out = new int[2 + p.w * p.h];
+			out[0] = p.w;
+			out[1] = p.h;
+			for (int y = 0; y < p.h; y++) System.arraycopy(px, y * aw, out, 2 + y * p.w, p.w);
+			return out;
+		} catch (Throwable e) {
+			return null;
+		}
+	}
+
 	/** True for the picture files the designer offers (PNG, GIF). */
 	public static boolean isPicture(String name) {
 		String n = name.toLowerCase();

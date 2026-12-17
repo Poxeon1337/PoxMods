@@ -319,7 +319,7 @@ public final class PoxHud {
 			barCol = dsg != null && dsg.xp != null ? dsg.xp.color : pox ? Theme.GOOD : XP_C;
 		}
 		if (barLevel >= 0 && jm == null && dsg != null && dsg.xp != null) {
-			CustomDraw.bar(g, dsg.xp, bx0, bx1, b - 3.5f, glass ? 5 : 3, barLevel, false);
+			CustomDraw.bar(g, dsg, dsg.xp, bx0, bx1, b - 3.5f, glass ? 5 : 3, barLevel, false);
 		} else if (barLevel >= 0) {
 			if (pox || !art) {
 				int by = b - 5, w = bx1 - bx0;
@@ -365,8 +365,8 @@ public final class PoxHud {
 		// own armour / food bars (HUD Designer) above the two slot groups
 		if (statusBars && dsg != null && (dsg.armour != null || dsg.food != null)) {
 			float wy = sy - 5;
-			if (dsg.armour != null) CustomDraw.bar(g, dsg.armour, cx + LEFT_X + 2, cx - 18, wy, 3, Math.min(1f, p.getArmor() / 20f), true);
-			if (dsg.food != null) CustomDraw.bar(g, dsg.food, cx + 18, cx + RIGHT_END - 2, wy, 3, food / 20f, false);
+			if (dsg.armour != null) CustomDraw.bar(g, dsg, dsg.armour, cx + LEFT_X + 2, cx - 18, wy, 3, Math.min(1f, p.getArmor() / 20f), true);
+			if (dsg.food != null) CustomDraw.bar(g, dsg, dsg.food, cx + 18, cx + RIGHT_END - 2, wy, 3, food / 20f, false);
 		}
 
 		// ---------------------------------------------------------------- slots
@@ -868,7 +868,7 @@ public final class PoxHud {
 		float e1 = l.extra.length >= 3 ? Float.parseFloat(l.extra[2]) : l.x + l.gw();
 		float h = Math.max(2f, Math.min(4f, l.gh() * 0.5f));
 		float y = b + l.y + l.gh() / 2f;
-		CustomDraw.bar(g, bar, cx + e0, cx + e1, y, h, level, fromRight);
+		CustomDraw.bar(g, Design.forStyle(st.id), bar, cx + e0, cx + e1, y, h, level, fromRight);
 	}
 
 	/** The number on an own heart: size, offset, shadow, outline. */

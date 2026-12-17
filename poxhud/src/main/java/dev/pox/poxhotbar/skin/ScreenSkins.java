@@ -164,9 +164,35 @@ public final class ScreenSkins {
 
 	/** remembers where the container panel was drawn (both pieces of the double chest) */
 	public static void notePanel(Identifier id, int x1, int x2, int y1, int y2) {
-		if (!active || !panelIds.contains(id)) return;
+		notePanel(null, id, x1, x2, y1, y2);
+	}
+
+	private static boolean drawingBehind;
+
+	/** Same; before the first piece of the panel the HUD design's picture behind the window is drawn. */
+	public static void notePanel(DrawContext g, Identifier id, int x1, int x2, int y1, int y2) {
+		if (!active || drawingBehind || !panelIds.contains(id)) return;
+		if (!panelSeen && g != null) behind(g);
 		if (!panelSeen) { px0 = x1; px1 = x2; py0 = y1; py1 = y2; panelSeen = true; }
 		else { px0 = Math.min(px0, x1); px1 = Math.max(px1, x2); py0 = Math.min(py0, y1); py1 = Math.max(py1, y2); }
+	}
+
+	/** Picture or colour of the HUD design behind the whole window (live, so GIFs move). */
+	private static void behind(DrawContext g) {
+		var d = dev.pox.poxhotbar.design.Design.chosen();
+		if (d == null || d.windows == null || d.windows.background == null || "design".equals(d.windows.background.type)) return;
+		if (!(current instanceof net.minecraft.client.gui.screen.ingame.HandledScreen<?> hs)) return;
+		var b = (dev.pox.poxhotbar.mixin.HandledScreenBoundsAccessor) hs;
+		drawingBehind = true;
+		boolean was = active;
+		active = false;
+		try {
+			dev.pox.poxhotbar.design.Skin.fill(g, d.windows.background, b.poxhotbar$x(), b.poxhotbar$y(), b.poxhotbar$w(), b.poxhotbar$h());
+		} catch (Throwable ignored) {
+		} finally {
+			active = was;
+			drawingBehind = false;
+		}
 	}
 
 	// ------------------------------------------------------------------ repainting

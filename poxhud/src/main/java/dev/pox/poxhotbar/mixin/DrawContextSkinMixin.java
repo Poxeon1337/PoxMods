@@ -25,7 +25,7 @@ public abstract class DrawContextSkinMixin {
 
 	@Inject(method = "drawTexturedQuad(Lnet/minecraft/util/Identifier;IIIIIFFFF)V", at = @At("HEAD"))
 	private void poxhotbar$notePanel(Identifier id, int x1, int x2, int y1, int y2, int z, float u1, float u2, float v1, float v2, CallbackInfo ci) {
-		ScreenSkins.notePanel(id, x1, x2, y1, y2);
+		ScreenSkins.notePanel((DrawContext) (Object) this, id, x1, x2, y1, y2);
 	}
 
 	@ModifyVariable(method = {"drawSprite(Lnet/minecraft/client/texture/Sprite;IIIII)V",

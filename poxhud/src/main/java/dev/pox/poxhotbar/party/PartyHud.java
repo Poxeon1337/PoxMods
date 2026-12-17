@@ -47,8 +47,19 @@ public final class PartyHud {
 
 	static SkinProcessor.Params styleParams() {
 		SkinProcessor.Params p = ScreenSkins.params(styleId());
-		return p != null ? p : ScreenSkins.params("poxui");
+		if (p == null) p = ScreenSkins.params("poxui");
+		if (p == null) return null;
+		SkinProcessor.Params own = ownParams;
+		if (own == null || ownBase != p) {
+			own = dev.pox.poxhotbar.design.WindowDesign.party(p);
+			ownParams = own;
+			ownBase = p;
+		}
+		return own;
 	}
+
+	/** the style data with the HUD design's party colours (made again when the design is saved) */
+	private static SkinProcessor.Params ownParams, ownBase;
 
 	// ------------------------------------------------------------------ Cobblemon's own list is held back while ours is shown
 	/** start of InGameHud.render */
@@ -111,7 +122,33 @@ public final class PartyHud {
 	static void draw(DrawContext g, Cobble.Party party, float delta) {
 		boolean leader = "leader".equals(Config.partyLayout);
 		float[] sz = size(leader);
-		float ox = 2, oy = (g.getScaledWindowHeight() - sz[1]) / 2f;
+		draw(g, party, delta, 2, (g.getScaledWindowHeight() - sz[1]) / 2f);
+	}
+
+	/** Sample party for the HUD Designer's preview (no Pokemon models, the tiles only). */
+	public static void preview(DrawContext g, float x, float y) {
+		if (styleParams() == null) return;
+		java.util.List<Cobble.Mon> mons = new java.util.ArrayList<>();
+		String[][] data = {{"Pikachu", "34", "electric"}, {"Eevee", "28", "normal"}, {"Gengar", "51", "ghost"},
+			{"Lapras", "45", "water"}, {"Charizard", "62", "fire"}, {"Snorlax", "40", "normal"}};
+		int[] hp = {100, 70, 35, 12, 0, 88};
+		for (int i = 0; i < data.length; i++) {
+			int max = 100;
+			mons.add(new Cobble.Mon(null, java.util.UUID.nameUUIDFromBytes(data[i][0].getBytes()), net.minecraft.text.Text.literal(data[i][0]),
+				Integer.parseInt(data[i][1]), hp[i], max, hp[i] == 0, i % 2 == 0 ? "MALE" : "FEMALE", net.minecraft.item.ItemStack.EMPTY,
+				net.minecraft.item.ItemStack.EMPTY, i == 3 ? "psn" : null, 0.6f, null, new String[] {data[i][2]}));
+		}
+		draw(g, new Cobble.Party(mons, 0), 0, x, y);
+	}
+
+	/** the whole HUD size of the layout in use (preview) */
+	public static float[] size() {
+		return size("leader".equals(Config.partyLayout));
+	}
+
+	static void draw(DrawContext g, Cobble.Party party, float delta, float ox, float oy) {
+		boolean leader = "leader".equals(Config.partyLayout);
+		float[] sz = size(leader);
 		int anim = Cobble.animationMode();
 		float[][] pos = new float[6][];
 		boolean[] sels = new boolean[6], anims = new boolean[6];
@@ -198,6 +235,8 @@ public final class PartyHud {
 
 	/** drops the tile pictures (resources reloaded) */
 	public static void invalidate() {
+		ownParams = null;
+		ownBase = null;
 		for (DynTex t : plates.values()) t.close();
 		plates.clear();
 		platesFor = null;
@@ -212,8 +251,11 @@ public final class PartyHud {
 		ms.translate(x, y, 0);
 		ms.scale(sc, sc, 1);
 		// the other Pokemon: plate and frame a bit darker, so the selected one stands out (portrait and text stay)
-		float dim = selected ? 1f : 0.72f;
+		dev.pox.poxhotbar.design.Design dsg0 = dev.pox.poxhotbar.design.Design.chosen();
+		dev.pox.poxhotbar.design.Design.Party own0 = dsg0 == null ? null : dsg0.party;
+		float dim = selected || (own0 != null && !own0.dimOthers) ? 1f : 0.72f;
 		int dimCol = 0xFF000000 | Math.round(dim * 255) * 0x010101;
+		if (own0 != null && own0.background != null) dev.pox.poxhotbar.design.Skin.fill(g, own0.background, 0, 0, PartyArt.W, PartyArt.H);
 		dev.pox.poxhotbar.Tint.draw(g, plate(selected), dimCol, 0, 0, PartyArt.W, PartyArt.H);
 		g.draw();
 
@@ -249,7 +291,8 @@ public final class PartyHud {
 		// long names first get a bit smaller (down to 0.5), only then shortened with ".."
 		String name = mon.name().getString();
 		float avail = PartyArt.W - 27 - 3;
-		float nameScale = Math.max(0.5f, Math.min(0.62f, avail / Math.max(1, tr.getWidth(name))));
+		float nameMul = own != null ? Math.max(50, Math.min(150, own.nameSize)) / 100f : 1f;
+		float nameScale = Math.max(0.5f, Math.min(0.62f, avail / Math.max(1, tr.getWidth(name)))) * nameMul;
 		int maxW = (int) (avail / nameScale);
 		if (tr.getWidth(name) > maxW) name = tr.trimToWidth(name, maxW - tr.getWidth("..")) + "..";
 		text(g, tr, name, 27, 3 + (0.62f - nameScale) * 4, nameScale, label);
@@ -266,13 +309,19 @@ public final class PartyHud {
 		}
 		// line 3: HP bar (+ XP for the first one)
 		float hx = 27, hy = 19, hw = PartyArt.W - 27 - 4, hh = 3;
-		fill(g, hx, hy, hw, hh, own != null ? own.track : 0x96000000);
 		float hp = mon.maxHp() > 0 ? Math.max(0, Math.min(1, mon.hp() / (float) mon.maxHp())) : 0;
 		int hc = own != null ? (hp > 0.5f ? own.hpHigh : hp > 0.2f ? own.hpMid : own.hpLow) : hp > 0.5f ? 0xFF5AD76E : hp > 0.2f ? 0xFFF0C846 : 0xFFEB5046;
-		if (hp > 0) fill(g, hx, hy, Math.max(1, hw * hp), hh, hc);
-		if ((first ? mon.xp() > 0 : Config.partyXp && mon.level() < 100)) {
-			fill(g, hx, hy + hh + 0.6f, hw, 1.2f, own != null ? own.track : 0x96000000);
-			fill(g, hx, hy + hh + 0.6f, hw * mon.xp(), 1.2f, own != null ? own.xp : 0xFF6EC8FF);
+		boolean xpRow = first ? mon.xp() > 0 : Config.partyXp && mon.level() < 100;
+		if (own != null && own.bars != null) {
+			dev.pox.poxhotbar.design.CustomDraw.bar(g, dsg, own.bars.with(hc, own.track), hx, hx + hw, hy + hh / 2f, hh, hp, false);
+			if (xpRow) dev.pox.poxhotbar.design.CustomDraw.bar(g, dsg, own.bars.with(own.xp, own.track), hx, hx + hw, hy + hh + 1.2f, 1.2f, mon.xp(), false);
+		} else {
+			fill(g, hx, hy, hw, hh, own != null ? own.track : 0x96000000);
+			if (hp > 0) fill(g, hx, hy, Math.max(1, hw * hp), hh, hc);
+			if (xpRow) {
+				fill(g, hx, hy + hh + 0.6f, hw, 1.2f, own != null ? own.track : 0x96000000);
+				fill(g, hx, hy + hh + 0.6f, hw * mon.xp(), 1.2f, own != null ? own.xp : 0xFF6EC8FF);
+			}
 		}
 		// types: small colour marks on the left edge of the portrait (below the OUT / SHOULDER pill, above the status)
 		if (Config.partyTypes && mon.types() != null) {

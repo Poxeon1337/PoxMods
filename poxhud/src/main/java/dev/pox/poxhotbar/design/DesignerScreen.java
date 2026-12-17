@@ -76,6 +76,11 @@ public class DesignerScreen extends KScreen {
 		tab = t;
 	}
 
+	/** Test bench: part of the Windows tab ("windows" or "party"). */
+	public static void windowsPartForBench(String part) {
+		winPart = part;
+	}
+
 	public DesignerScreen(Screen parent) {
 		super("HUD Designer");
 		this.parent = parent;
@@ -220,7 +225,7 @@ public class DesignerScreen extends KScreen {
 		if (custom(part) && d != null) {
 			switch (part) {
 				case "plate" -> bgEditor(items, d.plate.bg, true);
-				case "slots" -> slotEditor(items, d);
+				case "slots" -> slotEditor(items, d, d.slots);
 				case "sel" -> {
 					Design.Sel s = d.sel;
 					items.add(new Choice("Style", new String[] {"Ring", "Glow", "Filled"}, () -> idx(new String[] {"ring", "glow", "fill"}, s.style),
@@ -284,6 +289,26 @@ public class DesignerScreen extends KScreen {
 	}
 
 	private void barEditor(List<Object> items, Design.Bar bar) {
+		barEditor(items, bar, true);
+	}
+
+	private static Design.Slots copySlots(Design.Slots s) {
+		return Design.GSON.fromJson(Design.GSON.toJson(s), Design.Slots.class);
+	}
+
+	private void barEditor(List<Object> items, Design.Bar bar, boolean colours) {
+		Design d = d();
+		items.add("Pictures");
+		items.add(barFile("Fill picture", d, () -> bar.image, v -> bar.image = v));
+		items.add(barFile("Track picture", d, () -> bar.trackImage, v -> bar.trackImage = v));
+		if (!bar.image.isEmpty())
+			items.add(new Choice("Fill", new String[] {"Reveal", "Squeeze", "Tile"}, () -> idx(new String[] {"reveal", "squeeze", "tile"}, bar.imageFit),
+				v -> { bar.imageFit = new String[] {"reveal", "squeeze", "tile"}[v]; commit(); })
+				.desc("Reveal: the picture shows up to the level\nSqueeze: the whole picture in the filled part\nTile: the picture repeats"));
+		if (!bar.image.isEmpty() || !bar.trackImage.isEmpty())
+			items.add(sw("Tint pictures", "Colour the pictures with Colour / Track", () -> bar.tintImage, v -> bar.tintImage = v));
+		items.add(new Comp[] {new Button("Open folder", () -> open(d.folder())).withIcon(Icon.FOLDER).tip("Open folder\nPut PNG or GIF pictures for the bars here")});
+		if (colours) {
 		items.add("Colours");
 		items.add(colour("Colour", () -> bar.color, v -> bar.color = v));
 		items.add(sw("Gradient", "Colour runs to a second colour along the bar", () -> bar.color2 != 0, v -> bar.color2 = v ? CustomDraw.lighter(bar.color) : 0));
@@ -291,6 +316,10 @@ public class DesignerScreen extends KScreen {
 		items.add(colour("Track", () -> bar.track, v -> bar.track = v));
 		items.add(sw("Outline", "A 1 px line around the bar", () -> bar.outline != 0, v -> bar.outline = v ? 0xFF000000 : 0));
 		if (bar.outline != 0) items.add(colour("Outline colour", () -> bar.outline, v -> bar.outline = v == 0 ? 0x01000000 : v));
+		} else {
+			items.add(sw("Outline", "A 1 px line around the bar", () -> bar.outline != 0, v -> { bar.outline = v ? 0xFF000000 : 0; rebuild(); }));
+			if (bar.outline != 0) items.add(colour("Outline colour", () -> bar.outline, v -> bar.outline = v == 0 ? 0x01000000 : v));
+		}
 		items.add("Shape");
 		items.add(slider("Thickness", 0, 8, 0.5, () -> bar.height, v -> bar.height = (float) v, " px").fmt(v -> v <= 0 ? "Style" : String.format(java.util.Locale.ROOT, "%.1f px", v)));
 		items.add(slider("Rounding", 0, 6, 0.5, () -> bar.radius, v -> bar.radius = (float) v, " px").fmt(v -> v >= 6 ? "Pill" : String.format(java.util.Locale.ROOT, "%.1f px", v)));
@@ -301,8 +330,7 @@ public class DesignerScreen extends KScreen {
 		items.add(sw("Shine", "Light line on top of the fill", () -> bar.shine, v -> bar.shine = v));
 	}
 
-	private void slotEditor(List<Object> items, Design d) {
-		Design.Slots s = d.slots;
+	private void slotEditor(List<Object> items, Design d, Design.Slots s) {
 		items.add("Shape");
 		items.add(new OptionGrid(SLOT_SHAPES, SLOT_SHAPE_NAMES, 3, () -> idx(SLOT_SHAPES, s.shape), v -> {
 			s.shape = SLOT_SHAPES[v];
@@ -587,20 +615,48 @@ public class DesignerScreen extends KScreen {
 				if (dd != null) dd.party = v == 1 ? new Design.Party() : null;
 				commit();
 				rebuild();
-			}).desc("Text and bar colours of the party tiles\n(the tiles take the window colours)"));
+			}).desc("Tiles, text and bars of the party overlay"));
 			if (d != null && d.party != null) {
 				Design.Party pa = d.party;
+				items.add("Tile");
+				items.add(sw("Own colours", "Own tile colours instead of the window colours", () -> pa.ownColours, v -> { pa.ownColours = v; rebuild(); }));
+				if (pa.ownColours) {
+					items.add(colour("Top", () -> pa.plateTop, v -> pa.plateTop = v));
+					items.add(colour("Bottom", () -> pa.plateBottom, v -> pa.plateBottom = v));
+					items.add(colour("Rim light", () -> pa.rimLight, v -> pa.rimLight = v));
+					items.add(colour("Rim dark", () -> pa.rimDark, v -> pa.rimDark = v));
+				}
+				items.add(slider("Solid", 0, 100, 5, () -> pa.opacity, v -> pa.opacity = (int) Math.round(v), "%"));
+				items.add(sw("Dim the others", "Tiles that are not selected are darker", () -> pa.dimOthers, v -> pa.dimOthers = v));
+				if (pa.background == null) {
+					pa.background = new Design.Bg();
+					pa.background.type = "design";
+				}
+				items.add("Behind each tile");
+				bgEditor(items, pa.background, true);
 				items.add("Text");
 				items.add(colour("Name", () -> pa.name, v -> pa.name = v));
 				items.add(colour("Level", () -> pa.level, v -> pa.level = v));
-				items.add("Bars");
+				items.add(slider("Name size", 50, 150, 5, () -> pa.nameSize, v -> pa.nameSize = (int) Math.round(v), "%"));
+				items.add("Bar colours");
 				items.add(colour("HP high", () -> pa.hpHigh, v -> pa.hpHigh = v));
 				items.add(colour("HP middle", () -> pa.hpMid, v -> pa.hpMid = v));
 				items.add(colour("HP low", () -> pa.hpLow, v -> pa.hpLow = v));
 				items.add(colour("XP", () -> pa.xp, v -> pa.xp = v));
 				items.add(colour("Track", () -> pa.track, v -> pa.track = v));
+				items.add(sw("Own bar shape", "Rounding, pieces, pictures ... for the HP / XP bars", () -> pa.bars != null, v -> {
+					if (v) {
+						pa.bars = new Design.Bar();
+						pa.bars.radius = 1;
+					} else pa.bars = null;
+					rebuild();
+				}));
+				if (pa.bars != null) {
+					items.add("Bar shape");
+					barEditor(items, pa.bars, false);
+				}
 			}
-			items.add(new Note("Only with Cobblemon installed.\nThe layout is in the settings\n(Cobblemon party)."));
+			items.add(new Note("The layout is in the settings\n(Cobblemon party)."));
 		} else {
 			items.add("Inventory & chests");
 			String[] ids = new String[PoxHud.STYLE_IDS.length + 2], names = new String[ids.length];
@@ -620,19 +676,39 @@ public class DesignerScreen extends KScreen {
 				if (dd != null) dd.windows = v == 1 ? new Design.Windows() : null;
 				commit();
 				rebuild();
-			}).desc("Design: the style's colours\nCustom: your own colours and slots"));
+			}).desc("Design: the style's colours\nCustom: everything your own"));
 			if (d != null && d.windows != null) {
 				Design.Windows w = d.windows;
 				items.add("Plate");
 				items.add(colour("Top", () -> w.plateTop, v -> w.plateTop = v));
 				items.add(colour("Bottom", () -> w.plateBottom, v -> w.plateBottom = v));
+				items.add(slider("Plate solid", 0, 100, 5, () -> w.opacity, v -> w.opacity = (int) Math.round(v), "%"));
 				items.add(sw("Pattern", "Keep the style's pattern on the plate", () -> w.pattern, v -> w.pattern = v));
+				if (w.background == null) {
+					w.background = new Design.Bg();
+					w.background.type = "design";
+				}
+				items.add("Behind the window");
+				bgEditor(items, w.background, true);
+				items.add(new Note("Lower \"Plate solid\" to see it.\nGIFs move here."));
+				items.add("Wells and lists");
+				items.add(slider("Solid", 0, 100, 5, () -> w.darkOpacity, v -> w.darkOpacity = (int) Math.round(v), "%"));
+				items.add(sw("Own colour", "Own colour for slot wells, lists and text fields", () -> w.well != 0, v -> { w.well = v ? 0xE0100C1C : 0; rebuild(); }));
+				if (w.well != 0) items.add(colour("Colour", () -> w.well, v -> w.well = v == 0 ? 0x01000000 : v));
 				items.add("Rim and text");
 				items.add(colour("Rim light", () -> w.rimLight, v -> w.rimLight = v));
 				items.add(colour("Rim dark", () -> w.rimDark, v -> w.rimDark = v));
+				items.add(slider("Rim solid", 0, 100, 5, () -> w.rimOpacity, v -> w.rimOpacity = (int) Math.round(v), "%"));
 				items.add(colour("Labels", () -> w.label, v -> w.label = v));
-				items.add("Slots");
-				items.add(sw("Slot shape", "Sockets in the shape of \"Slots\" (Parts tab,\nwhen it is Custom)", () -> w.ownSlots, v -> w.ownSlots = v));
+				items.add("Item slots");
+				int slotMode = w.slots != null ? 2 : w.ownSlots ? 1 : 0;
+				items.add(new Choice("Slots", new String[] {"Style", "Like hotbar", "Own"}, () -> w.slots != null ? 2 : w.ownSlots ? 1 : 0, v -> {
+					w.ownSlots = v == 1;
+					w.slots = v == 2 ? (d.slots != null ? copySlots(d.slots) : new Design.Slots()) : null;
+					commit();
+					rebuild();
+				}).desc("Style: the style's sockets\nLike hotbar: the Slots of the Parts tab\nOwn: shape, colours, picture just for windows"));
+				if (slotMode == 2) slotEditor(items, d, w.slots);
 			}
 			items.add(sw("Emblem", "The style's health symbol on the window rim", () -> Config.screenEmblem, v -> { Config.screenEmblem = v; Config.save(); }));
 			items.add("Preview");
@@ -643,7 +719,16 @@ public class DesignerScreen extends KScreen {
 
 	private void drawWindow(DrawContext g, int x0, int y0, int w, int h) {
 		if (winPart.equals("party")) {
-			Gfx.textCentered(g, "The party tiles show in the game", x0 + w / 2, y0 + h / 2 - 4, Theme.TEXT_MUTED);
+			float[] sz = dev.pox.poxhotbar.party.PartyHud.size();
+			float sc = Math.max(0.5f, Math.min(2.5f, Math.min((w - 20) / sz[0], (h - 30) / sz[1])));
+			g.getMatrices().push();
+			g.getMatrices().translate(x0 + (w - sz[0] * sc) / 2f, y0 + (h - sz[1] * sc) / 2f, 0);
+			g.getMatrices().scale(sc, sc, 1);
+			try {
+				dev.pox.poxhotbar.party.PartyHud.preview(g, 0, 0);
+			} catch (Throwable ignored) {
+			}
+			g.getMatrices().pop();
 			return;
 		}
 		if (dev.pox.poxhotbar.skin.ScreenSkins.styleId() == null) {
@@ -839,6 +924,34 @@ public class DesignerScreen extends KScreen {
 	static <T extends Comp> T putAt(ScrollBox box, T c, int x, int y, int w, int h) {
 		c.bounds(x, y, w, h);
 		return box.put(c);
+	}
+
+	/** Picture choice for a bar: "None" or a PNG / GIF from the design folder. */
+	private Choice barFile(String label, Design d, Supplier<String> get, Consumer<String> set) {
+		List<String> files = new ArrayList<>();
+		files.add("None");
+		try {
+			Files.createDirectories(d.folder());
+			try (var s = Files.list(d.folder())) {
+				List<String> found = new ArrayList<>();
+				for (Path p : s.toList()) {
+					String n = p.getFileName().toString();
+					if (Art.isPicture(n) && !n.equals("heart.png")) found.add(n);
+				}
+				found.sort(String.CASE_INSENSITIVE_ORDER);
+				files.addAll(found);
+			}
+		} catch (Exception ignored) {
+		}
+		String[] names = files.toArray(new String[0]);
+		return new Choice(label, names, () -> {
+			String v = get.get();
+			return v == null || v.isEmpty() ? 0 : Math.max(0, files.indexOf(v));
+		}, v -> {
+			set.accept(v == 0 ? "" : names[v]);
+			commit();
+			rebuild();
+		}).desc("PNG or GIF in the design's folder\n(Open folder below)");
 	}
 
 	static int idx(String[] values, String v) {

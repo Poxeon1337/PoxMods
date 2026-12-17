@@ -160,7 +160,54 @@ public final class CustomDraw {
 
 	/** Bar from x0 to x1 (GUI px) centred on y, level 0..1: rounded, gradient, pieces, outline, glow, shine. */
 	public static void bar(DrawContext g, Design.Bar bar, float x0, float x1, float cy, float styleH, float level, boolean fromRight) {
+		bar(g, null, bar, x0, x1, cy, styleH, level, fromRight);
+	}
+
+	/** Same with the design (for own bar pictures in its folder). */
+	public static void bar(DrawContext g, Design d, Design.Bar bar, float x0, float x1, float cy, float styleH, float level, boolean fromRight) {
 		float h = bar.height > 0 ? bar.height : styleH;
+		Art.Pic fillPic = d == null || bar.image == null || bar.image.isEmpty() ? null : Art.pic(d.folder().resolve(bar.image), true);
+		Art.Pic trackPic = d == null || bar.trackImage == null || bar.trackImage.isEmpty() ? null : Art.pic(d.folder().resolve(bar.trackImage), true);
+		if (fillPic != null && !fillPic.tex.ready()) fillPic = null;
+		if (trackPic != null && !trackPic.tex.ready()) trackPic = null;
+		if (fillPic != null || trackPic != null) {
+			// own pictures: picture height = the bar thickness (0 = the picture's own shape at the bar's length)
+			float len = (x1 - x0) * Math.max(10, Math.min(100, bar.length)) / 100f;
+			float mid = (x0 + x1) / 2f;
+			float bx = mid - len / 2f;
+			Art.Pic ref = fillPic != null ? fillPic : trackPic;
+			float ph = bar.height > 0 ? bar.height : Math.max(styleH, len * ref.h / (float) Math.max(1, ref.w));
+			float by = cy - ph / 2f;
+			level = Math.max(0, Math.min(1, level));
+			if (trackPic != null) Tint.draw(g, trackPic.tex, bar.tintImage ? bar.track | 0xFF000000 : 0xFFFFFFFF, bx, by, len, ph, trackPic.u(), trackPic.v(), trackPic.w, trackPic.h);
+			else if (Col.a(bar.track) > 0) round(g, bx, by, len, ph, Math.min(bar.radius, ph / 2f), bar.track, bar.track);
+			float fw = len * level;
+			if (fw <= 0.2f) return;
+			int tint = bar.tintImage ? bar.color : 0xFFFFFFFF;
+			if (fillPic == null) {
+				round(g, fromRight ? bx + len - fw : bx, by, fw, ph, Math.min(bar.radius, Math.min(fw, ph) / 2f), bar.color, bar.color2 != 0 ? bar.color2 : bar.color);
+				return;
+			}
+			Art.Pic f = fillPic;
+			switch (bar.imageFit == null ? "reveal" : bar.imageFit) {
+				case "squeeze" -> Tint.draw(g, f.tex, tint, fromRight ? bx + len - fw : bx, by, fw, ph, f.u(), f.v(), f.w, f.h);
+				case "tile" -> {
+					float tw = Math.max(1, ph * f.w / (float) Math.max(1, f.h));
+					float start = fromRight ? bx + len - fw : bx, end = start + fw;
+					for (float tx = start; tx < end - 0.01f; tx += tw) {
+						float pw = Math.min(tw, end - tx);
+						int uw = Math.max(1, Math.round(f.w * pw / tw));
+						Tint.draw(g, f.tex, tint, tx, by, pw, ph, f.u(), f.v(), uw, f.h);
+					}
+				}
+				default -> {
+					int uw = Math.max(1, Math.round(f.w * level));
+					if (fromRight) Tint.draw(g, f.tex, tint, bx + len - fw, by, fw, ph, f.u() + f.w - uw, f.v(), uw, f.h);
+					else Tint.draw(g, f.tex, tint, bx, by, fw, ph, f.u(), f.v(), uw, f.h);
+				}
+			}
+			return;
+		}
 		float len = (x1 - x0) * Math.max(10, Math.min(100, bar.length)) / 100f;
 		float mid = (x0 + x1) / 2f;
 		x0 = mid - len / 2f;

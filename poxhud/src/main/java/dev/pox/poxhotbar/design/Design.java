@@ -124,6 +124,21 @@ public final class Design {
 		/** pieces (0 = one smooth bar) */
 		public int segments = 0;
 		public boolean glow = false, shine = true;
+		/** own pictures (PNG / GIF in the design folder): fill and track; "" = drawn */
+		public String image = "", trackImage = "";
+		/** how the fill picture follows the level: reveal (cut at the level), squeeze (whole picture), tile */
+		public String imageFit = "reveal";
+		/** tint the pictures with the colours */
+		public boolean tintImage = false;
+
+		/** Same shape with other colours (party HP / XP bars). */
+		public Bar with(int color, int track) {
+			Bar b = new Bar();
+			b.color = color; b.color2 = color2; b.track = track; b.outline = outline; b.height = height; b.radius = radius;
+			b.length = length; b.segments = segments; b.glow = glow; b.shine = shine; b.image = image; b.trackImage = trackImage;
+			b.imageFit = imageFit; b.tintImage = tintImage;
+			return b;
+		}
 	}
 
 	/** Container windows in the design: colours of the plate, rim, labels and the slot sockets. */
@@ -135,12 +150,32 @@ public final class Design {
 		public boolean pattern = true;
 		/** sockets from the design's slot shape (when Slots is custom) */
 		public boolean ownSlots = true;
+		/** own sockets just for windows (null = like the hotbar slots / the style) */
+		public Slots slots;
+		/** plate, dark parts and rim: how solid (0..100 %) */
+		public int opacity = 100, darkOpacity = 100, rimOpacity = 100;
+		/** colour of the slot wells and lists (0 = from the plate) */
+		public int well = 0;
+		/** picture / colour behind the window (drawn live, GIFs move); null = none */
+		public Bg background;
 	}
 
-	/** Cobblemon party tiles: text and bar colours. */
+	/** Cobblemon party tiles: tile colours, picture, text and bars. */
 	public static final class Party {
 		public int name = 0xFFFFFFFF, level = 0xFFFFFFFF;
 		public int hpHigh = 0xFF5AD76E, hpMid = 0xFFF0C846, hpLow = 0xFFEB5046, xp = 0xFF6EC8FF, track = 0x96000000;
+		/** own tile colours (false = the window / style colours) */
+		public boolean ownColours = false;
+		public int plateTop = 0xF0241E3A, plateBottom = 0xF0120E22, rimLight = 0xFFA88BFF, rimDark = 0xFF5A4A9A;
+		/** how solid the tile is (0..100 %) */
+		public int opacity = 100;
+		/** picture / colour behind each tile; null = none */
+		public Bg background;
+		/** shape of the HP / XP bars (colours above); null = flat */
+		public Bar bars;
+		/** text size in % */
+		public int nameSize = 100;
+		public boolean dimOthers = true;
 	}
 
 	/** A background (plate or panel). */

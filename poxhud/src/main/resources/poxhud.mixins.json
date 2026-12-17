@@ -6,6 +6,7 @@
   "client": [
     "InGameHudMixin",
     "DrawContextSkinMixin",
+    "HandledScreenBoundsAccessor",
     "ScreenSkinMixin",
     "InGameHudPartyMixin",
     "BossBarHudAccessor",
