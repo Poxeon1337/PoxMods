@@ -67,6 +67,9 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
         }
     }
 
+    /** Mod id -> names of its HUD handlers wrapped here (2.12.1: each becomes its own element when a mod has several). */
+    static final java.util.Map<String, java.util.Set<String>> HANDLERS = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static boolean skip(String mod) {
         return mod.equals("poxkeyatlas") || mod.equals("minecraft") || mod.equals("java")
                 || mod.equals("mixinextras") || mod.startsWith("fabric");
@@ -115,13 +118,15 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
                 InsnList before = new InsnList();
                 before.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
                 before.add(new LdcInsnNode(parts[2]));
-                before.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "beginMod", "(" + dcDesc + "Ljava/lang/String;)V", false));
+                before.add(new LdcInsnNode(parts[3]));
+                before.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "beginMod", "(" + dcDesc + "Ljava/lang/String;Ljava/lang/String;)V", false));
+                HANDLERS.computeIfAbsent(parts[2], k -> java.util.concurrent.ConcurrentHashMap.newKeySet()).add(parts[3]);
                 InsnList after = new InsnList();
                 after.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
                 after.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "endMod", "(" + dcDesc + ")V", false));
                 m.instructions.insertBefore(call, before);
                 m.instructions.insert(call, after);
-                m.maxStack += 2;
+                m.maxStack += 3;
                 count++;
             }
         }

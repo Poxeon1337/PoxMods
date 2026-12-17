@@ -123,6 +123,25 @@ public final class HudSlots {
         return id;
     }
 
+    /**
+     * One of several HUD listeners of another mod ("mod:<id>/<key>"), so each can be moved and scaled on its own. The
+     * place the mod's single element had before (one element for all its listeners) is taken over by every part once.
+     */
+    static String registerModPart(String modId, String modName, String key, String label) {
+        String id = "mod:" + modId + "/" + key;
+        if (!ELEMENTS.containsKey(id)) {
+            ELEMENTS.put(id, new Element(id, label, modName, false, null));
+            ELEMENTS.remove("mod:" + modId);
+            HudLayout l = HudLayout.get();
+            HudLayout.Placement old = l.placement("mod:" + modId);
+            if (old != null && l.placement(id) == null) {
+                l.elements.put(id, old.copy());
+                l.save();
+            }
+        }
+        return id;
+    }
+
     /** Mods that draw their HUD parts through the shared PoxHud (their whole-mod slot is then not used). */
     private static final java.util.Set<String> OWN_SLOTS = new java.util.HashSet<>();
 
@@ -208,11 +227,18 @@ public final class HudSlots {
         for (String g : groups) {
             for (Element e : ELEMENTS.values()) {
                 if (e.vanilla || !e.group.equals(g)) continue;
-                if (e.id.startsWith("mod:") && OWN_SLOTS.contains(e.id.substring(4))) continue;
+                if (e.id.startsWith("mod:") && OWN_SLOTS.contains(modOf(e.id))) continue;
                 out.add(e);
             }
         }
         return out;
+    }
+
+    /** "mod:<id>" or "mod:<id>/<part>" -> "<id>". */
+    static String modOf(String elementId) {
+        String m = elementId.substring(4);
+        int slash = m.indexOf('/');
+        return slash < 0 ? m : m.substring(0, slash);
     }
 
     public static Element element(String id) {
@@ -787,6 +813,23 @@ public final class HudSlots {
         String name = MOD_NAMES.computeIfAbsent(mod, m -> net.fabricmc.loader.api.FabricLoader.getInstance()
                 .getModContainer(m).map(c -> c.getMetadata().getName()).orElse(m));
         begin(ctx, registerMod(mod, name));
+        MOD_STACK.push(true);
+    }
+
+    /**
+     * 2.12.1: as {@link #beginMod(DrawContext, String)}, but a mod with several HUD pieces (handlers here plus listeners
+     * of Fabric's HUD event) gets one element per handler ("mod:<id>/mixin.<handler>").
+     */
+    public static void beginMod(DrawContext ctx, String mod, String handler) {
+        if (ctx == null || !STACK.isEmpty() || hasOwnParts(mod)) {
+            MOD_STACK.push(false);
+            return;
+        }
+        String name = MOD_NAMES.computeIfAbsent(mod, m -> net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getModContainer(m).map(c -> c.getMetadata().getName()).orElse(m));
+        String id = HudCallbacks.pieces(mod) <= 1 ? registerMod(mod, name)
+                : registerModPart(mod, name, "mixin." + handler, HudCallbacks.handlerLabel(handler));
+        begin(ctx, id);
         MOD_STACK.push(true);
     }
 
