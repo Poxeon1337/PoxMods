@@ -60,7 +60,8 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
         if (Boolean.getBoolean("poxhud.debug")) LOG.info("Move HUD: postApply {} / {}", targetClassName, mixinClassName);
         if (EditorGuard.ON && mixinClassName.endsWith(".compat.DeltaClientHudMixin")) {
             try {
-                int n = splitListenerCalls(targetClass, "deltaclient");
+                int n = targetClassName.endsWith(".DeltaClient") ? splitListenerCalls(targetClass, "deltaclient")
+                        : splitPartCalls(targetClass, "deltaclient", "render");
                 if (n > 0) LOG.info("Move HUD: {} HUD parts of the Delta client can be moved one by one", n);
             } catch (Throwable t) {
                 LOG.warn("Move HUD: could not split the Delta client's HUD listeners", t);
@@ -127,6 +128,52 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
                 before.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
                 before.add(new LdcInsnNode(mod));
                 before.add(new LdcInsnNode(key));
+                before.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "beginPart", "(" + dcDesc + "Ljava/lang/String;Ljava/lang/String;)V", false));
+                InsnList after = new InsnList();
+                after.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
+                after.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "endPart", "(" + dcDesc + ")V", false));
+                m.instructions.insertBefore(c, before);
+                m.instructions.insert(c, after);
+                count++;
+            }
+            m.maxStack += 3;
+        }
+        return count;
+    }
+
+    /**
+     * 2.13.2: a part's own drawing method ({@code method(DrawContext)}, e.g. the Delta client's ExcavationHud.render)
+     * that draws several things through its own methods: each call becomes a part ("Excavation Stability",
+     * "Excavation Target"), the method's element a container (see {@link #splitListenerCalls}).
+     */
+    static int splitPartCalls(ClassNode cn, String mod, String method) {
+        String resolved = "L" + FabricLoader.getInstance().getMappingResolver()
+                .mapClassName("intermediary", "net.minecraft.class_332").replace('.', '/') + ";";
+        List<String> names = List.of(resolved, "Lnet/minecraft/class_332;", "Lnet/minecraft/client/gui/DrawContext;");
+        int count = 0;
+        for (MethodNode m : cn.methods) {
+            if (m.instructions == null || !m.name.equals(method) || !m.desc.endsWith(")V")) continue;
+            Type[] args = Type.getArgumentTypes(m.desc);
+            if (args.length < 1 || !names.contains(args[0].getDescriptor())) continue;
+            String dcDesc = args[0].getDescriptor();
+            int ctxLocal = (m.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+            List<MethodInsnNode> calls = new java.util.ArrayList<>();
+            for (AbstractInsnNode insn = m.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (!(insn instanceof MethodInsnNode c) || !c.owner.equals(cn.name) || c.name.equals("<init>")) continue;
+                Type[] ca = Type.getArgumentTypes(c.desc);
+                if (ca.length > 0 && ca[0].getDescriptor().equals(dcDesc)) calls.add(c);
+            }
+            if (calls.size() < 2) continue;
+            InsnList head = new InsnList();
+            head.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
+            head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "container", "(" + dcDesc + ")V", false));
+            m.instructions.insert(head);
+            String owner = cn.name.substring(cn.name.lastIndexOf('/') + 1);
+            for (MethodInsnNode c : calls) {
+                InsnList before = new InsnList();
+                before.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
+                before.add(new LdcInsnNode(mod));
+                before.add(new LdcInsnNode(owner + "." + c.name));
                 before.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "beginPart", "(" + dcDesc + "Ljava/lang/String;Ljava/lang/String;)V", false));
                 InsnList after = new InsnList();
                 after.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));

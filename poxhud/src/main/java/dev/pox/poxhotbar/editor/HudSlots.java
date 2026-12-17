@@ -489,6 +489,7 @@ public final class HudSlots {
         MatrixStack ms = ctx.getMatrices();
         ms.push();
         Matrix4f pm = ms.peek().getPositionMatrix();
+        PRE.push(new Matrix4f(pm));
         if (STACK.isEmpty()) {
             base = new Matrix4f(pm);
             slotStack = ms;
@@ -596,6 +597,7 @@ public final class HudSlots {
         if (!STACK.isEmpty()) {
             STACK.pop();
         }
+        if (!PRE.isEmpty()) PRE.pop();
         updateModSlot();
         ctx.getMatrices().pop();
     }
@@ -619,14 +621,21 @@ public final class HudSlots {
     private static final java.util.Set<String> CONTAINERS = new java.util.HashSet<>();
     private static final ArrayDeque<Boolean> PART_STACK = new ArrayDeque<>();
     private static final Map<String, String> PART_LABELS = new HashMap<>();
+    private static final java.util.Set<String> MIGRATED = new java.util.HashSet<>();
 
-    /** Called at the start of a listener that draws several parts (bytecode added by the editor's mixin plugin). */
+    /** matrix of each open element before its own move (2.13.2: a part can itself hold parts) */
+    private static final ArrayDeque<Matrix4f> PRE = new ArrayDeque<>();
+
+    /**
+     * Called at the start of a listener, or of a part's drawing method, that draws several parts (bytecode added by
+     * the editor's mixin plugin): its element moves nothing and is not listed, its parts are elements.
+     */
     public static void container(DrawContext ctx) {
         String id = STACK.peek();
         if (ctx == null || id == null || !id.startsWith("mod:")) return;
         CONTAINERS.add(id);
         USED.remove(id);
-        if (STACK.size() == 1 && base != null) ctx.getMatrices().peek().getPositionMatrix().set(base); // its move undone
+        if (!PRE.isEmpty()) ctx.getMatrices().peek().getPositionMatrix().set(PRE.peek()); // its own move undone
     }
 
     /** One part of such a listener: "mod:<id>/<key>", e.g. "DungeonHudRenderer" or "TutorialClientHooks.renderLetterbox". */
@@ -639,7 +648,21 @@ public final class HudSlots {
         String name = MOD_NAMES.computeIfAbsent(mod, m -> net.fabricmc.loader.api.FabricLoader.getInstance()
                 .getModContainer(m).map(c -> c.getMetadata().getName()).orElse(m));
         String label = PART_LABELS.computeIfAbsent(key, HudSlots::partLabel);
-        begin(ctx, registerModPart(mod, name, key, label));
+        String id = registerModPart(mod, name, key, label);
+        // a part of a part (Excavation HUD -> its stability bar / its find card) starts at the place the whole had
+        if (top != null && CONTAINERS.contains(top) && top.indexOf('/') > 0 && !MIGRATED.contains(id)) {
+            MIGRATED.add(id);
+            HudLayout l = HudLayout.get();
+            HudLayout.Placement old = l.placement(top);
+            if (old != null && l.placement(id) == null) {
+                HudLayout.Placement p = old.copy();
+                p.refW = p.refH = 0;
+                p.fx = p.fy = p.fw = p.fh = 0;
+                l.elements.put(id, p);
+                l.save();
+            }
+        }
+        begin(ctx, id);
         PART_STACK.push(true);
     }
 
@@ -650,7 +673,13 @@ public final class HudSlots {
     /** "DungeonBossBarRenderer" -> "Dungeon Boss Bar", "DeltaClient.renderDialogueBox" -> "Dialogue Box". */
     static String partLabel(String key) {
         int dot = key.indexOf('.');
-        if (dot >= 0) return HudCallbacks.handlerLabel(key.substring(dot + 1));
+        if (dot >= 0) {
+            // "ExcavationHud.drawStability" -> "Excavation Stability"; the main class's own ones by the method only
+            String owner = key.substring(0, dot), m = HudCallbacks.handlerLabel(key.substring(dot + 1));
+            for (String suf : new String[] {"Hud", "Renderer", "Overlay"})
+                if (owner.endsWith(suf) && owner.length() > suf.length()) return HudCallbacks.readable(owner.substring(0, owner.length() - suf.length())) + " " + m;
+            return m;
+        }
         String k = key;
         for (String suf : new String[] {"Renderer", "State", "Overlay", "ClientHooks", "Hooks"}) {
             if (k.endsWith(suf) && k.length() > suf.length()) {
