@@ -135,7 +135,11 @@ public final class HudSlots {
             HudLayout l = HudLayout.get();
             HudLayout.Placement old = l.placement("mod:" + modId);
             if (old != null && l.placement(id) == null) {
-                l.elements.put(id, old.copy());
+                // the plain move and size only: the old screen rect was the whole mod's, every part would go there
+                HudLayout.Placement p = old.copy();
+                p.refW = p.refH = 0;
+                p.fx = p.fy = p.fw = p.fh = 0;
+                l.elements.put(id, p);
                 l.save();
             }
         }
@@ -228,6 +232,7 @@ public final class HudSlots {
             for (Element e : ELEMENTS.values()) {
                 if (e.vanilla || !e.group.equals(g)) continue;
                 if (e.id.startsWith("mod:") && OWN_SLOTS.contains(modOf(e.id))) continue;
+                if (CONTAINERS.contains(e.id)) continue;
                 out.add(e);
             }
         }
@@ -487,8 +492,8 @@ public final class HudSlots {
         if (STACK.isEmpty()) {
             base = new Matrix4f(pm);
             slotStack = ms;
-        } else if (base != null) {
-            pm.set(base); // nested: undo the outer element's move
+        } else if (base != null && !CONTAINERS.contains(STACK.peek())) {
+            pm.set(base); // nested: undo the outer element's move (a container has none; its own z etc. stay)
         }
         HudLayout.Placement p = HudLayout.get().placement(id);
         if (p != null) {
@@ -596,12 +601,64 @@ public final class HudSlots {
     }
 
     public static void wrap(DrawContext ctx, String id, Runnable body) {
+        int depth = STACK.size();
         begin(ctx, id);
         try {
             body.run();
         } finally {
+            // parts opened inside and not closed (the drawing threw) are closed first
+            while (STACK.size() > depth + 1) end(ctx);
             end(ctx);
+            if (depth == 0) PART_STACK.clear();
         }
+    }
+
+    // ------------------------------------------------------------------ parts inside another mod's HUD listener
+
+    /** Listener elements whose parts are their own elements: listed nowhere, moved never. */
+    private static final java.util.Set<String> CONTAINERS = new java.util.HashSet<>();
+    private static final ArrayDeque<Boolean> PART_STACK = new ArrayDeque<>();
+    private static final Map<String, String> PART_LABELS = new HashMap<>();
+
+    /** Called at the start of a listener that draws several parts (bytecode added by the editor's mixin plugin). */
+    public static void container(DrawContext ctx) {
+        String id = STACK.peek();
+        if (ctx == null || id == null || !id.startsWith("mod:")) return;
+        CONTAINERS.add(id);
+        USED.remove(id);
+        if (STACK.size() == 1 && base != null) ctx.getMatrices().peek().getPositionMatrix().set(base); // its move undone
+    }
+
+    /** One part of such a listener: "mod:<id>/<key>", e.g. "DungeonHudRenderer" or "TutorialClientHooks.renderLetterbox". */
+    public static void beginPart(DrawContext ctx, String mod, String key) {
+        String top = STACK.peek();
+        if (ctx == null || (top != null && !CONTAINERS.contains(top)) || hasOwnParts(mod)) {
+            PART_STACK.push(false);
+            return;
+        }
+        String name = MOD_NAMES.computeIfAbsent(mod, m -> net.fabricmc.loader.api.FabricLoader.getInstance()
+                .getModContainer(m).map(c -> c.getMetadata().getName()).orElse(m));
+        String label = PART_LABELS.computeIfAbsent(key, HudSlots::partLabel);
+        begin(ctx, registerModPart(mod, name, key, label));
+        PART_STACK.push(true);
+    }
+
+    public static void endPart(DrawContext ctx) {
+        if (!PART_STACK.isEmpty() && PART_STACK.pop() && !STACK.isEmpty()) end(ctx);
+    }
+
+    /** "DungeonBossBarRenderer" -> "Dungeon Boss Bar", "DeltaClient.renderDialogueBox" -> "Dialogue Box". */
+    static String partLabel(String key) {
+        int dot = key.indexOf('.');
+        if (dot >= 0) return HudCallbacks.handlerLabel(key.substring(dot + 1));
+        String k = key;
+        for (String suf : new String[] {"Renderer", "State", "Overlay", "ClientHooks", "Hooks"}) {
+            if (k.endsWith(suf) && k.length() > suf.length()) {
+                k = k.substring(0, k.length() - suf.length());
+                break;
+            }
+        }
+        return HudCallbacks.readable(k);
     }
 
     /** Called for every primitive drawn while a slot is open. Coordinates are in the drawing's own space. */

@@ -58,6 +58,15 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
         if (Boolean.getBoolean("poxhud.debug")) LOG.info("Move HUD: postApply {} / {}", targetClassName, mixinClassName);
+        if (EditorGuard.ON && mixinClassName.endsWith(".compat.DeltaClientHudMixin")) {
+            try {
+                int n = splitListenerCalls(targetClass, "deltaclient");
+                if (n > 0) LOG.info("Move HUD: {} HUD parts of the Delta client can be moved one by one", n);
+            } catch (Throwable t) {
+                LOG.warn("Move HUD: could not split the Delta client's HUD listeners", t);
+            }
+            return;
+        }
         if (!EditorGuard.ON || !mixinClassName.endsWith(".editormixin.InGameHudMixin")) return;
         try {
             int n = wrapHandlers(targetClass);
@@ -73,6 +82,62 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
     private static boolean skip(String mod) {
         return mod.equals("poxkeyatlas") || mod.equals("minecraft") || mod.equals("java")
                 || mod.equals("mixinextras") || mod.startsWith("fabric");
+    }
+
+    /**
+     * 2.12.2: a HUD listener method of another mod ({@code (DrawContext, RenderTickCounter)V}) that hands the draw
+     * context to several other methods draws several HUD parts. Each such call is wrapped in
+     * {@code HudSlots.beginPart / endPart} (its own element, named after the called class or method), and the method
+     * starts with {@code HudSlots.container}: the listener's own element then does not move anything itself.
+     * A listener with one such call is handled the same way, so its element gets the name of what it draws.
+     */
+    static int splitListenerCalls(ClassNode cn, String mod) {
+        String resolved = "L" + FabricLoader.getInstance().getMappingResolver()
+                .mapClassName("intermediary", "net.minecraft.class_332").replace('.', '/') + ";";
+        List<String> names = List.of(resolved, "Lnet/minecraft/class_332;", "Lnet/minecraft/client/gui/DrawContext;");
+        String tickResolved = "L" + FabricLoader.getInstance().getMappingResolver()
+                .mapClassName("intermediary", "net.minecraft.class_9779").replace('.', '/') + ";";
+        List<String> ticks = List.of(tickResolved, "Lnet/minecraft/class_9779;", "Lnet/minecraft/client/render/RenderTickCounter;");
+        int count = 0;
+        for (MethodNode m : cn.methods) {
+            if (m.instructions == null || !m.desc.endsWith(")V")) continue;
+            Type[] args = Type.getArgumentTypes(m.desc);
+            if (args.length != 2 || !names.contains(args[0].getDescriptor()) || !ticks.contains(args[1].getDescriptor())) continue;
+            String dcDesc = args[0].getDescriptor();
+            int ctxLocal = (m.access & Opcodes.ACC_STATIC) != 0 ? 0 : 1;
+            List<MethodInsnNode> calls = new java.util.ArrayList<>();
+            for (AbstractInsnNode insn = m.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (!(insn instanceof MethodInsnNode c) || c.name.equals("<init>")) continue;
+                if (c.owner.startsWith("net/minecraft/") || c.owner.startsWith("java/") || c.owner.startsWith("kotlin/")
+                        || c.owner.startsWith("com/mojang/") || c.owner.startsWith("dev/pox/")) continue;
+                boolean takesCtx = false;
+                for (Type t : Type.getArgumentTypes(c.desc)) if (t.getDescriptor().equals(dcDesc)) takesCtx = true;
+                if (takesCtx) calls.add(c);
+            }
+            if (calls.isEmpty()) continue;
+            InsnList head = new InsnList();
+            head.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
+            head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "container", "(" + dcDesc + ")V", false));
+            m.instructions.insert(head);
+            for (MethodInsnNode c : calls) {
+                String owner = c.owner.substring(c.owner.lastIndexOf('/') + 1);
+                if (owner.contains("$")) owner = owner.substring(0, owner.indexOf('$'));
+                String key = c.owner.equals(cn.name) ? owner + "." + c.name.replace("$default", "") : owner;
+                InsnList before = new InsnList();
+                before.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
+                before.add(new LdcInsnNode(mod));
+                before.add(new LdcInsnNode(key));
+                before.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "beginPart", "(" + dcDesc + "Ljava/lang/String;Ljava/lang/String;)V", false));
+                InsnList after = new InsnList();
+                after.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
+                after.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "endPart", "(" + dcDesc + ")V", false));
+                m.instructions.insertBefore(c, before);
+                m.instructions.insert(c, after);
+                count++;
+            }
+            m.maxStack += 3;
+        }
+        return count;
     }
 
     static int wrapHandlers(ClassNode cn) {

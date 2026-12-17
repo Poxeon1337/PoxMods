@@ -17,7 +17,8 @@
     "DrawContextScissorMixin",
     "GlStateManagerMixin",
     "compat.CobblemonPartyOverlayMixin",
-    "compat.CobblemonRideControlsOverlayMixin"
+    "compat.CobblemonRideControlsOverlayMixin",
+    "compat.DeltaClientHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1
