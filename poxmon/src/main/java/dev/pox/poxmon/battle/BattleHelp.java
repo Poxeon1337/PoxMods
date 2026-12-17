@@ -49,6 +49,17 @@ public final class BattleHelp {
 			PoxPanel.row("field", "Weather, terrain, screens"));
 	}
 
+	public static void benchRefresh() {
+		fight = Fight.read();
+	}
+
+	public static String benchMove(dev.pox.poxmon.cobble.Mon.MoveInfo mv) {
+		Fight f = fight();
+		if (f == null) return "no fight";
+		MoveCalc m = calcMove(f, mv);
+		return m.name + " " + m.hitsText() + " one " + fmt(m.perMin) + "-" + fmt(m.perMax) + " all " + fmt(m.minPct) + "-" + fmt(m.maxPct) + " avg " + fmt(m.avgPct);
+	}
+
 	public static Fight fight() {
 		long now = System.currentTimeMillis();
 		if (now - lastRead > 200) {
@@ -260,11 +271,20 @@ public final class BattleHelp {
 		float eff = 1;
 		double minPct, maxPct;
 		String ko = "";
+		String id = "";
+		int[] hits;              // multi-hit: Calc.hits
+		double perMin, perMax;   // one hit
+		double avgPct;           // average number of hits (all of them for a one-hit move)
+
+		String hitsText() {
+			return hits == null ? "" : hits[0] == hits[1] ? "x" + hits[0] : "x" + hits[0] + "-" + hits[1];
+		}
 	}
 
 	static MoveCalc calcMove(Fight f, Object template, Object inBattleMove) {
 		MoveCalc m = new MoveCalc();
 		m.name = R.str(R.call(template, "getDisplayName"));
+		m.id = R.str(R.call(template, "getName"));
 		Object type = R.call(template, "getElementalType");
 		m.type = R.str(R.call(type, "getName"));
 		m.category = R.str(R.call(R.call(template, "getDamageCategory"), "getName"));
@@ -280,6 +300,8 @@ public final class BattleHelp {
 	static MoveCalc calcMove(Fight f, dev.pox.poxmon.cobble.Mon.MoveInfo mv) {
 		MoveCalc m = new MoveCalc();
 		m.name = mv.name();
+		Object t = BattleLog.moveByName(mv.name());
+		m.id = t == null ? mv.name() : R.str(R.call(t, "getName"));
 		m.type = mv.type();
 		m.category = mv.category();
 		m.power = mv.power();
@@ -299,8 +321,19 @@ public final class BattleHelp {
 			double mod = Calc.modifier(m.type, f.me.types, f.foeTypeArray(), phys, f.myStatus.contains("burn"))
 				* field(m.type, phys, f.foeTypeArray(), BattleLog.foeSide);
 			int[] d = Calc.damageRange(f.me.level, m.power, atk, def[0], def[1], mod);
-			m.minPct = d[0] * 100.0 / hp[1];
-			m.maxPct = d[1] * 100.0 / hp[0];
+			m.perMin = d[0] * 100.0 / hp[1];
+			m.perMax = d[1] * 100.0 / hp[0];
+			m.minPct = m.perMin;
+			m.maxPct = m.perMax;
+			m.avgPct = (m.perMin + m.perMax) / 2;
+			m.hits = Calc.hits(m.id, f.me.abilityId, f.me.heldItem);
+			if (m.hits != null) {
+				// Triple Kick / Axel: power x1, x2, x3 -> six times one hit in all
+				double total = m.hits[3] == 1 ? 6 : 1;
+				m.minPct = m.perMin * (m.hits[3] == 1 ? total : m.hits[0]);
+				m.maxPct = m.perMax * (m.hits[3] == 1 ? total : m.hits[1]);
+				m.avgPct = (m.perMin + m.perMax) / 2 * (m.hits[3] == 1 ? total : m.hits[2] / 10.0);
+			}
 			m.ko = Calc.ko(m.minPct, m.maxPct, f.foeHp * 100);
 		}
 		return m;
@@ -432,7 +465,7 @@ public final class BattleHelp {
 			if (template == null) continue;
 			MoveCalc m = calcMove(f, template, R.call(t, "getMove"));
 			if (m.maxPct <= 0 || m.pp == 0) continue;
-			double score = (m.minPct + m.maxPct) / 2 * (m.accuracy > 0 ? m.accuracy / 100.0 : 1);
+			double score = m.avgPct * (m.accuracy > 0 ? m.accuracy / 100.0 : 1);
 			if (score > bestScore) {
 				bestScore = score;
 				best = t;
@@ -468,7 +501,7 @@ public final class BattleHelp {
 	}
 
 	private static void drawMoveTip(DrawContext g, MoveCalc m, Fight f, int tx, int ty, int sw) {
-		int w = 150, h = 74;
+		int w = 150, h = 74 + (m.hits != null && m.maxPct > 0 ? 30 : 0);
 		int x = Math.min(sw - w - 4, tx + 96), y = Math.max(4, ty - h + 24);
 		g.getMatrices().push();
 		g.getMatrices().translate(0, 0, 400);
@@ -486,8 +519,25 @@ public final class BattleHelp {
 		Draw.kv(g, "PP / Priority", (m.pp >= 0 ? m.pp + "/" + m.maxPp : "-") + " / " + (m.priority > 0 ? "+" : "") + m.priority, cx, cy, iw, Theme.TEXT);
 		cy += 10;
 		if (m.maxPct > 0) {
-			Draw.kv(g, "Damage", fmt(m.minPct) + " - " + fmt(m.maxPct) + "%", cx, cy, iw, m.minPct >= f.foeHp * 100 ? Theme.GOOD : Theme.TEXT);
-			cy += 10;
+			if (m.hits != null) {
+				// multi-hit: one hit, all hits, the average
+				Draw.kv(g, "One hit", fmt(m.perMin) + " - " + fmt(m.perMax) + "%", cx, cy, iw, Theme.TEXT);
+				cy += 10;
+				boolean steps = m.hits[3] == 1;
+				Draw.kv(g, steps ? "3 hits (x1, x2, x3)" : m.hits[0] == m.hits[1] ? m.hits[0] + " hits" : m.hits[1] + " hits",
+					fmt(steps || m.hits[0] == m.hits[1] ? m.minPct : m.perMin * m.hits[1]) + " - " + fmt(m.maxPct) + "%", cx, cy, iw,
+					m.perMin * m.hits[1] >= f.foeHp * 100 ? Theme.GOOD : Theme.TEXT);
+				cy += 10;
+				if (m.hits[0] != m.hits[1]) {
+					Draw.kv(g, "Average (" + fmt(m.hits[2] / 10.0) + " hits)", "~" + fmt(m.avgPct) + "%", cx, cy, iw, Theme.ACCENT_LIGHT);
+					cy += 10;
+				}
+				Draw.kv(g, "All hits", fmt(m.minPct) + " - " + fmt(m.maxPct) + "%", cx, cy, iw, m.minPct >= f.foeHp * 100 ? Theme.GOOD : Theme.TEXT_DIM);
+				cy += 10;
+			} else {
+				Draw.kv(g, "Damage", fmt(m.minPct) + " - " + fmt(m.maxPct) + "%", cx, cy, iw, m.minPct >= f.foeHp * 100 ? Theme.GOOD : Theme.TEXT);
+				cy += 10;
+			}
 			Draw.kv(g, "", m.ko, cx, cy, iw, Theme.TEXT_DIM);
 		} else {
 			Draw.kv(g, "Damage", m.power > 0 && m.eff > 0 ? "?" : "-", cx, cy, iw, Theme.TEXT_MUTED);
@@ -518,13 +568,14 @@ public final class BattleHelp {
 			String right;
 			int col;
 			if (m.maxPct > 0) {
-				right = fmt(m.minPct) + "-" + fmt(m.maxPct) + "% " + m.ko;
+				right = m.hits != null && m.hits[0] != m.hits[1] ? "~" + fmt(m.avgPct) + "% (" + fmt(m.minPct) + "-" + fmt(m.maxPct) + ")"
+					: fmt(m.minPct) + "-" + fmt(m.maxPct) + "% " + m.ko;
 				col = m.minPct >= f.foeHp * 100 ? Theme.GOOD : m.eff >= 2 ? Theme.ACCENT_LIGHT : PoxPanel.TEXT;
 			} else {
 				right = m.power > 0 && m.eff == 0 ? "no effect" : cap(m.category);
 				col = PoxPanel.TEXT_DIM;
 			}
-			p.row("mine", m.name, right, PoxPanel.TEXT_DIM, col);
+			p.row("mine", m.hits == null ? m.name : m.name + " " + m.hitsText(), right, PoxPanel.TEXT_DIM, col);
 		}
 		// their side: moves they used (from the battle log), else one 80-power hit per type
 		BattleLog.Seen seen = BattleLog.of(f.foeName);

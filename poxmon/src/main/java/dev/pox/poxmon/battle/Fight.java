@@ -94,6 +94,7 @@ public final class Fight {
 			for (Mon m : Cobble.party()) if (m.uuid != null && m.uuid.equals(id)) this.me = m;
 		}
 		readStages(bp, myStages);
+		BattleLog.stages(false, bp, R.str(R.call(bp, "getDisplayName")), myStages);
 		myStatus = status(bp);
 		myHp = hpFraction(bp);
 		if (this.me != null) {
@@ -122,6 +123,7 @@ public final class Fight {
 		if (types instanceof Iterable<?> it) for (Object t : it) foeTypes.add(R.str(R.call(t, "getName")));
 		foeBase = baseStats(form != null ? form : species);
 		readStages(bp, foeStages);
+		BattleLog.stages(true, bp, foeName, foeStages);
 		foeStatus = status(bp);
 		foeHp = hpFraction(bp);
 	}

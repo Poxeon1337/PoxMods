@@ -55,6 +55,9 @@ public final class BattleLog {
 		foeSide.clear();
 		foe.clear();
 		myNames.clear();
+		stageBook.clear();
+		active[0] = active[1] = null;
+		activeName[0] = activeName[1] = null;
 		if (b == null) return;
 		for (dev.pox.poxmon.cobble.Mon m : Cobble.party()) myNames.add(clean(m.name));
 		Object queue = R.call(b, "getMessages");
@@ -112,6 +115,20 @@ public final class BattleLog {
 		add(b + "terastallize", "tera", "");
 		add(b + "clearallboost", "reset", "all");
 		add(b + "clearboost", "reset", "");
+		// stat stages: Cobblemon tells the client only at switch-in, the changes after that come as messages
+		String[][] boosts = {{"boost.slight", "1"}, {"boost.sharp", "2"}, {"boost.severe", "3"}, {"boost.slight.zeffect", "1"},
+			{"boost.sharp.zeffect", "2"}, {"boost.severe.zeffect", "3"}, {"unboost.slight", "-1"}, {"unboost.sharp", "-2"}, {"unboost.severe", "-3"}};
+		for (String[] x : boosts) add(b + x[0], "boost", x[1]);
+		add(b + "clearallnegativeboost", "stage", "noneg");
+		add(b + "clearallnegativeboost.zeffect", "stage", "noneg");
+		add(b + "invertboost", "stage", "invert");
+		add(b + "setboost.bellydrum", "stage", "maxatk");
+		add(b + "setboost.angerpoint", "stage", "maxatk");
+		add(b + "copyboost.generic", "stage2", "copy");
+		add(b + "swapboost.generic", "stage2", "swap");
+		add(b + "swapboost.heartswap", "stage", "swapall");
+		add(b + "swapboost.powerswap", "stage", "swappower");
+		add(b + "swapboost.guardswap", "stage", "swapguard");
 		String[][] weathers = {{"raindance", "rain"}, {"sunnyday", "sun"}, {"sandstorm", "sand"}, {"hail", "hail"}, {"snow", "snow"}};
 		for (String[] w : weathers) {
 			add(b + "weather." + w[0] + ".start", "weather", w[1]);
@@ -146,7 +163,10 @@ public final class BattleLog {
 			order.add(m.group(1) != null ? Integer.parseInt(m.group(1)) : auto++);
 			last = m.end();
 		}
-		re.append(Pattern.quote(fmt.substring(last))).append("$");
+		String tail = fmt.substring(last);
+		// "." and "!" at the end are taken as the same (servers and languages mix them)
+		if (tail.endsWith(".") || tail.endsWith("!")) re.append(Pattern.quote(tail.substring(0, tail.length() - 1))).append("[.!]?$");
+		else re.append(Pattern.quote(tail)).append("$");
 		patterns.add(new Object[] {Pattern.compile(re.toString()), kind, arg, order});
 	}
 
@@ -176,6 +196,53 @@ public final class BattleLog {
 				}
 				case "reset" -> {
 					if (arg.equals("all") || !isFoe(a.get(1))) resets++;
+					if (arg.equals("all")) {
+						for (Book bk : stageBook.values()) bk.set(new int[7]);
+						for (int side = 0; side < 2; side++) if (activeName[side] != null) book(side == 1, activeName[side]).set(new int[7]);
+					} else if (a.get(1) != null) book(a.get(1)).set(new int[7]);
+				}
+				case "boost" -> {
+					int st = statIndex(a.get(2));
+					if (a.get(1) != null && st >= 0) book(a.get(1)).add(st, Integer.parseInt(arg));
+				}
+				case "stage" -> {
+					if (a.get(1) == null) break;
+					Book bk = book(a.get(1));
+					int[] v = bk.now();
+					switch (arg) {
+						case "noneg" -> {
+							for (int i = 0; i < 7; i++) v[i] = Math.max(0, v[i]);
+						}
+						case "invert" -> {
+							for (int i = 0; i < 7; i++) v[i] = -v[i];
+						}
+						case "maxatk" -> v[0] = 6;
+						default -> {
+							// the other active Pokemon: the opponent of the one named
+							int side = bk.foe ? 0 : 1;
+							if (activeName[side] == null) break;
+							Book other = book(side == 1, activeName[side]);
+							int[] o = other.now();
+							int[] idx = arg.equals("swappower") ? new int[] {0, 2} : arg.equals("swapguard") ? new int[] {1, 3} : new int[] {0, 1, 2, 3, 4, 5, 6};
+							for (int i : idx) {
+								int t = v[i];
+								v[i] = o[i];
+								o[i] = t;
+							}
+							other.set(o);
+						}
+					}
+					bk.set(v);
+				}
+				case "stage2" -> {
+					if (a.get(1) == null || a.get(2) == null) break;
+					Book x = book(a.get(1)), y = book(a.get(2));
+					int[] vx = x.now(), vy = y.now();
+					if (arg.equals("copy")) x.set(vy.clone());
+					else {
+						x.set(vy);
+						y.set(vx);
+					}
 				}
 				case "weather" -> weather = arg;
 				case "terrain" -> terrain = arg;
@@ -206,9 +273,101 @@ public final class BattleLog {
 			|| l.contains("cleared") || l.contains("zurückgesetzt") || l.contains("aufgehoben"));
 	}
 
+	// ------------------------------------------------------------------ stat stages
+
+	/**
+	 * Stat stages of one Pokemon on the field: what the client was told at switch-in plus the changes the battle
+	 * messages reported since (Cobblemon's client never updates the stages itself during a battle).
+	 */
+	static final class Book {
+		final boolean foe;
+		int[] base = new int[7];
+		final int[] delta = new int[7];
+		int[] fixed; // set after a reset / swap: the whole value is known
+
+		Book(boolean foe) {
+			this.foe = foe;
+		}
+
+		int[] now() {
+			int[] v = new int[7];
+			for (int i = 0; i < 7; i++) v[i] = clamp((fixed != null ? fixed[i] : base[i]) + delta[i]);
+			return v;
+		}
+
+		void add(int stat, int d) {
+			// keep the sum inside -6 .. +6 (a capped boost does nothing)
+			int b = fixed != null ? fixed[stat] : base[stat];
+			delta[stat] = clamp(b + delta[stat] + d) - b;
+		}
+
+		void set(int[] v) {
+			fixed = v.clone();
+			java.util.Arrays.fill(delta, 0);
+		}
+
+		static int clamp(int v) {
+			return Math.max(-6, Math.min(6, v));
+		}
+	}
+
+	private static final Map<String, Book> stageBook = new HashMap<>();
+	private static final Object[] active = new Object[2];
+	private static final String[] activeName = new String[2];
+
+	private static Book book(String shownName) {
+		return book(isFoe(shownName), shownName);
+	}
+
+	private static Book book(boolean foe, String name) {
+		return stageBook.computeIfAbsent((foe ? "f:" : "m:") + clean(name), k -> new Book(foe));
+	}
+
+	/**
+	 * The stat stages of an active Pokemon (Atk, Def, SpA, SpD, Spe, Acc, Eva). {@code fromClient} is what Cobblemon's
+	 * client has (only right at switch-in); when another Pokemon comes in on that side, the one that left forgets its
+	 * changes (switching out clears them).
+	 */
+	public static void stages(boolean foe, Object battlePokemon, String shownName, int[] fromClient) {
+		int side = foe ? 1 : 0;
+		if (battlePokemon != active[side]) {
+			if (active[side] != null && activeName[side] != null && !clean(activeName[side]).equals(clean(shownName)))
+				stageBook.remove((foe ? "f:" : "m:") + clean(activeName[side]));
+			else if (active[side] != null) stageBook.remove((foe ? "f:" : "m:") + clean(shownName)); // came in again
+			active[side] = battlePokemon;
+			activeName[side] = shownName;
+			// changes reported between the switch and now (Intimidate ...) stay, on top of the client's start values
+			Book bk = book(foe, shownName);
+			bk.base = fromClient.clone();
+		}
+		int[] v = book(foe, shownName).now();
+		System.arraycopy(v, 0, fromClient, 0, 7);
+	}
+
+	private static String[] statNames;
+
+	/** Index 0 Atk .. 6 Eva of a stat's shown name in the game's language. */
+	static int statIndex(String shown) {
+		if (shown == null) return -1;
+		if (statNames == null || !patternLang.equals(Language.getInstance().get("language.code", ""))) {
+			String[] keys = {"attack", "defence", "special_attack", "special_defence", "speed", "accuracy", "evasion"};
+			statNames = new String[7];
+			for (int i = 0; i < 7; i++) statNames[i] = Language.getInstance().get("cobblemon.stat." + keys[i] + ".name", keys[i]).toLowerCase(Locale.ROOT);
+		}
+		String n = shown.toLowerCase(Locale.ROOT).trim();
+		for (int i = 0; i < 7; i++) if (statNames[i].equals(n)) return i;
+		// English fallbacks (servers that send their own text)
+		String[][] alt = {{"attack", "atk"}, {"defense", "def"}, {"special attack", "sp. atk", "spa"}, {"special defense", "sp. def", "spd"},
+			{"speed", "spe"}, {"accuracy", "acc"}, {"evasiveness", "evasion", "eva"}};
+		for (int i = 0; i < 7; i++) for (String x : alt[i]) if (x.equals(n)) return i;
+		return -1;
+	}
+
 	/** A name in a message belongs to the opponent unless it is one of your own Pokemon. */
 	private static boolean isFoe(String name) {
 		if (name == null) return false;
+		String low = name.toLowerCase(Locale.ROOT).trim();
+		if (low.startsWith("the opposing ") || low.startsWith("opposing ") || low.startsWith("the wild ") || low.startsWith("wild ")) return true;
 		String n = clean(name);
 		Fight f = BattleHelp.fight();
 		if (f != null && f.me != null && clean(f.me.name).equals(n)) return false;

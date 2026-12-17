@@ -49,6 +49,43 @@ public final class Calc {
 		return m;
 	}
 
+	/**
+	 * Hits of a multi-hit move (owner 2026-12-17: Water Shuriken ...): {min, max, average x 10, power step}. Null for
+	 * a one-hit move. 2-5 hits: 35 / 35 / 15 / 15 % = 3.1 on average; Skill Link always the most, Loaded Dice 4-5 (and
+	 * Population Bomb 4-10). Triple Kick / Triple Axel: 3 hits with 1x, 2x, 3x power (step = 1).
+	 */
+	public static int[] hits(String moveId, String abilityId, String item) {
+		String id = moveId == null ? "" : moveId.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]", "");
+		boolean skill = abilityId != null && abilityId.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "").equals("skilllink");
+		boolean dice = item != null && item.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "").endsWith("loadeddice");
+		switch (id) {
+			case "armthrust", "barrage", "bonerush", "bulletseed", "cometpunch", "doubleslap", "furyattack", "furyswipes", "iciclespear",
+				"pinmissile", "rockblast", "scaleshot", "spikecannon", "tailslap", "watershuriken" -> {
+				if (skill) return new int[] {5, 5, 50, 0};
+				if (dice) return new int[] {4, 5, 45, 0};
+				return new int[] {2, 5, 31, 0};
+			}
+			case "bonemerang", "doublehit", "doubleironbash", "doublekick", "dragondarts", "dualchop", "dualwingbeat", "geargrind",
+				"tachyoncutter", "twinbeam", "twineedle" -> {
+				return new int[] {2, 2, 20, 0};
+			}
+			case "surgingstrikes", "tripledive" -> {
+				return new int[] {3, 3, 30, 0};
+			}
+			case "triplekick", "tripleaxel" -> {
+				return new int[] {3, 3, 30, 1};
+			}
+			case "populationbomb" -> {
+				if (skill) return new int[] {10, 10, 100, 0};
+				if (dice) return new int[] {4, 10, 70, 0};
+				return new int[] {1, 10, 59, 0}; // each hit checks 90 % accuracy: about 5.9 on average
+			}
+			default -> {
+				return null;
+			}
+		}
+	}
+
 	/** "OHKO", "2HKO" ... for a damage range in % against the target's remaining HP in %. */
 	public static String ko(double minPct, double maxPct, double hpPct) {
 		if (maxPct <= 0) return "-";
