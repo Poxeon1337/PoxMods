@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -54,11 +55,20 @@ public final class Gts {
 	}
 
 	public record Listing(UUID id, Poke mon, long price, long createdAt, long expiresAt, Long purchasedAt, String seller, String buyer,
-		String status, boolean allowOffers, boolean own, int offerCount, UUID offerId, long offerPrice, String offerPlayer) {
+		String status, boolean allowOffers, boolean own, int offerCount, UUID offerId, long offerPrice, String offerPlayer, List<Bid> bids,
+		Map<String, String> creditSkins) {
 		public Listing(UUID id, Poke mon, long price, long createdAt, long expiresAt, Long purchasedAt, String seller, String buyer, String status) {
-			this(id, mon, price, createdAt, expiresAt, purchasedAt, seller, buyer, status, false, false, 0, null, 0, "");
+			this(id, mon, price, createdAt, expiresAt, purchasedAt, seller, buyer, status, false, false, 0, null, 0, "", List.of(), Map.of());
+		}
+
+		/** The highest offer: from the list of all offers when the server sends it, else the one offer it names. */
+		public long topOffer() {
+			return bids.isEmpty() ? offerPrice : bids.get(0).amount();
 		}
 	}
+
+	/** One offer on a listing (the server's client 2026-12-17 sends all of them; sorted highest first here). */
+	public record Bid(UUID bidder, String name, long amount) {}
 
 	public record State(UUID session, long revision, boolean active, boolean processing, int view, int page, int pages,
 		boolean hasPrev, boolean hasNext, List<Integer> filters, int sort, String query, List<Listing> listings, String message,
@@ -316,7 +326,26 @@ public final class Gts {
 			lng(R.call(l, "getCreatedAt")), lng(R.call(l, "getExpiresAt")), pa instanceof Number n ? n.longValue() : null,
 			R.str(R.call(l, "getSellerName")), R.str(R.call(l, "getBuyerName")), R.str(R.call(l, "getStatus")),
 			newer && R.b(R.call(l, "getAllowOffers")), newer && R.b(R.call(l, "getOwnListing")), newer ? R.i(R.call(l, "getOfferCount"), 0) : 0,
-			newer ? (UUID) R.call(l, "getOfferId") : null, newer ? lng(R.call(l, "getOfferPrice")) : 0, newer ? R.str(R.call(l, "getOfferPlayer")) : "");
+			newer ? (UUID) R.call(l, "getOfferId") : null, newer ? lng(R.call(l, "getOfferPrice")) : 0, newer ? R.str(R.call(l, "getOfferPlayer")) : "",
+			bids(l), skins(l));
+	}
+
+	static List<Bid> bids(Object l) {
+		if (!has(l, "getPublicOffers")) return List.of();
+		List<Bid> out = new ArrayList<>();
+		for (Object b : iter(R.call(l, "getPublicOffers")))
+			out.add(new Bid((UUID) R.call(b, "getBidder"), R.str(R.call(b, "getName")), lng(R.call(b, "getAmount"))));
+		out.sort((a, b) -> Long.compare(b.amount(), a.amount()));
+		return List.copyOf(out);
+	}
+
+	/** Credit skins stored on the Pokemon: aspect -> name (the equipped one is among the Pokemon's aspects). */
+	static Map<String, String> skins(Object l) {
+		if (!has(l, "getCreditSkins")) return Map.of();
+		Map<String, String> out = new java.util.LinkedHashMap<>();
+		if (R.call(l, "getCreditSkins") instanceof Map<?, ?> m)
+			for (var e : m.entrySet()) if (e.getKey() != null) out.put(String.valueOf(e.getKey()), e.getValue() == null ? "" : String.valueOf(e.getValue()));
+		return out;
 	}
 
 	static Poke readMon(Object p) {

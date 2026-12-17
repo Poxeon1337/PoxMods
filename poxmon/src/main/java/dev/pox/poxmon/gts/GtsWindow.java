@@ -20,6 +20,7 @@ import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -43,6 +44,11 @@ public final class GtsWindow extends KScreen {
 	UUID selectedPc;
 	float yaw;
 	float zoom = 1f;
+	int skinIdx; // 0 = the look the Pokemon has; 1.. = its stored credit skins
+	/** Size filter of the search ("Above 1.5x" = token ">1.5"), like the server's own window; null = none. */
+	String sizeToken;
+	String lastStateQuery;
+	UUID restoredFor; // session whose remembered search was put back
 	boolean turned;
 	String queryDraft = "";
 	String priceDraft = "";
@@ -230,7 +236,13 @@ public final class GtsWindow extends KScreen {
 			}
 			int more = filterCount();
 			Button all = root.add(new Button(more > 0 ? "Filters (" + more + ")" : "Filters", () -> openPopup(new FilterPopup())).activeWhen(() -> filterCount() > 0));
-			all.bounds(Math.min(rx, rEnd - all.preferredWidth()), ry, all.preferredWidth(), 16);
+			int aw = all.preferredWidth();
+			Button size = root.add(new Button(sizeLabel(sizeToken), () -> openPopup(new SizePopup())).activeWhen(() -> sizeToken != null)
+				.tip("Only Pokemon above or below a size"));
+			int zw = size.preferredWidth();
+			int ax = Math.min(rx, rEnd - aw - zw - 3);
+			size.bounds(ax, ry, zw, 16);
+			all.bounds(ax + zw + 3, ry, aw, 16);
 		}
 
 		// grid
@@ -375,9 +387,74 @@ public final class GtsWindow extends KScreen {
 	void sendQuery() {
 		Gts.State s = st();
 		if (s == null) return;
-		Gts.send(s, Gts.SET_QUERY, 0, s.view(), queryDraft.trim(), s.filters(), s.sort(), null, null, 0, null);
+		Gts.send(s, Gts.SET_QUERY, 0, s.view(), fullQuery(), s.filters(), s.sort(), null, null, 0, null);
 		sent();
 		unfocusText();
+	}
+
+	String fullQuery() {
+		String t = queryDraft.trim();
+		return sizeToken == null ? t : (t.isEmpty() ? sizeToken : t + " " + sizeToken);
+	}
+
+	static boolean isSizeToken(String w) {
+		return w.matches("[<>][0-9]+(\\.[0-9]+)?x?");
+	}
+
+	/** Splits the server's query into the text and the size filter. */
+	void readQuery(String q) {
+		StringBuilder t = new StringBuilder();
+		String size = null;
+		for (String w : (q == null ? "" : q).trim().split("\\s+")) {
+			if (w.isEmpty()) continue;
+			if (isSizeToken(w)) size = w;
+			else t.append(t.length() > 0 ? " " : "").append(w);
+		}
+		sizeToken = size;
+		if (!isTyping()) queryDraft = t.toString();
+	}
+
+	static String sizeLabel(String token) {
+		if (token == null) return "Size";
+		String v = token.substring(1).replace("x", "");
+		return (token.charAt(0) == '>' ? "Above " : "Below ") + v + "x";
+	}
+
+	/**
+	 * Remembers search, filters and sort of the browse view (owner 2026-12-17, like the server's own window) and puts
+	 * them back once per session, one step per answer of the server.
+	 */
+	void remember(Gts.State s) {
+		if (s.view() != Gts.VIEW_BROWSE) return;
+		dev.pox.poxmon.Config c = dev.pox.poxmon.Config.get();
+		if (!s.session().equals(restoredFor)) {
+			if (pending()) return;
+			String q = c.gtsQuery == null ? "" : c.gtsQuery;
+			List<Integer> f = c.gtsFilters == null ? List.of() : c.gtsFilters;
+			if (!q.equals(s.query())) {
+				Gts.send(s, Gts.SET_QUERY, 0, s.view(), q, s.filters(), s.sort(), null, null, 0, null);
+				sent();
+				return;
+			}
+			if (!new java.util.HashSet<>(f).equals(new java.util.HashSet<>(s.filters()))) {
+				Gts.send(s, Gts.SET_FILTERS, 0, s.view(), s.query(), f, s.sort(), null, null, 0, null);
+				sent();
+				return;
+			}
+			if (c.gtsSort >= 0 && c.gtsSort != s.sort()) {
+				Gts.send(s, Gts.SET_SORT, 0, s.view(), s.query(), s.filters(), c.gtsSort, null, null, 0, null);
+				sent();
+				return;
+			}
+			restoredFor = s.session();
+			return;
+		}
+		if (!s.query().equals(c.gtsQuery) || !s.filters().equals(c.gtsFilters) || s.sort() != c.gtsSort) {
+			c.gtsQuery = s.query();
+			c.gtsFilters = new ArrayList<>(s.filters());
+			c.gtsSort = s.sort();
+			c.save();
+		}
 	}
 
 	void setSort(int d) {
@@ -680,6 +757,61 @@ public final class GtsWindow extends KScreen {
 		}
 	}
 
+	final class SizePopup extends Popup {
+		boolean above = sizeToken == null || sizeToken.charAt(0) == '>';
+		String draft = sizeToken == null ? "" : sizeToken.substring(1).replace("x", "");
+		TextBox box;
+
+		SizePopup() {
+			super("Size");
+			closeOnOutside = true;
+			onEnter = this::apply;
+		}
+
+		boolean valid() {
+			try {
+				double d = Double.parseDouble(draft.trim().replace(',', '.'));
+				return d > 0 && d < 100;
+			} catch (Exception e) {
+				return false;
+			}
+		}
+
+		void apply() {
+			if (!valid()) return;
+			sizeToken = (above ? ">" : "<") + draft.trim().replace(',', '.');
+			sendQuery();
+			close();
+			rebuild();
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			center(sw, sh, 200, 84);
+			int cy = contentY() + 2;
+			add(new Button("Above", () -> above = true).activeWhen(() -> above)).bounds(x + 8, cy, 50, 16);
+			add(new Button("Below", () -> above = false).activeWhen(() -> !above)).bounds(x + 62, cy, 50, 16);
+			box = add(new TextBox(GtsWindow.this, draft, 6).placeholder("1.5"));
+			box.onChange(t -> draft = t);
+			box.onEnter = this::apply;
+			box.bounds(x + 118, cy, 50, 16);
+			add(new Button("Clear", () -> {
+				sizeToken = null;
+				sendQuery();
+				close();
+				rebuild();
+			})).bounds(x + 8, y + h - 22, 60, 16);
+			add(new Button("Apply", this::apply).style(Button.Style.ACCENT).enabledWhen(this::valid)).bounds(x + w - 8 - 60, y + h - 22, 60, 16);
+			focusText(box);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			super.render(g, mx, my, delta);
+			Gfx.text(g, "x", x + 172, contentY() + 6, Theme.TEXT_MUTED);
+		}
+	}
+
 	// ------------------------------------------------------------------ cards
 
 	final class Cards extends Comp {
@@ -737,8 +869,11 @@ public final class GtsWindow extends KScreen {
 						priceText = Gts.money(l.offerPrice());
 						corner = l.offerPlayer().isEmpty() ? null : Gfx.trim(l.offerPlayer(), cellW - 6);
 						cornerColor = Theme.ACCENT_LIGHT;
-					} else if (tab == TAB_MINE && l.offerCount() > 0 && view() == Gts.VIEW_MINE) {
-						corner = l.offerCount() + (l.offerCount() == 1 ? " offer" : " offers");
+					} else if (tab == TAB_MINE && (l.offerCount() > 0 || !l.bids().isEmpty()) && view() == Gts.VIEW_MINE) {
+						// the highest offer, like the server's window (count when it sends no amounts)
+						corner = l.topOffer() > 0 ? "best " + Gts.shortMoney(l.topOffer())
+							: l.offerCount() + (l.offerCount() == 1 ? " offer" : " offers");
+						if (l.topOffer() > 0 && Gfx.width(corner) > cellW - 6) corner = "↑" + Gts.shortMoney(l.topOffer());
 						cornerColor = Theme.ACCENT_LIGHT;
 					} else if (tab == TAB_MINE) {
 						boolean expired = l.status().equalsIgnoreCase("EXPIRED") || l.expiresAt() > 0 && ms(l.expiresAt()) < System.currentTimeMillis();
@@ -764,6 +899,21 @@ public final class GtsWindow extends KScreen {
 					}
 					if (p.hidden() && cellW >= 44) Gfx.textRight(g, "HA", mx2, cy + 2, Theme.ACCENT_LIGHT);
 					if (ms < 18 || cellW < 30) Gfx.textCentered(g, Gfx.trim(p.name(), cellW - 4), cx + cellW / 2, cy + cellH / 2 - 4, Theme.TEXT);
+					// with a size filter the size shows on every card (like the server's window)
+					boolean sizeShown = sizeToken != null && tab == TAB_BROWSE;
+					if (sizeShown) {
+						String sz = String.format(Locale.ROOT, "%.2fx", p.size());
+						Gfx.fill(g, cx + 1, cy + 11, Gfx.width(sz) + 4, 10, 0xC0000000);
+						Gfx.text(g, sz, cx + 3, cy + 12, Theme.ACCENT_LIGHT);
+					}
+					int stored = tab == TAB_SELL ? 0 : storedSkins(listings().get(i)).size();
+					if (stored > 0) {
+						String sk = cellW >= 50 ? stored + (stored == 1 ? " skin" : " skins") : "+" + stored;
+						int skw = Gfx.width(sk) + 4;
+						int sky = sizeShown ? cy + 22 : cy + 11; // under the size when both show
+						Gfx.fill(g, cx + cellW - skw - 1, sky, skw, 10, 0xC0000000);
+						Gfx.text(g, sk, cx + cellW - skw + 1, sky + 1, SKIN);
+					}
 				}
 				if (priceText != null) {
 					Gfx.fill(g, cx + 1, cy + cellH - 11, cellW - 2, 10, 0xA0000000);
@@ -794,6 +944,7 @@ public final class GtsWindow extends KScreen {
 			}
 			yaw = 0;
 			zoom = 1f;
+			skinIdx = 0;
 			return true;
 		}
 
@@ -844,7 +995,38 @@ public final class GtsWindow extends KScreen {
 		return t.isEmpty() ? "None" : cap(t);
 	}
 
+	static final int SKIN = 0xFFC084FC;
+
+	/** Stored credit skins: the ones on the listing that the Pokemon does not wear right now. */
+	static List<Map.Entry<String, String>> storedSkins(Gts.Listing l) {
+		if (l == null || l.creditSkins().isEmpty()) return List.of();
+		List<Map.Entry<String, String>> out = new ArrayList<>();
+		for (var e : l.creditSkins().entrySet()) if (!l.mon().aspects().contains(e.getKey())) out.add(e);
+		return out;
+	}
+
+	/** Aspects of the look number i (0 = as it is now, 1.. = a stored skin put on instead of the worn one). */
+	static List<String> lookAspects(Gts.Listing l, int i) {
+		List<Map.Entry<String, String>> st = storedSkins(l);
+		if (i <= 0 || i > st.size()) return l.mon().aspects();
+		List<String> a = new ArrayList<>();
+		for (String x : l.mon().aspects()) if (!l.creditSkins().containsKey(x)) a.add(x);
+		a.add(st.get(i - 1).getKey());
+		return a;
+	}
+
+	static String lookName(Gts.Listing l, int i) {
+		if (i <= 0) {
+			for (var e : l.creditSkins().entrySet())
+				if (l.mon().aspects().contains(e.getKey())) return (e.getValue().isBlank() ? skinName(e.getKey()) : e.getValue()) + " · equipped";
+			return "Normal · equipped";
+		}
+		var e = storedSkins(l).get(i - 1);
+		return (e.getValue().isBlank() ? skinName(e.getKey()) : e.getValue()) + " · stored";
+	}
+
 	final class Stage extends Comp {
+		int skinBarX, skinBarW;
 		double lastX;
 		boolean drag;
 
@@ -898,8 +1080,26 @@ public final class GtsWindow extends KScreen {
 			int size = Math.min(w - 20, modelH());
 			int mx0 = x + (w - size) / 2, my0 = modelTop() + (modelH() - size) / 2;
 			g.enableScissor(x, modelTop(), x + w, modelTop() + modelH());
-			Models.drawAspects(g, p.speciesId(), p.aspects(), "stage:" + key(), mx0, my0, size, zoom, yaw, true, delta);
+			Gts.Listing sl = tab == TAB_SELL ? null : sel();
+			int looks = sl == null ? 0 : storedSkins(sl).size();
+			if (skinIdx > looks) skinIdx = 0;
+			List<String> asp = looks > 0 ? lookAspects(sl, skinIdx) : p.aspects();
+			Models.drawAspects(g, p.speciesId(), asp, "stage:" + key() + ":" + skinIdx, mx0, my0, size, zoom, yaw, true, delta);
 			g.disableScissor();
+			skinBarW = 0;
+			if (looks > 0) {
+				// switch between the worn look and the stored skins (no animation, just the other model)
+				String t = Gfx.trim(lookName(sl, skinIdx), w - 90) + "  " + (skinIdx + 1) + "/" + (looks + 1);
+				skinBarW = Gfx.width(t) + 32;
+				skinBarX = x + 4;
+				int sy = modelTop() + 2;
+				Gfx.fill(g, skinBarX, sy, skinBarW, 13, DARK);
+				boolean hl = mx >= skinBarX && mx < skinBarX + 12 && my >= sy && my < sy + 13;
+				boolean hr = mx >= skinBarX + skinBarW - 12 && mx < skinBarX + skinBarW && my >= sy && my < sy + 13;
+				Gfx.text(g, "◀", skinBarX + 3, sy + 3, hl ? Theme.WHITE : Theme.TEXT_DIM);
+				Gfx.text(g, t, skinBarX + 16, sy + 3, SKIN);
+				Gfx.text(g, "▶", skinBarX + skinBarW - 10, sy + 3, hr ? Theme.WHITE : Theme.TEXT_DIM);
+			}
 			if (Math.abs(zoom - 1f) > 0.01f) {
 				String z = Math.round(zoom * 100) + "%";
 				Gfx.fill(g, x + w - Gfx.width(z) - 10, modelTop() + 2, Gfx.width(z) + 6, 11, DARK);
@@ -939,6 +1139,11 @@ public final class GtsWindow extends KScreen {
 		@Override
 		public boolean click(double mx, double my, int button) {
 			if (button != 0 || my < modelTop() || my > modelTop() + modelH()) return false;
+			if (skinBarW > 0 && my < modelTop() + 15 && mx >= skinBarX && mx < skinBarX + skinBarW) {
+				int looks = storedSkins(sel()).size() + 1;
+				skinIdx = Math.floorMod(skinIdx + (mx < skinBarX + skinBarW / 2 ? -1 : 1), looks);
+				return true;
+			}
 			drag = true;
 			lastX = mx;
 			return true;
@@ -1066,6 +1271,27 @@ public final class GtsWindow extends KScreen {
 					Gfx.text(g, Gfx.trim(mv, ivW - 12), x + 6, cy, Theme.TEXT);
 					cy += 10;
 				}
+				// every offer on the listing, highest first (the server's client sends them since 2026-12-17)
+				Gts.Listing ol = tab == TAB_SELL ? null : sel();
+				if (ol != null && (ol.allowOffers() || !ol.bids().isEmpty()) && cy < y + h - 30) {
+					Gfx.header(g, "OFFERS" + (ol.bids().isEmpty() ? "" : "  " + ol.bids().size()), x + 6, cy + 6, ivW - 12);
+					cy += 18;
+					if (ol.bids().isEmpty()) Gfx.text(g, Gfx.trim(ol.own() ? "No offers yet" : "Be the first to offer", ivW - 12), x + 6, cy, Theme.TEXT_MUTED);
+					UUID me = MinecraftClient.getInstance().player == null ? null : MinecraftClient.getInstance().player.getUuid();
+					for (int i = 0; i < ol.bids().size(); i++) {
+						if (cy > y + h - 20 && i < ol.bids().size() - 1) {
+							Gfx.text(g, "+" + (ol.bids().size() - i) + " more", x + 6, cy, Theme.TEXT_MUTED);
+							break;
+						}
+						Gts.Bid b = ol.bids().get(i);
+						String amt = Gts.shortMoney(b.amount());
+						int aw = Gfx.width(amt);
+						boolean mine = b.bidder() != null && b.bidder().equals(me);
+						Gfx.text(g, Gfx.trim(b.name() + (mine ? " (you)" : ""), ivW - 16 - aw), x + 6, cy, i == 0 ? Theme.WHITE : Theme.TEXT_DIM);
+						Gfx.textRight(g, amt, x + ivW - 6, cy, i == 0 ? MONEY : Theme.TEXT_DIM);
+						cy += 10;
+					}
+				}
 			}
 		}
 		// price bar under the stage
@@ -1085,7 +1311,8 @@ public final class GtsWindow extends KScreen {
 			boolean offerView = s != null && (s.view() == Gts.VIEW_SENT || s.view() == Gts.VIEW_RECEIVED) && l.offerPrice() > 0;
 			Gfx.text(g, Gts.money(offerView ? l.offerPrice() : l.price()), 0, 0, MONEY);
 			g.getMatrices().pop();
-			String info = offerView ? (l.offerPlayer().isEmpty() ? "" : "from " + l.offerPlayer() + " · ") + "listed " + Gts.shortMoney(l.price())
+			String info = l.own() && l.topOffer() > 0 && !offerView ? "best offer " + Gts.shortMoney(l.topOffer())
+				+ (l.bids().isEmpty() ? "" : " from " + l.bids().get(0).name()) : offerView ? (l.offerPlayer().isEmpty() ? "" : "from " + l.offerPlayer() + " · ") + "listed " + Gts.shortMoney(l.price())
 				: tab == TAB_RECENT && l.purchasedAt() != null ? (s != null && s.view() == Gts.VIEW_SOLD ? "sold " : "bought ")
 				+ Gts.span(System.currentTimeMillis() - ms(l.purchasedAt())) + " ago"
 				: l.expiresAt() > 0 ? "ends in " + Gts.span(ms(l.expiresAt()) - System.currentTimeMillis()) : "";
@@ -1147,8 +1374,14 @@ public final class GtsWindow extends KScreen {
 		Gts.State s = st();
 		if (s == null) return;
 		if (!s.active() && Gts.fake == null) return; // the server ended the session: its own screen closes
+		if (!s.query().equals(lastStateQuery)) {
+			lastStateQuery = s.query();
+			readQuery(s.query());
+			if (search != null && !isTyping()) rebuild();
+		}
 		if (s.revision() != seenRev) {
 			seenRev = s.revision();
+			if (dev.pox.poxmon.Config.get().gtsRemember) remember(s);
 			if (tab == TAB_SELL && sellStartRev >= 0 && s.revision() > sellStartRev && wantView < 0) { // listed: back to the lists
 				tab = tabOf(s.view());
 				sellStartRev = -1;
@@ -1215,6 +1448,10 @@ public final class GtsWindow extends KScreen {
 		boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
 		if (ctrl && key == GLFW.GLFW_KEY_F && search != null) {
 			search.focus();
+			return true;
+		}
+		if (MinecraftClient.getInstance().options.inventoryKey.matchesKey(key, scan)) { // like the server's window: E closes when nothing is focused
+			close();
 			return true;
 		}
 		switch (key) {
@@ -1295,6 +1532,23 @@ public final class GtsWindow extends KScreen {
 
 	public float benchYawNow() {
 		return yaw;
+	}
+
+	public String benchSkins() {
+		Gts.Listing l = sel();
+		return l == null ? "-" : "idx " + skinIdx + " stored " + storedSkins(l).stream().map(Map.Entry::getKey).toList() + " look "
+			+ lookAspects(l, skinIdx) + " name " + lookName(l, skinIdx);
+	}
+
+	public void benchSkinNext() {
+		skinIdx = Math.floorMod(skinIdx + 1, storedSkins(sel()).size() + 1);
+	}
+
+	public String benchSize(String token) {
+		sizeToken = token;
+		sendQuery();
+		pendingRev = -1; // no server on the bench
+		return fullQuery();
 	}
 
 	public String benchState() {

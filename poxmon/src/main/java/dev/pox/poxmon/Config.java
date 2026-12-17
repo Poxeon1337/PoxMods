@@ -63,6 +63,11 @@ public final class Config {
 	public String gtsBackground = "";
 	/** How much the GTS background covers the world behind it, 0-100 (owner 2026-12-16). */
 	public int gtsBackgroundOpacity = 100;
+	/** Last search of the GTS browse view (text with size filter), its filters and sort; put back on opening. */
+	public String gtsQuery = "";
+	public java.util.List<Integer> gtsFilters = new java.util.ArrayList<>();
+	public int gtsSort = -1;
+	public boolean gtsRemember = true;
 
 	// research (owner 2026-12-14: Pokedex with research %, pinned Pokemon with their tasks on the HUD)
 	public boolean researchHud = true;

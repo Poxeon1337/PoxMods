@@ -99,6 +99,7 @@ public final class SettingsScreen extends Base {
 
 		s = new Section("GTS", left, colW, cols, ys, col);
 		s.sw("PoxMon GTS", () -> c.glassGts, v -> c.glassGts = v, "PoxMon's window in place of the server's GTS:\nturnable Pokemon, IVs and EVs, your own background");
+		s.sw("Remember search", () -> c.gtsRemember, v -> c.gtsRemember = v, "Opens the GTS with your last search, filters and sort");
 		{
 			int bx = s.x + 8, bw = colW - 16;
 			root.add(new Button("Background: " + dev.pox.poxmon.gts.Backgrounds.label(), () -> {
