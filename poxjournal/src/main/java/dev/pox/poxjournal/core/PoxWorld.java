@@ -75,4 +75,37 @@ public final class PoxWorld {
 		if (c.length() > 80) c = c.substring(0, 80);
 		return c.isEmpty() ? "unnamed" : c;
 	}
+
+	// ------------------------------------------------------------------ the world's seed (API 37)
+
+	private static volatile String seedFor;
+	private static volatile Long seed;
+	private static final java.util.List<Runnable> SEED_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+	/**
+	 * A mod that knows the full seed of the world the player is in gives it to other mods (null takes it back). It
+	 * counts for the current world (see {@link #key()}) until another world is joined. Since the shared 3.22.0 (API 37).
+	 */
+	public static void offerSeed(Long worldSeed) {
+		seedFor = worldSeed == null ? null : key();
+		seed = worldSeed;
+		for (Runnable r : SEED_LISTENERS) {
+			try {
+				r.run();
+			} catch (Throwable ignored) {
+			}
+		}
+	}
+
+	/** The seed some mod gave for the world the player is in now, or null. Since API 37. */
+	public static Long offeredSeed() {
+		Long s = seed;
+		String k = seedFor;
+		return s != null && k != null && k.equals(key()) ? s : null;
+	}
+
+	/** Called whenever a seed is given or taken back. Since API 37. */
+	public static void onSeed(Runnable r) {
+		SEED_LISTENERS.add(r);
+	}
 }

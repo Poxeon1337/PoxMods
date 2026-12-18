@@ -61,6 +61,12 @@ public abstract class KScreen extends Screen {
 		root.render(g, rmx, rmy, delta);
 		renderOverlay(g, rmx, rmy, delta);
 
+		// 3D models (Pokemon in the PC, GTS cards ...) reach far towards the camera: without a fresh depth buffer they
+		// poke through popups
+		if (!popups.isEmpty()) {
+			g.draw();
+			com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, net.minecraft.client.MinecraftClient.IS_SYSTEM_MAC);
+		}
 		for (int i = 0; i < popups.size(); i++) {
 			Popup p = popups.get(i);
 			boolean top = i == popups.size() - 1;

@@ -1216,11 +1216,6 @@ public final class GtsWindow extends KScreen {
 	protected void renderOverlay(DrawContext g, int mx, int my, float delta) {
 		benchOverlayFrames++;
 		if (!popups.isEmpty()) benchPopupFrames++;
-		// the 3D models of the cards reach far towards the camera: without this they poke through an open popup
-		if (!popups.isEmpty() && benchDepthFix) {
-			g.draw();
-			com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
-		}
 	}
 
 	@Override
