@@ -25,7 +25,7 @@ public final class PoxJournal implements ClientModInitializer {
 	public static final Logger LOG = LoggerFactory.getLogger("PoxJournal");
 	public static final int COLOR = 0xF59E0B;
 
-	public static KeyBinding openKey, noteKey;
+	public static KeyBinding openKey, noteKey, stepsKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -35,7 +35,16 @@ public final class PoxJournal implements ClientModInitializer {
 		// a quick note without the book: no key at first (set one in Controls), nothing taken from other mods
 		noteKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxjournal.note", InputUtil.Type.KEYSYM,
 			InputUtil.UNKNOWN_KEY.getCode(), "key.categories.poxjournal"));
+		stepsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxjournal.footprints", InputUtil.Type.KEYSYM,
+			InputUtil.UNKNOWN_KEY.getCode(), "key.categories.poxjournal"));
 		ClientTickEvents.END_CLIENT_TICK.register(PoxJournal::tick);
+		// footprints and opened chests: drawn after the solid world, so walls hide them and glass does not
+		net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents.AFTER_ENTITIES.register(Steps::render);
+		net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+			if (world.isClient) Steps.clickedBlock(hit.getBlockPos());
+			return net.minecraft.util.ActionResult.PASS;
+		});
+		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> Steps.screenOpened(screen));
 		dev.pox.poxjournal.book.Recap.register();
 		PoxEvents.listen(Recorder::event);
 		HudRenderCallback.EVENT.register((g, t) -> {
@@ -45,6 +54,7 @@ public final class PoxJournal implements ClientModInitializer {
 		});
 		ClientPlayConnectionEvents.JOIN.register((h, sender, mc) -> {
 			Track.joined();
+			Steps.clear();
 			dev.pox.poxjournal.book.Recap.joined();
 		});
 		net.fabricmc.fabric.api.event.player.AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
@@ -56,6 +66,7 @@ public final class PoxJournal implements ClientModInitializer {
 			Store.unload();
 			Builds.reset();
 			Atlas.free();
+			Steps.clear();
 		}));
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Store.save());
 		// today's entries as marks on a map mod's map (setting, off unless switched on)
@@ -77,6 +88,8 @@ public final class PoxJournal implements ClientModInitializer {
 
 	private static void tick(MinecraftClient mc) {
 		Recorder.tick(mc);
+		Steps.tick(mc);
+		while (stepsKey.wasPressed()) Steps.toggle(mc);
 		if (Store.loaded() && !Store.readingOther()) Expeditions.tick(mc);
 		dev.pox.poxjournal.book.Recap.tick();
 		while (noteKey.wasPressed()) {

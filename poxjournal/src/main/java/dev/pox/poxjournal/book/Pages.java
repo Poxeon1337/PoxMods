@@ -1741,6 +1741,14 @@ public final class Pages {
 		if (c.candle) link(a, "the light: " + Lights.get(c.light).name() + (c.neutralLight ? " (neutral light)" : ""), a::pickLight);
 		toggle(a, "\"On this day\" when the book opens", () -> c.onThisDay, v -> c.onThisDay = v);
 		toggle(a, "A shelf with the books of all worlds", () -> c.shelf, v -> c.shelf = v);
+		head("Footprints and chests");
+		toggle(a, "Leave footprints behind you", () -> c.footprints, v -> c.footprints = v);
+		if (c.footprints) {
+			stepper(a, "    they stay", () -> c.footprintMinutes <= 0 ? "until you leave the world" : c.footprintMinutes + " minutes",
+				d -> c.footprintMinutes = dev.pox.poxjournal.Steps.MINUTES[Math.floorMod(idx(dev.pox.poxjournal.Steps.MINUTES, c.footprintMinutes) + d, dev.pox.poxjournal.Steps.MINUTES.length)]);
+			toggle(a, "    other players' steps too, in blue ink", () -> c.footprintsOthers, v -> c.footprintsOthers = v);
+		}
+		toggle(a, "Chests you opened sparkle", () -> c.chestMarks, v -> c.chestMarks = v);
 		head("The note on the screen");
 		toggle(a, "Show \"new entry\"", () -> c.hint, v -> c.hint = v);
 		toggle(a, "Bigger, with the time", () -> c.hintBig, v -> c.hintBig = v);
@@ -1760,6 +1768,11 @@ public final class Pages {
 		String keep = "Entries are kept until you tear them out.";
 		page().ops.add((g, th, hv) -> Ink.draw(g, Ink.trim(keep, it, innerW()), it, cx, yy, th.faded()));
 		y += 16;
+	}
+
+	private static int idx(int[] a, int v) {
+		for (int i = 0; i < a.length; i++) if (a[i] == v) return i;
+		return 2;
 	}
 
 	private void head(String s) {

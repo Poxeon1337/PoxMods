@@ -107,6 +107,14 @@ public final class Config {
 	public boolean onThisDay = true;
 	/** A shelf with the books of all worlds / servers (only when there is more than one). */
 	public boolean shelf = true;
+	/** Footprints behind the player (off unless switched on; key "Footprints on / off"). */
+	public boolean footprints = false;
+	/** How long a footprint stays, in minutes (0 = until the world is left). */
+	public int footprintMinutes = 5;
+	/** Other players' footprints too, in blue ink. */
+	public boolean footprintsOthers = true;
+	/** Chests opened in this world sparkle (golden dust, old letters). */
+	public boolean chestMarks = false;
 
 	public static Config get() {
 		return instance;
