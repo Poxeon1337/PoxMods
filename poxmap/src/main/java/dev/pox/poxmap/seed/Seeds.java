@@ -161,6 +161,8 @@ public final class Seeds {
 	private static volatile SeedWorld world;
 	private static volatile Long loading;
 	private static volatile String state = "";
+	private static volatile Long failedSeed;
+	private static volatile long failedAt;
 	/** Grows with every new result (the overlay redraws its caches then). */
 	public static final AtomicInteger version = new AtomicInteger();
 
@@ -181,6 +183,9 @@ public final class Seeds {
 		SeedWorld w = world;
 		if (w != null && w.seed == s) return w;
 		if (s.equals(loading)) return null;
+		// a seed whose world could not be worked out (worldgen of mods it cannot read) is not tried again every frame
+		// (owner's log 2026-12-18: the failure with its long trace every 2 s made the log 100 MB); again after 10 min
+		if (s.equals(failedSeed) && System.currentTimeMillis() - failedAt < 600_000L) return null;
 		loading = s;
 		state = "Working out the world from the seed...";
 		clearCaches();
@@ -193,7 +198,9 @@ public final class Seeds {
 					version.incrementAndGet();
 				}
 			} catch (Throwable e) {
-				PoxMap.LOG.warn("[PoxMap] seed world failed: " + e);
+				if (!s.equals(failedSeed)) PoxMap.LOG.warn("[PoxMap] seed world failed: " + e);
+				failedSeed = s;
+				failedAt = System.currentTimeMillis();
 				state = "Could not work out the world: " + e.getClass().getSimpleName();
 			} finally {
 				if (s.equals(loading)) loading = null;
