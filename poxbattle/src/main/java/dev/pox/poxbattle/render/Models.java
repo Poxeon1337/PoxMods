@@ -63,6 +63,73 @@ public final class Models {
 		try { POSE_FOR.put(key, poseTypeClass.getField(type).get(null)); POSE_NAME.put(key, type); } catch (Throwable t) { POSE_FOR.remove(key); POSE_NAME.remove(key); }
 	}
 
+	/** A pose drawn per key by its name, e.g. the battle stance ("battle-standing"); see {@link #battlePose}. */
+	private static final Map<String, String> FORCED_POSE = new HashMap<>();
+	private static java.lang.reflect.Field poseCondition;
+
+	/**
+	 * Draws the model under this key in its battle stance (null = back to normal). Menus never pick a battle pose by
+	 * themselves (Cobblemon asks for an entity in battle), but some models only show parts there: Ogerpon wears its
+	 * mask only in battle. Same pose type as standing, so the frame stays.
+	 */
+	public static void battlePose(String key, String poseName) {
+		if (poseName == null || poseName.isEmpty()) { if (FORCED_POSE.remove(key) != null) pose(key, ""); return; }
+		FORCED_POSE.put(key, poseName);
+		pose(key, "STAND");
+	}
+
+	/** The names of the battle poses of the model last drawn live under this key ("battle-standing" ...). */
+	@SuppressWarnings("unchecked")
+	public static List<String> battlePoses(String key) {
+		List<String> out = new ArrayList<>();
+		Object st = LIVE_STATE.get(key);
+		if (st == null) return out;
+		try {
+			Object model = st.getClass().getMethod("getCurrentModel").invoke(st);
+			if (model == null) return out;
+			for (Map.Entry<String, ?> e : ((Map<String, ?>) model.getClass().getMethod("getPoses").invoke(model)).entrySet()) {
+				Object pz = e.getValue();
+				String n = String.valueOf(pz.getClass().getMethod("getPoseName").invoke(pz));
+				if ((e.getKey() + " " + n).toLowerCase(Locale.ROOT).contains("battle")) out.add(e.getKey());
+			}
+		} catch (Throwable t) {
+			warnOnce("battle poses of " + key, "could not read the model's poses: " + t);
+		}
+		return out;
+	}
+
+	/** For one drawing: every pose of the model is unsuitable except the wanted one. Returns what to put back. */
+	@SuppressWarnings("unchecked")
+	private static List<Object[]> forcePose(Object state, String wanted) {
+		List<Object[]> back = new ArrayList<>();
+		try {
+			Object model = state.getClass().getMethod("getCurrentModel").invoke(state);
+			if (model == null) return back;   // the first drawing: known from the next one on
+			Map<String, ?> poses = (Map<String, ?>) model.getClass().getMethod("getPoses").invoke(model);
+			if (!poses.containsKey(wanted)) return back;
+			if (poseCondition == null) {
+				poseCondition = poses.get(wanted).getClass().getDeclaredField("condition");
+				poseCondition.setAccessible(true);
+			}
+			Class<?> fn = poseCondition.getType();
+			Object yes = java.lang.reflect.Proxy.newProxyInstance(fn.getClassLoader(), new Class<?>[]{fn}, (p, mth, a) -> mth.getName().equals("invoke") ? Boolean.TRUE : null);
+			Object no = java.lang.reflect.Proxy.newProxyInstance(fn.getClassLoader(), new Class<?>[]{fn}, (p, mth, a) -> mth.getName().equals("invoke") ? Boolean.FALSE : null);
+			for (Map.Entry<String, ?> e : poses.entrySet()) {
+				back.add(new Object[]{e.getValue(), poseCondition.get(e.getValue())});
+				poseCondition.set(e.getValue(), e.getKey().equals(wanted) ? yes : no);
+			}
+		} catch (Throwable t) {
+			unforce(back);
+			back.clear();
+			warnOnce("forced pose " + wanted, "could not show this pose: " + t);
+		}
+		return back;
+	}
+
+	private static void unforce(List<Object[]> back) {
+		for (Object[] b : back) try { poseCondition.set(b[0], b[1]); } catch (Throwable ignored) {}
+	}
+
 	/** The pose types to offer, in this order, with their names for the player. */
 	public static final String[][] POSE_TYPES = {{"STAND", "Standing"}, {"WALK", "Walking"}, {"SLEEP", "Sleeping"}, {"HOVER", "Hovering"},
 		{"FLY", "Flying"}, {"FLOAT", "Floating"}, {"SWIM", "Swimming"}, {"GLIDE", "Gliding"}};
@@ -756,7 +823,13 @@ public final class Models {
 				pt = last == null ? 0f : Math.min(3f, (now - last) / 50_000_000f);
 				LIVE_STATE.put(side, state);
 			}
-			draw.invoke(null, r.get(), m, rot, POSE_FOR.getOrDefault(side, poseProfile), state, pt, 20f, transformProfile, true, 1f, 1f, 1f, 1f, 0f, 0f, 15);
+			String forced = FORCED_POSE.get(side);
+			List<Object[]> swapped = forced == null ? List.of() : forcePose(state, forced);
+			try {
+				draw.invoke(null, r.get(), m, rot, POSE_FOR.getOrDefault(side, poseProfile), state, pt, 20f, transformProfile, true, 1f, 1f, 1f, 1f, 0f, 0f, 15);
+			} finally {
+				unforce(swapped);
+			}
 			return true;
 		} catch (Throwable t) {
 			Throwable c = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null ? t.getCause() : t;

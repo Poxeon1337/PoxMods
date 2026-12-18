@@ -340,9 +340,10 @@ public class TeamBuilderScreen extends PbScreen {
 		}
 		y += 56;
 
-		int lv = s.level > 0 ? s.level : rules().level > 0 ? rules().level : 100;
-		int[] st = s.stats(sp, rules().level > 0 ? rules().level : lv);
-		int statLv = rules().level > 0 ? rules().level : lv;
+		// the set's own level (chosen by the player); without one, the level of the rules
+		int lv = setLevel(s);
+		int[] st = s.stats(sp, lv);
+		int statLv = lv;
 		int presetW = Gfx.width("EV presets") + 22, speedW = Gfx.width("Speed") + 22;
 		Panel.Text evHead = root.add(new Panel.Text("STATS · EVs " + s.evTotal() + " / 510 · Lv " + statLv
 			+ " · arrows: nature " + s.nature + " (" + Natures.effect(s.nature) + ")", s.evTotal() > 510 ? Theme.CONFLICT : Theme.TEXT_MUTED));
@@ -648,16 +649,24 @@ public class TeamBuilderScreen extends PbScreen {
 		return b;
 	}
 
+	/** The level a set is shown with: its own, else the one of the rules (Ranked: 100), else 100. */
+	private int setLevel(TeamSet s) { return s.level > 0 ? s.level : rules().level > 0 ? rules().level : 100; }
+
+	/**
+	 * The level is always the player's choice. Rules with a fixed level (Ranked: 100) set it only in their battles;
+	 * the set keeps its own level, and the label says when a battle will use another one.
+	 */
 	private void levelField(TeamSet s, int x, int y, int w) {
-		root.add(new Panel.Text("Level", Theme.TEXT_DIM)).bounds(x, y, w, 10);
-		if (rules().level > 0) {
-			Button b = root.add(new Button(rules().level + " (" + rules().name + ")", () -> {}));
-			b.enabledWhen(() -> false);
-			b.bounds(x, y + 11, w, 16);
-			return;
-		}
-		Slider l = root.add(new Slider("Lv", 1, 100, 1, () -> s.level > 0 ? s.level : 100, v -> { s.level = (int) Math.round(v); dirty = true; }));
+		int fixed = rules().level;
+		boolean other = fixed > 0 && setLevel(s) != fixed;
+		String label = "Level";
+		if (other) for (String t : new String[]{"Level · " + rules().name + ": " + fixed, "Level · battles: " + fixed, "Level *"})
+			if (Gfx.width(t) <= w) { label = t; break; }
+		root.add(new Panel.Text(label, other ? Theme.CONFLICT : Theme.TEXT_DIM)).bounds(x, y, w, 10);
+		Slider l = root.add(new Slider("Lv", 1, 100, 1, () -> setLevel(s), v -> { s.level = (int) Math.round(v); dirty = true; }));
 		l.onRelease = this::rebuild;
+		l.tip(fixed > 0 ? "Your level for this Pokemon. " + rules().name + " battles are played at level " + fixed
+			+ " - only there the level is set to " + fixed + "." : "Your level for this Pokemon");
 		l.bounds(x, y + 11, w, 16);
 	}
 
@@ -764,6 +773,9 @@ public class TeamBuilderScreen extends PbScreen {
 	public dev.pox.poxbattle.ui.Popup benchPopup() { return popups.isEmpty() ? null : popups.get(popups.size() - 1); }
 
 	/** Test bench: the tiers of the team. */
+	/** Test bench: sets the selected Pokemon's level; the rules and the level the stats are shown with. */
+	public String benchLevel(int lv) { cur().level = lv; rebuild(); return rules().name + " (Lv " + rules().level + "), set " + cur().species + " shown at Lv " + setLevel(cur()); }
+
 	public String benchTiers() { StringBuilder b = new StringBuilder(); for (TeamSet s : team) b.append(' ').append(s.species).append('=').append(tierOf(s)); return b.toString(); }
 
 	private static final Set<String> FOLDED = new HashSet<>();
@@ -861,7 +873,7 @@ public class TeamBuilderScreen extends PbScreen {
 	public void openPicker(String kind) {
 		switch (kind) {
 			case "species" -> pickSpecies(); case "item" -> pickItem(); case "nature" -> pickNature(); case "move" -> pickMove(0);
-			case "speed" -> { Data.Species sp = Data.get().speciesById.get(Data.toId(cur().species)); speedMenu(cur(), sp, rules().level > 0 ? rules().level : 100, 0, 0); }
+			case "speed" -> { Data.Species sp = Data.get().speciesById.get(Data.toId(cur().species)); speedMenu(cur(), sp, setLevel(cur()), 0, 0); }
 			case "preset" -> { System.arraycopy((int[]) PRESETS[0][2], 0, cur().evs, 0, 6); changed(); }
 			case "undo" -> undo();
 			case "redo" -> redo();

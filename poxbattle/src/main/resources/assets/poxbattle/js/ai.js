@@ -306,5 +306,82 @@
 
 	function scenStop(id) { const s = sims.get(id); if (s) { if (s.v) PB.close(s.v); PB.close(id); sims.delete(id); } return ''; }
 
-	globalThis.PBAI = {decide, simStart, simTurn, simStop, quick, fixed, scenStart, scenTurn, scenBegin, scenVerify, scenStop, scenFromReplay, scenKeep};
+	// --- advice on a described position (a battle played elsewhere; see PB.position) ---------------------------
+	// The side "mine" is p2 here, so the same search as the opponent's is used for it. Returns JSON:
+	// {choice: 'move', move: <id>, slot: n, mega: bool} or {choice: 'switch', uuid: <uuid>} (+ ms, and 'values' of
+	// the switch targets when one had to be picked), or {choice: 'none', why}.
+	function advise(posJson) {
+		const t0 = Date.now();
+		const pos = JSON.parse(posJson);
+		const req = pos.request || {};
+		const team = (pos.mine && pos.mine.team) || [];
+		P2NAME = 'B';
+		if (req.forceSwitch) {
+			// who comes in for a fainted Pokemon: each one is tried as the active one, two turns played by the quick rule
+			const cands = team.filter(x => !x.active && !x.fainted && x.hp !== 0);
+			if (!cands.length) return JSON.stringify({choice: 'none', why: 'nobody left to switch to'});
+			let best = null, bestV = -1e18;
+			const values = {};
+			for (const c of cands) {
+				const copyPos = JSON.parse(posJson);
+				copyPos.request = {};
+				for (const x of copyPos.mine.team) { const was = x.active; x.active = x.uuid === c.uuid; if (was && !x.active) { x.fainted = true; x.hp = 0; } }
+				const id = 'adv' + (cloneN++);
+				let v = -1e9;
+				try {
+					PB.position(id, JSON.stringify(copyPos), '11,22,33,44');
+					for (let t = 0; t < 2; t++) {
+						if (JSON.parse(PB.features(id)).ended) break;
+						PB.step(id, quick(id, 'p1', 0), quick(id, 'p2', 0));
+					}
+					v = value(id);
+				} catch (e) { /* this one cannot be judged */ }
+				PB.close(id);
+				values[c.uuid] = Math.round(v);
+				if (v > bestV) { bestV = v; best = c; }
+			}
+			return JSON.stringify({choice: 'switch', uuid: best.uuid, values: values, ms: Date.now() - t0});
+		}
+		const id = 'adv' + (cloneN++);
+		PB.position(id, posJson, seed());
+		try {
+			const mine = JSON.parse(PB.choices(id, 'p2'));
+			if (!mine.length) return JSON.stringify({choice: 'none', why: 'no choice in this position'});
+			let c = decide(id, pos.level || 'hard', '{}', pos.budgetMs || 1500, 'B');
+			if (c.endsWith(' mega') && !req.canMega) c = c.substring(0, c.length - 5);
+			const st = JSON.parse(PB.state(id));
+			if (c.startsWith('switch ')) {
+				if (req.trapped) return JSON.stringify({choice: 'none', why: 'trapped'});
+				const p = st.p2.team[parseInt(c.substring(7)) - 1];
+				return JSON.stringify({choice: 'switch', uuid: p ? p.uuid : '', ms: Date.now() - t0});
+			}
+			if (c.startsWith('move ')) {
+				const n = parseInt(c.substring(5));
+				const act = st.p2.active && st.p2.active[0];
+				const mv = act && act.moves[n - 1];
+				return JSON.stringify({choice: 'move', move: mv ? mv.id : '', slot: n, mega: c.endsWith(' mega'), ms: Date.now() - t0});
+			}
+			return JSON.stringify({choice: 'none', why: c});
+		} finally {
+			PB.close(id);
+		}
+	}
+
+	// The numbers behind a position (see PB.matchups), for callers that decide themselves.
+	function numbers(posJson) {
+		const t0 = Date.now();
+		const id = 'num' + (cloneN++);
+		try {
+			PB.position(id, posJson, '5,6,7,8');
+			const m = JSON.parse(PB.matchups(id));
+			m.ms = Date.now() - t0;
+			return JSON.stringify(m);
+		} catch (e) {
+			return JSON.stringify({error: String(e && e.message || e)});
+		} finally {
+			try { PB.close(id); } catch (e) { /* never made */ }
+		}
+	}
+
+	globalThis.PBAI = {decide, simStart, simTurn, simStop, quick, fixed, scenStart, scenTurn, scenBegin, scenVerify, scenStop, scenFromReplay, scenKeep, advise, numbers};
 })();

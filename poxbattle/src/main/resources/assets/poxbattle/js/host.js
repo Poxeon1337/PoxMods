@@ -497,6 +497,161 @@
 		});
 	}
 
+	// --- a battle built from a described position (for advice on a battle played elsewhere) ----------------------
+
+	// posJson: {mine: {team: [mon...], conditions: [{id, layers}]}, foe: {...}, weather, terrain, request: {moves:
+	// [{id, pp, disabled}], canMega}}. mon: {uuid, species, level, gender, nature, ability, item, moves: [...],
+	// evs / ivs: {hp, atk, def, spa, spd, spe}, hp: 0..1, status, boosts: {atk: 1 ...}, active, fainted, movesMade}.
+	// The battle gets the foe as p1 and "mine" as p2, the active Pokemon first, and is put into that state: HP,
+	// status, stat stages, side conditions, weather; the PP and blocked moves of the request. Returns the id.
+	// House rules of a server that the engine has no data for (a passive that makes one Pokemon's moves of a type
+	// stronger ...): one side condition per side carries them, so they stay through switches and copies of the battle.
+	// rule: {who: uuid | species id | '' for the whole side, type: 'Normal', flag: 'bite', move: 'explosion',
+	//        power: 1.5}  (type / flag / move: which moves; all given ones must fit)
+	//       {who, stat: 'atk' | 'def' | 'spa' | 'spd' | 'spe', mult: 1.5}
+	function houseRules() {
+		const C = D().data.Conditions;
+		if (C.poxrules) return;
+		const fits = (r, p) => !r.who || r.who === p.set.uuid || toID(r.who) === p.species.id || toID(r.who) === toID(p.baseSpecies.name) || toID(r.who) === toID(p.name);
+		const stat = key => function (value, pokemon) {
+			let v = value;
+			for (const r of (this.effectState.rules || [])) if (r.stat === key && r.mult > 0 && fits(r, pokemon)) v = this.modify(v, r.mult);
+			return v;
+		};
+		C.poxrules = {
+			name: 'poxrules',
+			onBasePowerPriority: 2,
+			onBasePower(basePower, attacker, defender, move) {
+				let m = 1;
+				for (const r of (this.effectState.rules || [])) {
+					if (!(r.power > 0) || !fits(r, attacker)) continue;
+					if (r.type && toID(r.type) !== toID(move.type)) continue;
+					if (r.flag && !(move.flags && move.flags[r.flag])) continue;
+					if (r.move && toID(r.move) !== move.id) continue;
+					if (!r.type && !r.flag && !r.move && r.all !== true) continue;
+					m *= r.power;
+				}
+				if (m !== 1) return this.chainModify(m);
+			},
+			onModifyAtk: stat('atk'), onModifyDef: stat('def'), onModifySpA: stat('spa'), onModifySpD: stat('spd'), onModifySpe: stat('spe'),
+		};
+	}
+
+	function position(id, posJson, seedStr) {
+		const pos = JSON.parse(posJson);
+		const stats = o => { const r = {}; for (const k of ['hp', 'atk', 'def', 'spa', 'spd', 'spe']) r[k] = o && typeof o[k] === 'number' ? o[k] : undefined; return r; };
+		const sets = side => {
+			const team = ((pos[side] && pos[side].team) || []).slice();
+			team.sort((a, b) => (b.active ? 1 : 0) - (a.active ? 1 : 0));
+			return team.map((x, n) => {
+				let sp = D().species.get(x.species);
+				// a form the data has no entry for ("<name>busted", a look only the game knows): the longest known start of the name
+				if (!sp.exists) {
+					const sid = toID(x.species);
+					for (let k = sid.length - 1; k >= 3 && !sp.exists; k--) sp = D().species.get(sid.substring(0, k));
+					if (!sp.exists) throw new Error('unknown Pokemon ' + x.species);
+				}
+				const evs = stats(x.evs), ivs = stats(x.ivs);
+				for (const k in evs) { if (evs[k] === undefined) evs[k] = 0; if (ivs[k] === undefined) ivs[k] = 31; }
+				const moves = (x.moves || []).filter(m => D().moves.get(m).exists).slice(0, 4);
+				const p = {name: x.name || (sp.exists ? sp.name : x.species), species: sp.exists ? sp.name : x.species, item: x.item || '',
+					ability: x.ability || (sp.exists && sp.abilities ? sp.abilities['0'] : '') || '', moves: moves.length ? moves : ['struggle'],
+					nature: x.nature || 'Serious', evs: evs, ivs: ivs, level: x.level || 100, gender: x.gender || '',
+					uuid: x.uuid || ('pp' + side + n + '-' + Math.floor(Math.random() * 1e9))};
+				if (typeof x.happiness === 'number') p.happiness = Math.max(0, Math.min(255, Math.round(x.happiness)));
+				p.movesInfo = p.moves.map(m => { const mv = D().moves.get(m); const pp = mv.exists ? (mv.noPPBoosts ? mv.pp : Math.floor(mv.pp * 8 / 5)) : 5; return {pp: pp, maxPp: pp}; });
+				x.uuid = p.uuid;
+				return p;
+			});
+		};
+		const opts = {format: Dex.formats.get('cobblemonsingles', true)};
+		if (seedStr) opts.seed = seedStr.split(',').map(Number);
+		const b = new Battle(opts);
+		b.setPlayer('p1', {name: 'A', team: sets('foe')});
+		b.setPlayer('p2', {name: 'B', team: sets('mine')});
+		const put = (side, key) => {
+			const info = pos[key] || {};
+			for (const x of info.team || []) {
+				const p = side.pokemon.find(q => q.set.uuid === x.uuid);
+				if (!p) continue;
+				if (x.fainted || x.hp === 0) {
+					if (!p.isActive && !p.fainted) { p.hp = 0; p.fainted = true; p.status = 'fnt'; side.pokemonLeft--; }
+					continue;
+				}
+				if (typeof x.hp === 'number') p.sethp(Math.max(1, Math.min(p.maxhp, Math.round(x.hp * p.maxhp))));
+				if (x.status && p.status !== x.status) { p.status = ''; p.setStatus(x.status, null, null, true); }
+				if (!x.status && p.status) p.cureStatus(true);
+				if (p.isActive && typeof x.movesMade === 'number') p.activeMoveActions = Math.max(0, x.movesMade);
+				if (p.isActive && x.boosts) { const bo = {}; for (const k of ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion']) bo[k] = Math.max(-6, Math.min(6, x.boosts[k] || 0)); p.setBoost(bo); }
+			}
+			// the engine wants to know who set a condition: the other side's active one
+			const setter = (side.foe && side.foe.active[0]) || side.active[0] || side.pokemon[0];
+			for (const c of info.conditions || []) for (let i = 0; i < (c.layers || 1); i++) side.addSideCondition(c.id, setter);
+			if (Array.isArray(info.rules) && info.rules.length) {
+				houseRules();
+				side.addSideCondition('poxrules', setter);
+				if (side.sideConditions.poxrules) side.sideConditions.poxrules.rules = info.rules;
+			}
+		};
+		put(b.p1, 'foe');
+		put(b.p2, 'mine');
+		if (pos.weather) b.field.setWeather(pos.weather);
+		if (pos.terrain) b.field.setTerrain(pos.terrain);
+		const req = pos.request || {};
+		const act = b.p2.active[0];
+		if (act && req.moves) for (const m of req.moves) {
+			const slot = act.moveSlots.find(s => s.id === toID(m.id));
+			if (!slot) continue;
+			if (typeof m.pp === 'number') slot.pp = Math.min(slot.maxpp, m.pp);
+			if (m.disabled) slot.pp = 0;
+		}
+		// the requests are made again so they show this state (PP, what is blocked)
+		if (!b.ended && b.requestState === 'move') b.makeRequest('move');
+		return wrap(id, b, {});
+	}
+
+	// The numbers of a position made with position(): every Pokemon of "mine" that can still fight against the
+	// opponent's active one - what its moves do (the engine's own 16 damage rolls, in percent of the target's full HP),
+	// what the opponent's moves do to it, and who moves first.
+	function matchups(id) {
+		const b = get(id).battle;
+		const foe = b.p1.active[0];
+		const out = {foe: null, mine: []};
+		if (!foe || foe.fainted) return JSON.stringify(out);
+		const speed = p => { try { return p.getActionSpeed(); } catch (e) { return p.getStat('spe'); } };
+		out.foe = {uuid: foe.set.uuid, species: foe.species.id, hp: foe.hp, maxhp: foe.maxhp, speed: speed(foe), status: foe.status || '',
+			types: foe.getTypes(), ability: foe.ability, item: foe.item};
+		const pack = (list, atk, def) => list.map(e => {
+			const mv = b.dex.moves.get(e.id);
+			const r = {id: e.id, status: !!e.status, immune: !!e.immune, acc: e.acc === 'always' ? 100 : (typeof e.acc === 'number' ? e.acc : 100),
+				priority: mv.priority || 0, type: mv.type, category: mv.category, eff: e.eff || 0};
+			if (e.rolls && e.rolls.length && !e.immune) {
+				r.min = Math.round(e.min * 1000 / def.maxhp) / 10; r.max = Math.round(e.max * 1000 / def.maxhp) / 10;
+				r.avg = Math.round(e.rolls.reduce((x, y) => x + y, 0) * 1000 / e.rolls.length / def.maxhp) / 10;
+				const left = def.hp; r.ko = Math.round(e.rolls.filter(x => x >= left).length * 100 / e.rolls.length);
+			} else { r.min = r.max = r.avg = 0; r.ko = 0; }
+			if (mv.recoil || mv.mindBlownRecoil || mv.struggleRecoil) r.recoil = true;
+			if (mv.drain) r.drain = true;
+			if (mv.flags && mv.flags.charge) r.charge = true;
+			if (mv.flags && mv.flags.recharge || mv.self && mv.self.volatileStatus === 'mustrecharge') r.recharge = true;
+			if (mv.selfdestruct) r.selfKo = true;
+			if (mv.self && mv.self.boosts && Object.values(mv.self.boosts).some(x => x < 0)) r.selfDrop = true;
+			if (mv.id === 'fakeout' || mv.id === 'firstimpression') r.firstTurn = true;
+			if (mv.id === 'focuspunch' || mv.id === 'suckerpunch' || mv.id === 'thunderclap' || mv.id === 'upperhand') r.unsure = true;
+			if (mv.volatileStatus === 'lockedmove' || mv.self && mv.self.volatileStatus === 'lockedmove') r.locks = true;
+			if (mv.secondary && mv.secondary.volatileStatus === 'flinch' && mv.secondary.chance >= 100) r.flinch = true;
+			return r;
+		});
+		for (const p of b.p2.pokemon) {
+			if (p.fainted || p.hp <= 0) continue;
+			const e = {uuid: p.set.uuid, species: p.species.id, active: !!p.isActive, hp: p.hp, maxhp: p.maxhp, speed: speed(p), status: p.status || '', types: p.getTypes()};
+			try { e.moves = pack(moveDamage(b, p, foe, false), p, foe); } catch (err) { e.moves = []; e.error = String(err); }
+			try { e.theirs = pack(moveDamage(b, foe, p, false), foe, p); } catch (err) { e.theirs = []; e.error = String(err); }
+			out.mine.push(e);
+		}
+		return JSON.stringify(out);
+	}
+
 	// --- search support for the opponent's decisions ------------------------------------------------------------
 
 	function snapshot(id) { return JSON.stringify(get(id).battle.toJSON()); }
@@ -990,5 +1145,5 @@
 	globalThis.PB = {loadData, loadEffects, speciesList, moveList, abilityList, itemList, learnset, learners, calcStats,
 		exportTeam, importTeam, defineFormat, start, readLog, request, choose, ended, forfeit, close, state,
 		snapshot, cloneFrom, applyGuesses, step, choices, features, calc, analyze, learnsetHow, calcPair, typeChart,
-		serverLearnsets, eggParents, eggGroupsOf, allLearnsets, brokenCode};
+		serverLearnsets, eggParents, eggGroupsOf, allLearnsets, brokenCode, position, matchups};
 })();

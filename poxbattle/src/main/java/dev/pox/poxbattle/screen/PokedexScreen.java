@@ -176,12 +176,14 @@ public class PokedexScreen extends PbScreen {
 		List<String> skins = new ArrayList<>(looks);
 		skins.remove("radiant");
 		int bx = x + 11, by = fy + 3;
+		List<Comp> bar = new ArrayList<>();   // the buttons above the model, in order: wrapped into rows below
 		// Shiny and Radiant are the two colour variants of a Pokemon: one or the other, never both
 		Button sh = root.add(new Button("Shiny", () -> { shiny = !shiny; if (shiny && "radiant".equals(skin)) skin = ""; }));
 		sh.activeWhen(() -> shiny || Models.shinyOnly(form, skin));
 		sh.tip("Shiny colours (some skins exist only as shiny and are always shown that way)");
 		int sw = Gfx.width("Shiny") + 10;
 		sh.bounds(bx, by, sw, 14);
+		bar.add(sh);
 		int px = bx + sw + 2;
 		{
 			boolean hasRadiant = looks.contains("radiant");
@@ -191,6 +193,7 @@ public class PokedexScreen extends PbScreen {
 			rad.enabledWhen(() -> hasRadiant && (skin.isEmpty() || "radiant".equals(skin)));
 			rad.tip(!hasRadiant ? "No Radiant look for this Pokemon in the loaded resources" : "Radiant colours (instead of Shiny; skins have no Radiant look)");
 			rad.bounds(px, by, Gfx.width("Radiant") + 10, 14);
+			bar.add(rad);
 			px += Gfx.width("Radiant") + 12;
 		}
 
@@ -201,17 +204,20 @@ public class PokedexScreen extends PbScreen {
 			use.enabledWhen(() -> !teamName.isEmpty());
 			use.tip(teamName.isEmpty() ? "No team selected yet (team builder)" : "Team \"" + teamName + "\": gives this Pokemon the look shown here (skin, shiny).\nNot in the team yet: adds it with its most used ranked set.");
 			use.bounds(px, by, Gfx.width("Use in team") + 24, 14);
+			bar.add(use);
 			int ux = px + Gfx.width("Use in team") + 28;
 			String favName = cur.name();
 			Button fav = root.add(new Button("Favourite", () -> { Favorites.toggle(Favorites.POKEMON, favName); rebuild(); }).withIcon(Icon.STAR));
 			fav.activeWhen(() -> Favorites.has(Favorites.POKEMON, favName));
 			fav.tip("Star this Pokemon; the filter can show only your favourites");
 			fav.bounds(ux, by, Gfx.width("Favourite") + 24, 14);
+			bar.add(fav);
 			int nx = ux + Gfx.width("Favourite") + 30;
 			if (dev.pox.poxbattle.dev.Dev.PRESENT) {
 				// save the model as it is shown (form, skin, Shiny / Radiant, the way it is turned)
-				int ex = nx - 2, ey = by + 15;
+				Button[] expRef = new Button[1];
 				Button exp = root.add(new Button("Export", () -> {
+					int ex = expRef[0].x, ey = expRef[0].y + 15;
 					Set<String> lk = look();
 					Models.Files f = Models.files(form, lk);
 					List<String> parts = new ArrayList<>(List.of(Data.get().shownName(cur)));
@@ -222,21 +228,45 @@ public class PokedexScreen extends PbScreen {
 						(g, bx2, by2, bw2, bh2) -> Models.drawTurnable(g, "export", form, lk, bx2, by2, bw2, bh2, 0.92f, ya, pi, 1f), f.model(), f.textures());
 				}).withIcon(Icon.DOWNLOAD));
 				exp.tip("Save this model in the look shown: picture, Blockbench files or 3D file");
-				exp.bounds(ex, by, Gfx.width("Export") + 24, 14);
+				exp.bounds(nx - 2, by, Gfx.width("Export") + 24, 14);
+				expRef[0] = exp;
+				bar.add(exp);
 				nx += Gfx.width("Export") + 28;
 			}
 			{
 				// the model's poses and animations: a drop-down of what this model has
-				int ax = nx - 2, ay = by + 15;
-				Button an = root.add(new Button("Animation", () -> animationMenu(ax, ay)).withIcon(Icon.PLAY));
+				Button[] anRef = new Button[1];
+				Button an = root.add(new Button("Animation", () -> animationMenu(anRef[0].x, anRef[0].y + 15)).withIcon(Icon.PLAY));
+				anRef[0] = an;
 				an.enabledWhen(() -> Config.get().models && Config.get().modelAnimations);
-				an.activeWhen(() -> !pose.isEmpty());
+				an.activeWhen(() -> !pose.isEmpty() && !pose.equals("BATTLE:"));   // the Mask button lights up on its own
 				an.tip(Config.get().modelAnimations ? "Show the model in another pose (walking, sleeping, flying ...)\nor play one of its animations (cry, attacks, fainting ...)"
 					: "Turn on \"Pokemon animations\" in the settings first");
-				an.bounds(ax, by, Gfx.width("Animation") + 24, 14);
+				an.bounds(nx - 2, by, Gfx.width("Animation") + 24, 14);
+				bar.add(an);
 				nx += Gfx.width("Animation") + 28;
 			}
-			if (!useNote.isEmpty()) root.add(new Panel.Text(useNote, Theme.GOOD)).bounds(nx, by + 3, 200, 10);
+			if (masked(form)) {
+				// Ogerpon wears its mask only in battle: shows the model in its battle stance, mask on
+				Button mk = root.add(new Button("Mask", () -> { pose = pose.startsWith("BATTLE:") ? "" : "BATTLE:"; posedForm = form; }));
+				mk.activeWhen(() -> pose.startsWith("BATTLE:"));
+				mk.tip("Show the mask on the face, as in battle\n(outside battles Ogerpon carries it hidden)");
+				mk.bounds(nx - 2, by, Gfx.width("Mask") + 12, 14);
+				bar.add(mk);
+				nx += Gfx.width("Mask") + 16;
+			}
+			if (!useNote.isEmpty()) bar.add(root.add(new Panel.Text(useNote, Theme.GOOD)).bounds(nx, by + 3, Gfx.width(useNote) + 2, 10));
+		}
+		// too many buttons for the width (small windows, high GUI scale): they wrap into more rows, and the model moves
+		// down by those rows so nothing lies on top of it
+		{
+			int limit = x + 8 + vw - 6, cx = bx, cy = by, rows = 1;
+			for (Comp c : bar) {
+				if (cx > bx && cx + c.w > limit) { cx = bx; cy += 16; rows++; }
+				c.bounds(cx, cy + (c instanceof Panel.Text ? 3 : 0), c.w, c.h);
+				cx += c.w + (c instanceof Panel.Text ? 0 : 4);
+			}
+			view.topFree = 20 + (rows - 1) * 16;
 		}
 
 		// skins: a list in the lower right of the picture (scrolls when there are many)
@@ -477,6 +507,13 @@ public class PokedexScreen extends PbScreen {
 		Map.entry("recoil", "Hit"), Map.entry("win", "Win"), Map.entry("lose", "Lose"), Map.entry("blink", "Blink"),
 		Map.entry("sleep", "Fall asleep"), Map.entry("eat", "Eat"), Map.entry("happy", "Happy"), Map.entry("sad", "Sad"));
 
+	/** Pokemon whose mask is only on in battle (Ogerpon and its mask forms). */
+	private static boolean masked(String name) {
+		Data.Species sp = Data.get().speciesById.get(Data.toId(name));
+		String base = sp == null || sp.base() == null || sp.base().isEmpty() ? name : sp.base();
+		return base.startsWith("Ogerpon");
+	}
+
 	private static String animName(String id) {
 		String n = ANIM_NAMES.get(id);
 		if (n != null) return n;
@@ -489,17 +526,24 @@ public class PokedexScreen extends PbScreen {
 		if (what.startsWith("pose:")) { pose = what.substring(5); posedForm = form; Models.pose("dex", pose); }
 		else if (what.startsWith("play:")) Models.play("dex", what.substring(5));
 		else if (what.equals("menu")) animationMenu(width / 3, 60);
+		else if (what.equals("mask")) { pose = "BATTLE:"; posedForm = form; }
+		else if (what.equals("nomask")) pose = "";
 		return String.valueOf(Models.moves("dex"));
 	}
 
 	private void animationMenu(int x, int y) {
 		List<List<String>> mv = Models.moves("dex");
 		Menu m = new Menu(x, y);
-		m.item("Normal (as in the Pokedex)", pose.isEmpty() ? "on" : null, () -> { pose = ""; Models.pose("dex", ""); });
+		m.item("Normal (as in the Pokedex)", pose.isEmpty() ? "on" : null, () -> { pose = ""; Models.battlePose("dex", null); Models.pose("dex", ""); });
 		for (String[] pt : Models.POSE_TYPES) {
 			if (!mv.get(0).contains(pt[0]) || pt[0].equals("STAND") && mv.get(0).size() == 1) continue;
 			String type = pt[0];
 			m.item(pt[1], type.equals(pose) ? "on" : null, () -> { pose = type; posedForm = form; Models.pose("dex", type); });
+		}
+		for (String bp : Models.battlePoses("dex")) {
+			String label = bp.replace('-', ' ').replace('_', ' ');
+			label = "Battle stance" + (label.equalsIgnoreCase("battle standing") || label.equalsIgnoreCase("battle idle") ? "" : " (" + label + ")");
+			m.item(label, ("BATTLE:" + bp).equals(pose) ? "on" : null, () -> { pose = "BATTLE:" + bp; posedForm = form; });
 		}
 		if (!mv.get(1).isEmpty()) {
 			m.separator();
@@ -728,6 +772,8 @@ public class PokedexScreen extends PbScreen {
 		float cx = Float.NaN, cy = Float.NaN;
 		/** Width on the right taken by the skin list (the model is fitted into the rest). */
 		int rightFree;
+		/** Room above the model for the rows of buttons (20 for one row). */
+		int topFree = 20;
 
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
@@ -735,9 +781,16 @@ public class PokedexScreen extends PbScreen {
 			g.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
 			// the free part of the picture: below the Shiny / Radiant buttons, above the turn buttons, left of the skins
 			if (!pose.isEmpty() && !form.equals(posedForm)) pose = "";
-			if (pose.isEmpty()) Models.pose("dex", "");
+			if (pose.startsWith("BATTLE:")) {
+				String bp = pose.substring(7);
+				if (bp.isEmpty()) { List<String> b = Models.battlePoses("dex"); bp = b.isEmpty() ? "battle-standing" : b.get(0); }
+				Models.battlePose("dex", bp);
+			} else {
+				Models.battlePose("dex", null);
+				if (pose.isEmpty()) Models.pose("dex", "");
+			}
 			Models.live = true;
-			boolean drawn = Models.drawTurnable(g, "dex", form, look(), x, y + 20, w - rightFree, h - 20 - 22, 0.92f, yaw, pitch, zoom);
+			boolean drawn = Models.drawTurnable(g, "dex", form, look(), x, y + topFree, w - rightFree, h - topFree - 22, 0.92f, yaw, pitch, zoom);
 			Models.live = false;
 			boolean fit = true;
 			g.draw();
