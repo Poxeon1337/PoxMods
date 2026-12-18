@@ -33,7 +33,7 @@ import java.util.UUID;
  */
 public final class GtsWindow extends KScreen {
 	static final int SHELL = 0x400E0F12, GLASS = 0xA80E0F12, DARK = 0xD00E0F12, CELL = 0xB80E0F12, CELL_HOVER = 0xD0272B32;
-	static final int MONEY = 0xFFF5B342, STAR = 0xFFF59E0B, MALE = 0xFF6AA8FF, FEMALE = 0xFFFF8FB8;
+	static final int MONEY = 0xFFF5B342, STAR = 0xFFF59E0B, RADIANT = 0xFFFF7AD9, MALE = 0xFF6AA8FF, FEMALE = 0xFFFF8FB8;
 	static final String[] STATS = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
 	static final int TAB_BROWSE = 0, TAB_MINE = 1, TAB_SELL = 2, TAB_RECENT = 3, TAB_OFFERS = 4;
 
@@ -906,7 +906,10 @@ public final class GtsWindow extends KScreen {
 					}
 				}
 				boolean hover = i == hov;
-				Gfx.box(g, cx, cy, cellW, cellH, isSel ? 0xE01B3A6F : hover ? CELL_HOVER : CELL, isSel ? Theme.ACCENT_LIGHT : hover ? 0x60FFFFFF : 0x24FFFFFF);
+				boolean rad = p != null && p.radiant();
+				// radiant cards get a pink frame so they stand out at a glance (owner 2026-12-18)
+				Gfx.box(g, cx, cy, cellW, cellH, isSel ? 0xE01B3A6F : hover ? CELL_HOVER : CELL,
+					isSel ? Theme.ACCENT_LIGHT : rad ? 0xC0FF7AD9 : hover ? 0x60FFFFFF : 0x24FFFFFF);
 				int priceH = priceText != null ? 11 : 0;
 				int ms = Math.min(cellW - 6, cellH - 12 - priceH);
 				if (p != null) Models.drawAspects(g, p.speciesId(), p.aspects(), key, cx + (cellW - ms) / 2, cy + 9, ms, 1f, 0, false, 0);
@@ -915,7 +918,10 @@ public final class GtsWindow extends KScreen {
 				if (p != null) {
 					if (cellW >= 36) Gfx.text(g, "Lv " + p.level(), cx + 3, cy + 2, Theme.TEXT_DIM);
 					int mx2 = cx + cellW - 3;
-					if (p.shiny()) {
+					if (p.radiant()) {
+						sparkle(g, mx2 - 7, cy + 2);
+						mx2 -= 9;
+					} else if (p.shiny()) {
 						Gfx.textRight(g, "★", mx2, cy + 2, STAR);
 						mx2 -= 9;
 					}
@@ -999,7 +1005,7 @@ public final class GtsWindow extends KScreen {
 				extra = "\n" + Gts.money(l.price()) + "  ·  " + (tab == TAB_RECENT ? (l.buyer().isEmpty() ? "" : "to " + l.buyer()) : l.seller());
 			}
 			if (p == null) return null;
-			return p.name() + "  Lv " + p.level() + (p.shiny() ? "  ★" : "") + "\n" + p.nature() + "  ·  " + p.ability() + (p.hidden() ? " (HA)" : "")
+			return p.name() + "  Lv " + p.level() + (p.radiant() ? "  Radiant" : p.shiny() ? "  ★" : "") + "\n" + p.nature() + "  ·  " + p.ability() + (p.hidden() ? " (HA)" : "")
 				+ "\nIVs " + p.ivTotal() + "/186" + extra;
 		}
 	}
@@ -1011,6 +1017,15 @@ public final class GtsWindow extends KScreen {
 	// ------------------------------------------------------------------ stage
 
 	/** "cobblemon:shadow_flame" -> "Shadow flame"; nothing -> "None". */
+	/** A small four-point sparkle (7 x 9), the radiant mark; the game font has no such sign. */
+	static void sparkle(DrawContext g, int x, int y) {
+		Gfx.fill(g, x + 3, y, 1, 9, RADIANT);
+		Gfx.fill(g, x, y + 4, 7, 1, RADIANT);
+		Gfx.fill(g, x + 2, y + 2, 3, 5, RADIANT);
+		Gfx.fill(g, x + 1, y + 3, 5, 3, RADIANT);
+		Gfx.fill(g, x + 3, y + 3, 1, 3, 0xFFFFFFFF);
+	}
+
 	static String skinName(String id) {
 		if (id == null || id.isBlank() || id.equalsIgnoreCase("none") || id.equalsIgnoreCase("default")) return "None";
 		String t = id.substring(id.indexOf(':') + 1).replace('_', ' ').replace('-', ' ').trim();
@@ -1083,7 +1098,11 @@ public final class GtsWindow extends KScreen {
 				Gfx.text(g, gs, hx, y + 6, gs.equals("♂") ? MALE : FEMALE);
 				hx += 8;
 			}
-			if (p.shiny()) Gfx.text(g, "★", hx, y + 6, STAR);
+			if (p.radiant()) {
+				sparkle(g, hx, y + 5);
+				Gfx.text(g, "Radiant", hx + 10, y + 6, RADIANT);
+			}
+			else if (p.shiny()) Gfx.text(g, "★", hx, y + 6, STAR);
 			int rx = x + w - 6;
 			if (!p.tera().isEmpty()) {
 				String t = "Tera " + cap(p.tera());

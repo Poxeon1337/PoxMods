@@ -41,6 +41,12 @@ public final class Gts {
 			return false;
 		}
 
+		/** Radiant like the server's own window: the "radiant" aspect (or the radiant skin). */
+		public boolean radiant() {
+			for (String a : aspects) if (a.equalsIgnoreCase("radiant")) return true;
+			return skin != null && skin.equalsIgnoreCase("radiant");
+		}
+
 		public int ivTotal() {
 			int s = 0;
 			for (int v : ivs) s += v;
