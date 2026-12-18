@@ -424,11 +424,33 @@ public final class GtsWindow extends KScreen {
 	 * Remembers search, filters and sort of the browse view (owner 2026-12-17, like the server's own window) and puts
 	 * them back once per session, one step per answer of the server.
 	 */
+	/** session of the first state seen and its query then (the command's search, if any) */
+	UUID firstSession;
+	String firstQuery = "";
+
+	/** True when this state still carries the query the session was opened with (no change of ours in between). */
+	boolean seenSessionQuery(Gts.State s) {
+		if (!s.session().equals(firstSession)) {
+			firstSession = s.session();
+			firstQuery = s.query();
+		}
+		return s.query().equals(firstQuery);
+	}
+
 	void remember(Gts.State s) {
 		if (s.view() != Gts.VIEW_BROWSE) return;
 		dev.pox.poxmon.Config c = dev.pox.poxmon.Config.get();
 		if (!s.session().equals(restoredFor)) {
 			if (pending()) return;
+			// 1.17.3 (owner 2026-12-18, a friend: "/gts search <pokemon>" did not work with PoxMon's GTS on): a session
+			// that the server opens with a search of its own (the command) keeps it; the remembered search used to be
+			// sent at once and replaced it
+			if (seenSessionQuery(s) && !s.query().isEmpty()) {
+				restoredFor = s.session();
+				c.gtsQuery = s.query();
+				c.save();
+				return;
+			}
 			String q = c.gtsQuery == null ? "" : c.gtsQuery;
 			List<Integer> f = c.gtsFilters == null ? List.of() : c.gtsFilters;
 			if (!q.equals(s.query())) {
