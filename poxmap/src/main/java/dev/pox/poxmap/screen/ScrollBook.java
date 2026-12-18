@@ -107,7 +107,8 @@ final class ScrollBook {
 	}
 
 	void scroll(double v) {
-		listOffset = Math.max(0, listOffset - (int) Math.signum(v));
+		if (page == 2) findOffset = Math.max(0, findOffset - 2 * (int) Math.signum(v));
+		else listOffset = Math.max(0, listOffset - (int) Math.signum(v));
 	}
 
 	// ------------------------------------------------------------------ drawing
@@ -124,7 +125,7 @@ final class ScrollBook {
 		m.translate(0, 0, 200);
 		boolean live = !moving() && wanted;
 		// tabs on the top edge (behind the cover)
-		String[] tabs = {"Waypoints", "The map"};
+		String[] tabs = {"Waypoints", "The map", "Find"};
 		float tx = x + w * 0.56f;
 		for (int i = 0; i < tabs.length; i++) {
 			Style st = lk.small();
@@ -145,7 +146,8 @@ final class ScrollBook {
 		Quad.rect(g, lk.tex("page_right"), rx, py, pw, ph, 0xFFFFFFFF);
 		Quad.rect(g, lk.tex("ribbon"), x + w / 2f - 2.5f, y - 2, 5, h * 0.5f + 16, 0xFFFFFFFF);
 		if (page == 0) waypointPages(g, lk, lx, rx, py, pw, ph, mx, my, live);
-		else mapPages(g, lk, lx, rx, py, pw, ph, mx, my, live);
+		else if (page == 1) mapPages(g, lk, lx, rx, py, pw, ph, mx, my, live);
+		else findPages(g, lk, lx, rx, py, pw, ph, mx, my, live);
 		m.pop();
 		if (live) s.hots.add(0, new ScrollScreen.Hot(x, y - 12, w, h + 12, () -> {}));   // clicks on paper go nowhere
 		// the left hand bringing it or taking it away
@@ -368,5 +370,137 @@ final class ScrollBook {
 		link(g, lk, names[si], body, x + 30, y, lk.ink(), mx, my, live, () -> { c.scrollSpeed = speeds[next]; c.save(); });
 		y += 16;
 		link(g, lk, "all other settings...", body, x, y, lk.ink(), mx, my, live, () -> MinecraftClient.getInstance().setScreen(new SettingsScreen(s)));
+	}
+
+	// ------------------------------------------------------------------ spread 3: find (1.13.0, from the seed)
+
+	/** Typing a biome's name on the left page. */
+	boolean typing;
+	final StringBuilder biomeText = new StringBuilder();
+	private java.util.List<dev.pox.poxmap.seed.Seeds.Hit> hits = new java.util.ArrayList<>();
+	private boolean busy, asked;
+	private int findOffset;
+
+	void find() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.world == null || dev.pox.poxmap.seed.Seeds.ready() == null) return;
+		asked = true;
+		String dim = mc.world.getRegistryKey().getValue().toString();
+		int px = mc.player == null ? (int) MapScreen.cam.tx : mc.player.getBlockX(), pz = mc.player == null ? (int) MapScreen.cam.tz : mc.player.getBlockZ();
+		busy = true;
+		if (!biomeText.toString().isBlank()) {
+			dev.pox.poxmap.seed.Seeds.findBiome(dim, biomeText.toString(), px, pz, 4000, 8, h -> { busy = false; hits = h; });
+		} else {
+			java.util.Set<String> names = new java.util.HashSet<>(Config.get().seedFind);
+			if (names.isEmpty()) { busy = false; hits = new java.util.ArrayList<>(); return; }
+			dev.pox.poxmap.seed.Seeds.findStructures(dim, names, px, pz, 3000, 8, h -> { busy = false; hits = h; });
+		}
+	}
+
+	private void findPages(DrawContext g, Look lk, float lx, float rx, float py, float pw, float ph, int mx, int my, boolean live) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		float pad = 16, x = lx + pad, w = pw - 2 * pad;
+		Style body = lk.body(), it = lk.italic();
+		Config c = Config.get();
+		title(g, lk, "Find", x, py + 15, w);
+		float y = py + 35;
+		Long seed = dev.pox.poxmap.seed.Seeds.seed();
+		if (seed == null) {
+			for (String l : Ink.wrap("The seed of this world is not known. With it, the map shows biomes and structures everywhere.", it, (int) w)) {
+				Ink.draw(g, l, it, x, y, lk.faded());
+				y += 10;
+			}
+			y += 6;
+			link(g, lk, "write the seed in...", body, x, y, lk.ink(), mx, my, live, () -> MinecraftClient.getInstance().setScreen(new SettingsScreen(s)));
+			return;
+		}
+		String dim = mc.world == null ? "" : mc.world.getRegistryKey().getValue().toString();
+		Ink.draw(g, "structures", it, x, y, lk.faded());
+		y += 11;
+		java.util.List<String> names = dev.pox.poxmap.seed.Seeds.structureNames(dim);
+		if (names.isEmpty()) {
+			Ink.draw(g, dev.pox.poxmap.seed.Seeds.ready() == null ? "working the world out..." : "none here", it, x, y, lk.faded());
+			y += 11;
+		}
+		float colW = w / 2f;
+		int rows = Math.max(1, Math.min(5, (int) ((py + ph - 98 - y) / 11)));
+		int perPage = rows * 2;
+		findOffset = Math.max(0, Math.min(findOffset, Math.max(0, names.size() - perPage)));
+		for (int i = findOffset; i < names.size() && i < findOffset + perPage; i++) {
+			String n = names.get(i);
+			int k = i - findOffset;
+			float cx = x + (k % 2) * colW, cy = y + (k / 2) * 11;
+			boolean on = c.seedFind.contains(n);
+			checkSmall(g, lk, Ink.trim(n.toLowerCase(java.util.Locale.ROOT), lk.small(), (int) colW - 14), on, cx, cy, mx, my, live, () -> {
+				if (on) c.seedFind.remove(n); else c.seedFind.add(n);
+				c.save();
+				biomeText.setLength(0);
+				find();
+			});
+		}
+		y += rows * 11 + (names.size() > perPage ? 0 : 0);
+		if (names.size() > perPage) {
+			Ink.draw(g, "more: wheel", lk.small(), x + w - Ink.width("more: wheel", lk.small()), y - 2, lk.faded());
+		}
+		y += 4;
+		Ink.draw(g, "biome", it, x, y, lk.faded());
+		y += 11;
+		String bt = biomeText.toString() + (typing && (System.currentTimeMillis() / 500) % 2 == 0 ? "|" : "");
+		Ink.draw(g, bt.isEmpty() ? (typing ? "" : "write a name...") : bt, lk.hand(), x, y - 1, bt.isEmpty() ? lk.faded() : lk.ink());
+		Quad.fill(g, x, y + 9, x + w, y + 9, x + w, y + 9.6f, x, y + 9.6f, Quad.alpha(lk.ink(), 0.5f));
+		if (live) s.hots.add(new ScrollScreen.Hot(x, y - 2, w, 12, () -> typing = true));
+		y += 15;
+		check(g, lk, "biomes on the map", c.seedBiomes, x, y, mx, my, live, () -> { c.seedBiomes = !c.seedBiomes; c.save(); });
+		y += 11;
+		check(g, lk, "structures on the map", c.seedStructures, x, y, mx, my, live, () -> { c.seedStructures = !c.seedStructures; c.save(); });
+		y += 13;
+		int fit = dev.pox.poxmap.seed.Seeds.fitPercent();
+		Ink.draw(g, Ink.trim(fit < 0 ? "seed known, checking it" : "fits the land: " + fit + " in 100", lk.hand(), (int) w), lk.hand(), x, y - 1, lk.ink());
+		y += 11;
+		link(g, lk, "change the seed...", it, x, y, lk.ink(), mx, my, live, () -> MinecraftClient.getInstance().setScreen(new SettingsScreen(s)));
+
+		// right page: the nearest ones
+		x = rx + pad;
+		title(g, lk, "Nearest", x, py + 15, w);
+		if (!asked && !busy) find();
+		y = py + 35;
+		if (busy && hits.isEmpty()) {
+			Ink.draw(g, "working it out...", it, x, y, lk.faded());
+			return;
+		}
+		if (hits.isEmpty()) {
+			Ink.draw(g, "nothing found nearby", it, x, y, lk.faded());
+			return;
+		}
+		for (var h : hits) {
+			if (y > py + ph - 30) break;
+			if (h.kind() >= 0) SeedLayer.symbol(g, h.kind(), x - 1, y, 12, Quad.alpha(lk.ink(), h.seen() ? 1f : 0.6f));
+			float nx = x + (h.kind() >= 0 ? 15 : 0);
+			double dx = mc.player == null ? 0 : h.x() - mc.player.getX(), dz = mc.player == null ? 0 : h.z() - mc.player.getZ();
+			float nw = link(g, lk, h.name(), body, nx, y, lk.ink(), mx, my, live, () -> s.flyTo(h.x() + 0.5, h.y() == 0 ? 64 : h.y(), h.z() + 0.5, false));
+			if (h.seen()) SeedLayer.symbol(g, dev.pox.poxmap.seed.Kinds.TICK, nx + nw + 3, y - 1, 8, lk.redInk());
+			String sub = ScrollScreen.dist(Math.hypot(dx, dz)) + ", " + SeedLayer.direction(dx, dz) + (h.detail().isEmpty() || h.kind() < 0 ? "" : ", " + h.detail());
+			Ink.draw(g, Ink.trim(sub, lk.small(), (int) (w - 30)), lk.small(), nx, y + 9, lk.faded());
+			link(g, lk, "pin", it, x + w - Ink.width("pin", it), y, lk.ink(), mx, my, live, () -> {
+				putAway(false);
+				var wp = MapScreen.newAtPlayer();
+				wp.name = h.name();
+				wp.x = h.x(); wp.y = h.y() == 0 ? 64 : h.y(); wp.z = h.z();
+				s.place(wp);
+			});
+			y += 21;
+		}
+		Ink.draw(g, "faded: only told by the seed", lk.small(), x, py + ph - 24, lk.faded());
+	}
+
+	private void checkSmall(DrawContext g, Look lk, String text, boolean on, float x, float y, int mx, int my, boolean live, Runnable r) {
+		int c = lk.ink();
+		ScrollScreen.frame(g, x, y + 1, 6, 6, 0.6f, c);
+		if (on) {
+			Quad.fill(g, x + 1f, y + 4f, x + 2f, y + 3.2f, x + 3.2f, y + 5.8f, x + 2.3f, y + 6.5f, c);
+			Quad.fill(g, x + 2.3f, y + 6.5f, x + 3.2f, y + 5.8f, x + 6.6f, y - 0.3f, x + 5.7f, y - 0.9f, c);
+		}
+		link(g, lk, text, lk.small(), x + 9, y, c, mx, my, live, r);
+		if (live) s.hots.add(new ScrollScreen.Hot(x, y, 8, 8, r));
 	}
 }

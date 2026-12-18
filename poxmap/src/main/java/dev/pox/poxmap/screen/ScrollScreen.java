@@ -299,6 +299,13 @@ public class ScrollScreen extends MapScreen {
 				status = p == null ? "" : "x " + (int) Math.floor(p[0]) + "   y " + (int) Math.round(p[1]) + "   z " + (int) Math.floor(p[2]);
 			}
 			if (!status.isEmpty()) Ink.draw(g, status, lk.hand(), geo.mapX + 4, geo.mapY + geo.mapH + 9, Quad.alpha(lk.faded(), 0.9f));
+			// 1.13.0: how well the seed fits the land seen, in pencil on the right
+			if (dev.pox.poxmap.seed.Seeds.seed() != null && Config.get().seedCheck && (Config.get().seedBiomes || Config.get().seedStructures)) {
+				int fit = dev.pox.poxmap.seed.Seeds.fitPercent();
+				String st = fit < 0 ? "seed known - still checking it against the land" : "seed known - fits the land I saw: " + fit + " in 100";
+				int sw = Ink.width(st, lk.hand());
+				Ink.draw(g, st, lk.hand(), geo.mapX + geo.mapW - sw - 4, geo.mapY + geo.mapH + 9, Quad.alpha(lk.faded(), 0.9f));
+			}
 			g.disableScissor();
 		}
 		drawRolls(g, lk, x0, rev, t);
@@ -450,6 +457,12 @@ public class ScrollScreen extends MapScreen {
 		Ink.draw(g, name, hand, px - w / 2 + 6, py - h - 3, lk.ink());
 	}
 
+	/** 1.13.0: biomes and structures from the seed, in ink. */
+	@Override
+	protected void drawSeed(DrawContext g, MapView v, MinecraftClient mc, int mx, int my) {
+		SeedLayer.draw(g, v, look(), mx, my);
+	}
+
 	@Override
 	protected void drawWaypoints(DrawContext g, MapView v, MinecraftClient mc, int mx, int my) {
 		drawModMarks(g, v, mc, mx, my);
@@ -558,6 +571,23 @@ public class ScrollScreen extends MapScreen {
 		if (phase != Phase.OPEN) return;
 		Waypoints.Waypoint hit = view.markerAt(mx, my);
 		Slip s = new Slip(mx, my);
+		dev.pox.poxmap.seed.Seeds.Mark sm = hit == null ? seedAt(mx, my) : null;
+		if (sm != null) {
+			var f = sm.f();
+			int fy = f.y() == 0 ? 64 : f.y();
+			s.item("pin a note here", () -> {
+					Waypoints.Waypoint wp = newAtPlayer();
+					wp.name = sm.name();
+					wp.x = f.x(); wp.y = fy; wp.z = f.z();
+					place(wp);
+				})
+				.item("show me the way", () -> guideTo(sm.name(), f.x(), fy, f.z()))
+				.item("copy the place", () -> copyCoords(f.x(), fy, f.z()))
+				.item("look here", () -> flyTo(f.x() + 0.5, fy, f.z() + 0.5, true));
+			menu = s;
+			sound(SoundEvents.ITEM_BOOK_PAGE_TURN, 1.3f);
+			return;
+		}
 		if (hit != null) {
 			selected = hit;
 			boolean guided = Waypoints.focus == hit;
@@ -652,6 +682,7 @@ public class ScrollScreen extends MapScreen {
 			endEdit(true);
 			return true;
 		}
+		book.typing = false;
 		for (int i = hots.size() - 1; i >= 0; i--) {
 			Hot h = hots.get(i);
 			if (button == 0 && h.over(mx, my)) {
@@ -680,6 +711,13 @@ public class ScrollScreen extends MapScreen {
 
 	@Override
 	public boolean charTyped(char chr, int mods) {
+		if (book.typing && book.shown()) {
+			if (chr >= ' ' && book.biomeText.length() < 30) {
+				book.biomeText.append(chr);
+				book.find();
+			}
+			return true;
+		}
 		if (edit != null) {
 			if (chr >= ' ' && edit.text.length() < 40) edit.text.append(chr);
 			return true;
@@ -690,6 +728,19 @@ public class ScrollScreen extends MapScreen {
 	@Override
 	public boolean keyPressed(int key, int scan, int mods) {
 		if (cutter.active && edit == null && menu == null && cutter.key(key)) return true;
+		if (book.typing && book.shown()) {
+			switch (key) {
+				case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_ESCAPE -> book.typing = false;
+				case GLFW.GLFW_KEY_BACKSPACE -> {
+					if (!book.biomeText.isEmpty()) {
+						book.biomeText.setLength(book.biomeText.length() - 1);
+						book.find();
+					}
+				}
+				default -> { }
+			}
+			return true;
+		}
 		if (edit != null) {
 			switch (key) {
 				case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> endEdit(true);

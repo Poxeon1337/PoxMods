@@ -6,7 +6,9 @@ import dev.pox.poxmap.data.CaveScan;
 import dev.pox.poxmap.data.Capture;
 import dev.pox.poxmap.data.MapStore;
 import dev.pox.poxmap.render.MapRenderer;
+import dev.pox.poxmap.ui.Button;
 import dev.pox.poxmap.ui.Comp;
+import dev.pox.poxmap.ui.TextBox;
 import dev.pox.poxmap.ui.Gfx;
 import dev.pox.poxmap.ui.Icon;
 import dev.pox.poxmap.ui.KScreen;
@@ -60,8 +62,15 @@ public class SettingsScreen extends KScreen {
 		int y2 = two ? y : y1;
 		y2 = waypointPanel(x2, y2, colW) + 8;
 		y2 = worldsPanel(x2, y2, colW) + 8;
+		y2 = seedPanel(x2, y2, colW) + 8;
 		y2 = interfacePanel(x2, y2, colW) + 8;
 		contentH = Math.max(y1, y2) - (top - scrollY);
+	}
+
+	/** Test bench: scroll down to a place and build again. */
+	public void benchScroll(int y) {
+		scrollY = y;
+		rebuild();
 	}
 
 	private Config c() {
@@ -165,6 +174,109 @@ public class SettingsScreen extends KScreen {
 			"A server that sends you to other worlds under the same address (lobby, farm world ...) gets one map per world");
 		cy = label(x, cy, w, "Folder: <game>/poxmap/<server>/<dimension>/<world>");
 		return finish(p, x, y, w, cy + 4);
+	}
+
+	/** 1.13.0: the world's seed, for biomes and structures everywhere. */
+	private int seedPanel(int x, int y, int w) {
+		Panel p = root.add(new Panel("Seed"));
+		int cy = y + 22;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		boolean own = mc.getServer() != null && mc.world != null;
+		if (own) {
+			cy = label(x, cy, w, "Your own world: its seed is known.");
+		} else if (MapStore.current() != null) {
+			Long t = dev.pox.poxmap.seed.Seeds.typed();
+			TextBox box = root.add(new TextBox(this, t == null ? "" : String.valueOf(t), 40));
+			box.placeholder("The seed of this server's world");
+			int bw = 46;
+			box.bounds(x + 8, cy + 1, w - 16 - 2 * (bw + 4), 16);
+			box.onEnter = () -> useSeed(box.text());
+			root.add(new Button("Use", () -> useSeed(box.text())).tip("Use this seed for this server (also a text seed, like the game takes it)"))
+				.bounds(x + w - 8 - 2 * bw - 4, cy, bw, 18);
+			root.add(new Button("Clear", () -> { dev.pox.poxmap.seed.Seeds.setTyped(null); rebuild(); }).tip("Forget the seed for this server"))
+				.bounds(x + w - 8 - bw, cy, bw, 18);
+			cy += 22;
+			cy = note(x, cy, w, "Saved for this server and world only. Without a seed nothing of this is shown.");
+			cy = sw(x, cy, w, "Take the seed from other mods", () -> c().seedFromMods, v -> c().seedFromMods = v,
+				"If another mod already knows the seed of this world, it is used when none is typed in");
+		} else {
+			cy = label(x, cy, w, "Join a world to set its seed.");
+		}
+		root.add(new LiveText(this::seedState, this::seedColor)).bounds(x + 8, cy, w - 16, 10);
+		cy += 14;
+		cy = sw(x, cy, w, "Biomes on the map", () -> c().seedBiomes, v -> c().seedBiomes = v, "Biome names (and colours in the plain window) everywhere");
+		cy = choice(x, cy, w, "Biome look", new String[] {"Names", "Colours", "Both"}, () -> c().seedBiomeLook, v -> c().seedBiomeLook = v,
+			"Plain window: names on the map, colours under it, or both.\nThe scroll draws biomes in ink (patterns and names).");
+		cy = sw(x, cy, w, "Structures on the map", () -> c().seedStructures, v -> c().seedStructures = v,
+			"Where villages, temples, monuments, strongholds ... start");
+		cy = note(x, cy, w, "Worked out in the background from the seed, the way the game does it (also with the world "
+			+ "generation of your installed mods). Load: processor low (short bursts when you look at a new area), disk none, graphics low.");
+		cy = sw(x, cy, w, "Check against the real world", () -> c().seedCheck, v -> c().seedCheck = v,
+			"Compares the biomes the server sends with the ones from the seed");
+		cy = note(x, cy, w, "Mods or data packs only on the server, or other settings there, can make the world differ "
+			+ "from the seed - the check shows how well it fits.");
+		return finish(p, x, y, w, cy + 4);
+	}
+
+	private void useSeed(String text) {
+		String t = text == null ? "" : text.trim();
+		if (t.isEmpty()) {
+			dev.pox.poxmap.seed.Seeds.setTyped(null);
+		} else {
+			long v;
+			try {
+				v = Long.parseLong(t);
+			} catch (NumberFormatException e) {
+				v = t.hashCode();   // a text seed, as the game turns it into a number
+			}
+			dev.pox.poxmap.seed.Seeds.setTyped(v);
+			dev.pox.poxmap.seed.Seeds.ready();
+		}
+		rebuild();
+	}
+
+	private String seedState() {
+		Long seed = dev.pox.poxmap.seed.Seeds.seed();
+		if (seed == null) return "No seed.";
+		String st = dev.pox.poxmap.seed.Seeds.state();
+		if (!st.isEmpty()) return st;
+		var src = dev.pox.poxmap.seed.Seeds.source();
+		String from = switch (src) {
+			case OWN_WORLD -> "Own world";
+			case FROM_MOD -> "From another mod";
+			default -> "Typed in";
+		};
+		Boolean hash = src == dev.pox.poxmap.seed.Seeds.Source.OWN_WORLD ? null : dev.pox.poxmap.seed.Seeds.fitsHash(seed);
+		if (Boolean.FALSE.equals(hash)) return from + ": does not match the server's seed hash (wrong seed, or the server hides it)";
+		int fit = dev.pox.poxmap.seed.Seeds.fitPercent();
+		if (fit < 0) return from + ": " + seed + " - checking against the world...";
+		return from + ": fits this world " + fit + "% (" + dev.pox.poxmap.seed.Seeds.checked() + " chunks checked)";
+	}
+
+	private int seedColor() {
+		Long seed = dev.pox.poxmap.seed.Seeds.seed();
+		if (seed == null) return Theme.TEXT_MUTED;
+		var src = dev.pox.poxmap.seed.Seeds.source();
+		if (src != dev.pox.poxmap.seed.Seeds.Source.OWN_WORLD && Boolean.FALSE.equals(dev.pox.poxmap.seed.Seeds.fitsHash(seed))) return Theme.CONFLICT;
+		int fit = dev.pox.poxmap.seed.Seeds.fitPercent();
+		if (fit < 0) return Theme.TEXT_DIM;
+		return fit >= 90 ? Theme.GOOD : Theme.CONFLICT;
+	}
+
+	/** A line of text that is asked for every frame. */
+	private static final class LiveText extends dev.pox.poxmap.ui.Comp {
+		final java.util.function.Supplier<String> text;
+		final java.util.function.IntSupplier color;
+
+		LiveText(java.util.function.Supplier<String> text, java.util.function.IntSupplier color) {
+			this.text = text;
+			this.color = color;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			Gfx.text(g, Gfx.trim(text.get(), w), x, y + 1, color.getAsInt());
+		}
 	}
 
 	private int interfacePanel(int x, int y, int w) {

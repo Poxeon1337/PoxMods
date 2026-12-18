@@ -46,6 +46,18 @@ public final class Config {
 	 * windows, overhangs ...) and drawn with the real block models near the middle of the map.
 	 */
 	public boolean recordDetail = true;
+	/** 1.13.0 seed: take a seed another mod knows for this world. */
+	public boolean seedFromMods = true;
+	/** Biomes from the seed on the map. */
+	public boolean seedBiomes = true;
+	/** How biomes are shown on the plain map: 0 names, 1 colours, 2 both. */
+	public int seedBiomeLook = 2;
+	/** Structures from the seed on the map. */
+	public boolean seedStructures = true;
+	/** Compare the biomes the server sends with the ones worked out from the seed. */
+	public boolean seedCheck = true;
+	/** Structure kinds chosen in the search (names). */
+	public java.util.List<String> seedFind = new java.util.ArrayList<>(java.util.List.of("Village"));
 	/** How far from the middle of the map blocks are drawn one by one: 0 off, 1 small, 2 medium, 3 large, 4 huge. */
 	public int detailRange = 2;
 	/** Glass is see-through on the map (colour look and ink map): what is under or behind it is shown. */
@@ -145,6 +157,8 @@ public final class Config {
 		style = Math.max(-1, Math.min(1, style));
 		look = Math.max(0, Math.min(2, look));
 		detailRange = Math.max(0, Math.min(4, detailRange));
+		seedBiomeLook = Math.max(0, Math.min(2, seedBiomeLook));
+		if (seedFind == null) seedFind = new java.util.ArrayList<>(java.util.List.of("Village"));
 		scrollSpeed = Math.max(0.5f, Math.min(2f, scrollSpeed));
 		detail = Math.max(0, Math.min(2, detail));
 		memoryMb = Math.max(16, Math.min(512, memoryMb));

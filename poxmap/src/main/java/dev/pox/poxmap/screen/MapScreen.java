@@ -165,11 +165,27 @@ public class MapScreen extends KScreen {
 		if (Config.get().style < 0) openPopup(stylePopup(true));
 	}
 
+	/** 1.13.0: the side panel shows the search for places from the seed instead of the waypoints. */
+	static boolean findTab;
+	/** Search: structures (false) or biomes (true), the text, the last results. */
+	static boolean findBiomes;
+	static String findText = "";
+	private static List<dev.pox.poxmap.seed.Seeds.Hit> findHits = new ArrayList<>();
+	private static boolean findBusy;
+	private ListView findList;
+
 	private void buildSide(int top, int bottom) {
 		root.add(new SideBack()).bounds(0, top, SIDE_W, bottom - top);
 		int x = 4, w = SIDE_W - 8, y = top + 6;
-		root.add(new Header("Waypoints")).bounds(x, y, w, 12);
-		y += 14;
+		int tw = (w - 4) / 2;
+		root.add(new Button("Waypoints", () -> { findTab = false; rebuild(); }).activeWhen(() -> !findTab)).bounds(x, y, tw, 16);
+		root.add(new Button("Find", () -> { findTab = true; rebuild(); }).activeWhen(() -> findTab)
+			.tip("Biomes and structures worked out from the world's seed")).bounds(x + tw + 4, y, w - tw - 4, 16);
+		y += 20;
+		if (findTab) {
+			buildFind(x, y, w, bottom);
+			return;
+		}
 		int listH = Math.max(40, (bottom - top) - 14 - 6 - 20 - 6 - 104);
 		list = root.add(new ListView());
 		list.bounds(x, y, w, listH);
@@ -206,6 +222,100 @@ public class MapScreen extends KScreen {
 		root.add(new Button("From above", () -> { want.pitch = MAX_PITCH; }).tip("Look straight down")).bounds(x, y, hw, 18);
 		root.add(new Button("Angled", () -> { want.pitch = Math.toRadians(Config.get().startPitch < 80 ? Config.get().startPitch : 55); })
 			.tip("Look at the ground at an angle")).bounds(x + hw + 4, y, w - hw - 4, 18);
+	}
+
+	private void buildFind(int x, int y, int w, int bottom) {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (dev.pox.poxmap.seed.Seeds.seed() == null) {
+			root.add(new Header("No seed")).bounds(x, y, w, 12);
+			y += 16;
+			for (String l : new String[] {"The seed of this world", "is not known. Type it in", "the settings to see", "biomes and structures."}) {
+				root.add(new dev.pox.poxmap.ui.Panel.Text(l, Theme.TEXT_DIM)).bounds(x, y, w, 10);
+				y += 11;
+			}
+			y += 6;
+			root.add(new Button("Settings", () -> client.setScreen(new SettingsScreen(this))).withIcon(Icon.GEAR)).bounds(x, y, w, 18);
+			return;
+		}
+		dev.pox.poxmap.ui.TextBox box = root.add(new dev.pox.poxmap.ui.TextBox(this, findText, 40));
+		box.placeholder(findBiomes ? "Biome, e.g. cherry" : "Name, e.g. village (empty: all)");
+		box.onChange(t -> { findText = t; runFind(); });
+		box.bounds(x, y, w, 16);
+		y += 20;
+		int hw = (w - 4) / 2;
+		root.add(new Button("Structures", () -> { findBiomes = false; findHits = new ArrayList<>(); rebuild(); runFind(); })
+			.activeWhen(() -> !findBiomes)).bounds(x, y, hw, 16);
+		root.add(new Button("Biomes", () -> { findBiomes = true; findHits = new ArrayList<>(); rebuild(); runFind(); })
+			.activeWhen(() -> findBiomes)).bounds(x + hw + 4, y, w - hw - 4, 16);
+		y += 20;
+		root.add(new Header("Nearest")).bounds(x, y, w, 12);
+		y += 14;
+		int listH = Math.max(40, bottom - y - 6 - 22 - 18 - 22 - 22);
+		findList = root.add(new ListView());
+		findList.rowH = 22;
+		findList.bounds(x, y, w, listH);
+		findList.emptyText = findBusy ? "Working it out..." : dev.pox.poxmap.seed.Seeds.ready() == null ? dev.pox.poxmap.seed.Seeds.state() : "Nothing found nearby";
+		findList.onSelect = r -> { if (r.data instanceof dev.pox.poxmap.seed.Seeds.Hit h) flyTo(h.x() + 0.5, h.y(), h.z() + 0.5, false); };
+		findList.onActivate = r -> { if (r.data instanceof dev.pox.poxmap.seed.Seeds.Hit h) newWaypointAt(h); };
+		fillFind();
+		y += listH + 4;
+		root.add(new Button("Show", () -> { var r = findList.selectedRow(); if (r != null && r.data instanceof dev.pox.poxmap.seed.Seeds.Hit h) flyTo(h.x() + 0.5, h.y(), h.z() + 0.5, false); })
+			.enabledWhen(() -> findList.selectedRow() != null)).bounds(x, y, hw, 18);
+		root.add(new Button("+ Waypoint", () -> { var r = findList.selectedRow(); if (r != null && r.data instanceof dev.pox.poxmap.seed.Seeds.Hit h) newWaypointAt(h); })
+			.enabledWhen(() -> findList.selectedRow() != null)).bounds(x + hw + 4, y, w - hw - 4, 18);
+		y += 24;
+		root.add(new Header("On the map")).bounds(x, y, w, 12);
+		y += 14;
+		root.add(new Button("Biomes", () -> { Config.get().seedBiomes = !Config.get().seedBiomes; Config.get().save(); })
+			.activeWhen(() -> Config.get().seedBiomes).tip("Biome names and colours from the seed")).bounds(x, y, hw, 18);
+		root.add(new Button("Structures", () -> { Config.get().seedStructures = !Config.get().seedStructures; Config.get().save(); })
+			.activeWhen(() -> Config.get().seedStructures).tip("Where structures start, from the seed")).bounds(x + hw + 4, y, w - hw - 4, 18);
+		if (findHits.isEmpty() && !findBusy) runFind();
+	}
+
+	private void newWaypointAt(dev.pox.poxmap.seed.Seeds.Hit h) {
+		Waypoints.Waypoint wp = newAtPlayer();
+		wp.name = h.name();
+		wp.x = h.x(); wp.y = h.y() == 0 ? 64 : h.y(); wp.z = h.z();
+		openPopup(new WaypointPopup(this, wp, true));
+	}
+
+	/** Searches around the player (or the map's middle when there is no player). */
+	void runFind() {
+		MinecraftClient mc = MinecraftClient.getInstance();
+		if (mc.world == null || dev.pox.poxmap.seed.Seeds.ready() == null) return;
+		String dim = mc.world.getRegistryKey().getValue().toString();
+		int px = mc.player == null ? (int) cam.tx : mc.player.getBlockX(), pz = mc.player == null ? (int) cam.tz : mc.player.getBlockZ();
+		findBusy = true;
+		String text = findText.trim().toLowerCase(Locale.ROOT);
+		if (findBiomes) {
+			if (text.isEmpty()) { findBusy = false; findHits = new ArrayList<>(); fillFind(); return; }
+			dev.pox.poxmap.seed.Seeds.findBiome(dim, text, px, pz, 4000, 12, hits -> { findBusy = false; findHits = hits; fillFind(); });
+		} else {
+			java.util.Set<String> names = new java.util.HashSet<>();
+			for (String n : dev.pox.poxmap.seed.Seeds.structureNames(dim)) if (text.isEmpty() || n.toLowerCase(Locale.ROOT).contains(text)) names.add(n);
+			if (names.isEmpty()) { findBusy = false; findHits = new ArrayList<>(); fillFind(); return; }
+			dev.pox.poxmap.seed.Seeds.findStructures(dim, names, px, pz, 3000, 30, hits -> { findBusy = false; findHits = hits; fillFind(); });
+		}
+	}
+
+	private void fillFind() {
+		if (findList == null) return;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		List<ListView.Row> rows = new ArrayList<>();
+		for (var h : findHits) {
+			double dx = mc.player == null ? 0 : h.x() - mc.player.getX(), dz = mc.player == null ? 0 : h.z() - mc.player.getZ();
+			double d = Math.hypot(dx, dz);
+			String dist = (d >= 1000 ? String.format(Locale.ROOT, "%.1fk", d / 1000) : String.valueOf((int) d)) + " " + SeedLayer.shortDirection(dx, dz);
+			String sub = h.kind() < 0 ? "biome" : (h.detail().isEmpty() ? "" : h.detail() + " - ") + (h.seen() ? "been there" : "from the seed");
+			int kind = h.kind();
+			ListView.Row r = new ListView.Row(h.name()).sub(sub).right(dist).data(h)
+				.color(h.seen() ? Theme.GOOD : Theme.TEXT);
+			if (kind >= 0) r.icon((g, ix, iy, size) -> SeedLayer.symbol(g, kind, ix, iy, size, 0xFFFFFFFF));
+			rows.add(r);
+		}
+		findList.setRows(rows);
+		findList.emptyText = findBusy ? "Working it out..." : "Nothing found nearby";
 	}
 
 	void setCaves(boolean on) {
@@ -297,6 +407,22 @@ public class MapScreen extends KScreen {
 	public void openContextMenu(int mx, int my) {
 		Waypoints.Waypoint hit = view.markerAt(mx, my);
 		dev.pox.poxmap.ui.Menu m = new dev.pox.poxmap.ui.Menu(mx, my);
+		dev.pox.poxmap.seed.Seeds.Mark sm = hit == null ? seedAt(mx, my) : null;
+		if (sm != null) {
+			var f = sm.f();
+			int fy = f.y() == 0 ? 64 : f.y();
+			m.item("New waypoint here...", null, () -> {
+					Waypoints.Waypoint wp = newAtPlayer();
+					wp.name = sm.name();
+					wp.x = f.x(); wp.y = fy; wp.z = f.z();
+					openPopup(new WaypointPopup(this, wp, true));
+				})
+				.item("Guide me there", null, () -> guideTo(sm.name(), f.x(), fy, f.z()))
+				.item("Copy coordinates", null, () -> copyCoords(f.x(), fy, f.z()))
+				.item("Center here", null, () -> flyTo(f.x() + 0.5, fy, f.z() + 0.5, true));
+			openPopup(m);
+			return;
+		}
 		if (hit != null) {
 			selected = hit;
 			fillList();
@@ -616,6 +742,17 @@ public class MapScreen extends KScreen {
 			return new double[] {x + w / 2.0 + v.x, y + h / 2.0 + v.y, v.z};
 		}
 
+		/** GUI point -> world point (x, z) on the flat plane at height {@code py}, or null. */
+		double[] onPlane(double mx, double my, double py) {
+			Matrix4f inv = rotation().invert();
+			double vx = mx - (x + w / 2.0), vy = my - (y + h / 2.0);
+			Vector3f o = inv.transformPosition(new Vector3f((float) vx, (float) vy, 0f));
+			Vector3f dir = inv.transformDirection(new Vector3f(0, 0, 1)).normalize();
+			if (Math.abs(dir.y) < 1e-4) return null;
+			double t = ((py - cam.ty) - o.y) / dir.y;
+			return new double[] {cam.tx + o.x + dir.x * t, cam.tz + o.z + dir.z * t};
+		}
+
 		/** GUI point -> world point on the map surface (or the cut plane in the cave layer), or null. */
 		double[] pick(double mx, double my) {
 			MapStore store = MapStore.current();
@@ -676,6 +813,10 @@ public class MapScreen extends KScreen {
 			try {
 				MapRenderer.draw(store, mv, proj, ox, oz, cam.tx, cam.tz, radius, lod, caves, cut);
 				if (!caves) dev.pox.poxmap.render.Entities.draw(store, mv, proj, ox, oz, cam.tx, cam.tz, Math.min(radius, half + 32), cam.ppb);
+				// 1.13.0: biome colours from the seed as a sheet under the land (not in ink: the scroll draws patterns)
+				Config sc = Config.get();
+				if (!ink && !caves && sc.seedBiomes && sc.seedBiomeLook != 0 && dev.pox.poxmap.seed.Seeds.active())
+					dev.pox.poxmap.render.SeedPlane.draw(mc.world.getRegistryKey().getValue().toString(), mv, proj, ox, oz, cam.tx, cam.tz, half + 64, 205);
 			} finally {
 				RenderSystem.enableCull();
 				RenderSystem.enableBlend();
@@ -688,6 +829,7 @@ public class MapScreen extends KScreen {
 			double fadeA = fade <= 0 ? 0 : fade <= 1 ? fade : 2 - fade;
 			if (inked) dev.pox.poxmap.scroll.InkPass.end(g, x, y, w, h, inkPixel(), (float) (1 - Math.max(0, Math.min(1, fadeA))));
 			if (cutter.wantsCapture()) cutter.capture(g, this);
+			drawSeed(g, this, mc, mx, my);
 			drawWaypoints(g, this, mc, mx, my);
 			g.disableScissor();
 			if (!ink && fade > 0) {
@@ -748,6 +890,11 @@ public class MapScreen extends KScreen {
 				boolean dbl = now - lastClick < 300;
 				lastClick = now;
 				Waypoints.Waypoint hit = markerAt(mx, my);
+				if (hit == null && seedAt(mx, my) != null) {
+					dragging = false;
+					openContextMenu((int) mx, (int) my);
+					return true;
+				}
 				if (hit != null) {
 					selected = hit;
 					if (dbl) openPopup(new WaypointPopup(MapScreen.this, hit, false));
@@ -838,6 +985,30 @@ public class MapScreen extends KScreen {
 		Gfx.textCentered(g, "No map here yet", v.x + v.w / 2, v.y + v.h / 2 - 4, Theme.TEXT_MUTED);
 	}
 
+	/** 1.13.0: biomes and structures from the seed (plain look: names and plates). */
+	protected void drawSeed(DrawContext g, MapView v, MinecraftClient mc, int mx, int my) {
+		SeedLayer.draw(g, v, null, mx, my);
+	}
+
+	/** The structure from the seed under the mouse, or null. */
+	dev.pox.poxmap.seed.Seeds.Mark seedAt(double mx, double my) {
+		var h = SeedLayer.hover;
+		if (h == null) return null;
+		double dx = SeedLayer.hoverX - mx, dy = SeedLayer.hoverY - my;
+		return dx * dx + dy * dy <= 12 * 12 ? h : null;
+	}
+
+	/** A waypoint for a place from the seed, and the guide towards it. */
+	void guideTo(String name, int x, int y, int z) {
+		Waypoints.Waypoint wp = newAtPlayer();
+		wp.name = name;
+		wp.x = x; wp.y = y; wp.z = z;
+		Waypoints.add(wp);
+		Waypoints.focus = wp;
+		selected = wp;
+		fillList();
+	}
+
 	/** Waypoint marks and the player on the map. */
 	protected void drawWaypoints(DrawContext g, MapView v, MinecraftClient mc, int mx, int my) {
 		drawModMarks(g, v, mc, mx, my);
@@ -919,6 +1090,11 @@ public class MapScreen extends KScreen {
 		Gfx.text(g, Gfx.trim(left, width / 2), 6, y0 + 4, Theme.TEXT_DIM);
 		if (store != null) {
 			String r = String.format(Locale.ROOT, "%,d chunks", store.chunkTotal()) + (caves ? "  -  caves up to Y " + cut : "");
+			// 1.13.0: how well the seed fits the real world
+			if (dev.pox.poxmap.seed.Seeds.seed() != null && Config.get().seedCheck) {
+				int fit = dev.pox.poxmap.seed.Seeds.fitPercent();
+				r = (fit < 0 ? "Seed: checking..." : "Seed fits " + fit + "% (" + dev.pox.poxmap.seed.Seeds.checked() + " checked)") + "  -  " + r;
+			}
 			Gfx.textRight(g, r, width - 6, y0 + 4, Theme.GOOD);
 		}
 		cutter.draw(g, mx, my, null);
@@ -968,6 +1144,11 @@ public class MapScreen extends KScreen {
 	/** Test bench: -1 not cutting, 0 marking, 1 / 2 cutting. */
 	public int benchCutPhase() {
 		return cutter.benchPhase();
+	}
+
+	/** Test bench: the side panel shows the search (Find) or the waypoints. */
+	public static void benchFind(boolean on) {
+		findTab = on;
 	}
 
 	/** Test bench: the map view's place (x, y, w, h). */

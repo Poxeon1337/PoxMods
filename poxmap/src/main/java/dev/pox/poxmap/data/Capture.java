@@ -55,6 +55,7 @@ public final class Capture {
 		stateIds.clear();
 		stateIdsFor = null;
 		Shell.reset();
+		dev.pox.poxmap.seed.Seeds.reset();
 	}
 
 	public static void enqueue(int cx, int cz) {
@@ -107,6 +108,16 @@ public final class Capture {
 				if (!ceiling && surface(w, chunk, store, r, cx, cz)) store.changed(cx, cz);
 				// 1.12.0: the building details of the chunk (unchanged sections are skipped by their fingerprint)
 				if (dev.pox.poxmap.Config.get().recordDetail && (!ceiling || full)) Shell.enqueueChunk(chunk, r.get(cx & 31, cz & 31));
+				// 1.13.0: the real biome against the one worked out from the seed
+				if (!ceiling && dev.pox.poxmap.Config.get().seedCheck) {
+					MapChunk md = r.get(cx & 31, cz & 31);
+					short hh = md == null ? MapChunk.NONE : md.height[8 * 16 + 8];
+					if (hh != MapChunk.NONE) {
+						int bx = (cx << 4) + 8, bz = (cz << 4) + 8;
+						String real = w.getBiome(new net.minecraft.util.math.BlockPos(bx, hh, bz)).getKey().map(rk -> rk.getValue().toString()).orElse("?");
+						dev.pox.poxmap.seed.Seeds.observe(w.getRegistryKey().getValue().toString(), bx, hh, bz, real);
+					}
+				}
 				// 1.9.8: a part waits only once; unchanged parts are skipped by their fingerprint (see unchanged)
 				if (full) for (int si = 0; si < chunk.getSectionArray().length; si++)
 					if (!chunk.getSectionArray()[si].isEmpty()) for (int part = 0; part < 4; part++) addSection(k, si, part);
