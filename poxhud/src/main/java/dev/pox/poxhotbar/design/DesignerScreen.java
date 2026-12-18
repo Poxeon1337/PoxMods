@@ -781,6 +781,62 @@ public class DesignerScreen extends KScreen {
 			items.add(new Note("The layout is in the settings\n(Cobblemon party)."));
 		} else {
 			items.add("Inventory & chests");
+			// 2.13.3 (owner 2026-12-18: "too complicated"): a background for the whole window first, then the item
+			// slots; picking either makes the window design own (and switches window styles on) by itself
+			Design.Windows w0 = d == null ? null : d.windows;
+			String bgType = w0 == null || w0.background == null ? "design" : w0.background.type;
+			String[] bgT = {"design", "colour", "gradient", "image"};
+			items.add(new Choice("Background", new String[] {"Style", "Colour", "Gradient", "Picture"}, () -> Math.max(0, idx(bgT, bgType)), v -> {
+				Design.Windows w = ownWindows();
+				if (w.background == null) w.background = windowBg();
+				if ("design".equals(w.background.type) && v > 0) {
+					// first own background: no frame line, round corners, solid (the older default had a frame)
+					Design.Bg fresh = windowBg();
+					fresh.color = w.background.color;
+					fresh.color2 = w.background.color2;
+					fresh.image = w.background.image;
+					w.background = fresh;
+				}
+				w.background.type = bgT[v];
+				commit();
+				rebuild();
+			}).desc("Style: the style's own plate\nColour / Gradient / Picture: replaces the plate\n(rim, slots and texts stay; GIFs move)"));
+			if (w0 != null && w0.background != null && !"design".equals(w0.background.type)) {
+				Design.Bg bg = w0.background;
+				switch (bg.type) {
+					case "colour" -> items.add(colour("Colour", () -> bg.color, v -> bg.color = v));
+					case "gradient" -> {
+						items.add(colour("Top", () -> bg.color, v -> bg.color = v));
+						items.add(colour("Bottom", () -> bg.color2, v -> bg.color2 = v));
+					}
+					default -> {
+						List<String> files = Art.backgroundFiles();
+						if (files.isEmpty()) items.add(new Note("No pictures yet: put PNG or GIF\nfiles into the backgrounds folder."));
+						else {
+							String[] names = files.toArray(new String[0]);
+							if (!files.contains(bg.image)) bg.image = names[0];
+							items.add(new Choice("Picture", names, () -> Math.max(0, files.indexOf(bg.image)), v -> { bg.image = names[v]; commit(); }));
+						}
+						items.add(new Choice("Fit", FIT_NAMES, () -> idx(FITS, bg.fit), v -> { bg.fit = FITS[v]; commit(); }));
+						items.add(colour("Tint", () -> bg.tint, v -> bg.tint = v));
+						items.add(new Comp[] {new Button("Open folder", () -> open(Design.backgrounds())).withIcon(Icon.FOLDER).tip("Open folder\nPNG or GIF backgrounds (also used by the panels)")});
+					}
+				}
+				items.add(slider("Opacity", 0, 100, 5, () -> bg.opacity, v -> bg.opacity = (int) Math.round(v), "%"));
+				items.add(new Choice("Corners", CORNER_NAMES, () -> idx(CORNERS, bg.corners), v -> { bg.corners = CORNERS[v]; commit(); rebuild(); }));
+				if ("round".equals(bg.corners)) items.add(slider("Rounding", 1, 12, 1, () -> bg.radius, v -> bg.radius = (int) Math.round(v), " px"));
+			}
+			items.add("Item slots");
+			items.add(new Choice("Slots", new String[] {"Style", "Like hotbar", "Own"}, () -> w0 == null ? 0 : w0.slots != null ? 2 : w0.ownSlots ? 1 : 0, v -> {
+				Design.Windows w = ownWindows();
+				w.ownSlots = v == 1;
+				Design dd = d();
+				w.slots = v == 2 ? (dd != null && dd.slots != null ? copySlots(dd.slots) : new Design.Slots()) : null;
+				commit();
+				rebuild();
+			}).desc("Style: the style's sockets\nLike hotbar: the Slots of the Parts tab\nOwn: shape, colours, border, picture just for windows"));
+			if (w0 != null && w0.slots != null) slotEditor(items, d, w0.slots);
+			items.add("Window style");
 			String[] ids = new String[PoxHud.STYLE_IDS.length + 2], names = new String[ids.length];
 			ids[0] = "off"; names[0] = "Off";
 			ids[1] = "hotbar"; names[1] = "Same as hotbar";
@@ -793,50 +849,55 @@ public class DesignerScreen extends KScreen {
 				Config.save();
 				Design.windowsChanged();
 			}).desc("Vanilla windows (inventory, chests, furnaces ...)\nin a hotbar style"));
-			items.add(new Choice("Look", new String[] {"Design", "Custom"}, () -> d != null && d.windows != null ? 1 : 0, v -> {
-				Design dd = v == 1 ? edit() : d();
-				if (dd != null) dd.windows = v == 1 ? new Design.Windows() : null;
-				commit();
-				rebuild();
-			}).desc("Design: the style's colours\nCustom: everything your own"));
 			if (d != null && d.windows != null) {
 				Design.Windows w = d.windows;
-				items.add("Plate");
-				items.add(colour("Top", () -> w.plateTop, v -> w.plateTop = v));
-				items.add(colour("Bottom", () -> w.plateBottom, v -> w.plateBottom = v));
-				items.add(slider("Plate solid", 0, 100, 5, () -> w.opacity, v -> w.opacity = (int) Math.round(v), "%"));
-				items.add(sw("Pattern", "Keep the style's pattern on the plate", () -> w.pattern, v -> w.pattern = v));
-				if (w.background == null) {
-					w.background = new Design.Bg();
-					w.background.type = "design";
+				if (w.background == null || "design".equals(w.background.type)) {
+					items.add("Plate");
+					items.add(colour("Top", () -> w.plateTop, v -> w.plateTop = v));
+					items.add(colour("Bottom", () -> w.plateBottom, v -> w.plateBottom = v));
+					items.add(slider("Opacity", 0, 100, 5, () -> w.opacity, v -> w.opacity = (int) Math.round(v), "%"));
+					items.add(sw("Pattern", "Keep the style's pattern on the plate", () -> w.pattern, v -> w.pattern = v));
 				}
-				items.add("Behind the window");
-				bgEditor(items, w.background, true);
-				items.add(new Note("Lower \"Plate solid\" to see it.\nGIFs move here."));
 				items.add("Wells and lists");
-				items.add(slider("Solid", 0, 100, 5, () -> w.darkOpacity, v -> w.darkOpacity = (int) Math.round(v), "%"));
+				items.add(slider("Opacity", 0, 100, 5, () -> w.darkOpacity, v -> w.darkOpacity = (int) Math.round(v), "%"));
 				items.add(sw("Own colour", "Own colour for slot wells, lists and text fields", () -> w.well != 0, v -> { w.well = v ? 0xE0100C1C : 0; rebuild(); }));
 				if (w.well != 0) items.add(colour("Colour", () -> w.well, v -> w.well = v == 0 ? 0x01000000 : v));
 				items.add("Rim and text");
 				items.add(colour("Rim light", () -> w.rimLight, v -> w.rimLight = v));
 				items.add(colour("Rim dark", () -> w.rimDark, v -> w.rimDark = v));
-				items.add(slider("Rim solid", 0, 100, 5, () -> w.rimOpacity, v -> w.rimOpacity = (int) Math.round(v), "%"));
+				items.add(slider("Rim opacity", 0, 100, 5, () -> w.rimOpacity, v -> w.rimOpacity = (int) Math.round(v), "%"));
 				items.add(colour("Labels", () -> w.label, v -> w.label = v));
-				items.add("Item slots");
-				int slotMode = w.slots != null ? 2 : w.ownSlots ? 1 : 0;
-				items.add(new Choice("Slots", new String[] {"Style", "Like hotbar", "Own"}, () -> w.slots != null ? 2 : w.ownSlots ? 1 : 0, v -> {
-					w.ownSlots = v == 1;
-					w.slots = v == 2 ? (d.slots != null ? copySlots(d.slots) : new Design.Slots()) : null;
-					commit();
-					rebuild();
-				}).desc("Style: the style's sockets\nLike hotbar: the Slots of the Parts tab\nOwn: shape, colours, picture just for windows"));
-				if (slotMode == 2) slotEditor(items, d, w.slots);
+				items.add(new Comp[] {new Button("Reset windows", () -> { Design dd = edit(); dd.windows = null; commit(); rebuild(); })
+					.tip("Reset windows\nBack to the window style's own look")});
 			}
 			items.add(sw("Emblem", "The style's health symbol on the window rim", () -> Config.screenEmblem, v -> { Config.screenEmblem = v; Config.save(); }));
 			items.add("Preview");
 			items.add(new Choice("Shows", WIN_PREVIEW_NAMES, () -> winPreview, v -> { winPreview = v; }));
 		}
 		layout(rightBox(), items);
+	}
+
+	/** the design's own window part, made when missing; window styles switched on when they are off */
+	private Design.Windows ownWindows() {
+		Design dd = edit();
+		if (dd.windows == null) dd.windows = new Design.Windows();
+		if (Config.screenStyle == null || Config.screenStyle.equals("off")) {
+			Config.screenStyle = "hotbar";
+			Config.save();
+		}
+		return dd.windows;
+	}
+
+	/** a window background: no frame, round corners, solid */
+	static Design.Bg windowBg() {
+		Design.Bg b = new Design.Bg();
+		b.type = "design";
+		b.frame = "none";
+		b.corners = "round";
+		b.radius = 4;
+		b.opacity = 100;
+		b.fit = "cover";
+		return b;
 	}
 
 	private void drawWindow(DrawContext g, int x0, int y0, int w, int h) {
@@ -872,6 +933,12 @@ public class DesignerScreen extends KScreen {
 		float sc = Math.min(1.5f, Math.min((w - 16) / (float) pw, (h - 24) / (float) ph));
 		float dw = pw * sc, dh = ph * sc;
 		float px = x0 + (w - dw) / 2f, py = y0 + (h - dh) / 2f;
+		// the window's own background under it, as in the game (2.13.3)
+		Design dw0 = d();
+		if (dw0 != null && dw0.windows != null && dw0.windows.background != null && !"design".equals(dw0.windows.background.type)) {
+			// in screen px (pictures are cut with a scissor, which does not follow a scaled matrix)
+			Skin.fill(g, dw0.windows.background, Math.round(px), Math.round(py), Math.round(dw), Math.round(dh));
+		}
 		dev.pox.poxhotbar.Tint.draw(g, t, 0xFFFFFFFF, px, py, dw, dh, 0, 0, pw * k, ph * k);
 		// 2.12.3 (owner 2026-12-17): the window's texts where the game writes them, in the label colour
 		int lc = dev.pox.poxhotbar.skin.ScreenSkins.previewLabel();

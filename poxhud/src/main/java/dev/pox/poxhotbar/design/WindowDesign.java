@@ -27,6 +27,13 @@ public final class WindowDesign {
 			p.tile = null;
 			p.tileW = p.tileH = 0;
 		}
+		// own background (2.13.3): it replaces the plate, so the plate is left clear (the background is drawn behind)
+		if (w.background != null && !"design".equals(w.background.type) && !"none".equals(w.background.type)) {
+			p.plateTop = p.plateTop & 0x00FFFFFF;
+			p.plateBottom = p.plateBottom & 0x00FFFFFF;
+			p.tile = null;
+			p.tileW = p.tileH = 0;
+		}
 		Design.Slots s = w.slots != null ? w.slots : w.ownSlots ? d.slots : null;
 		if (s != null) socket(p, d, s);
 	}
