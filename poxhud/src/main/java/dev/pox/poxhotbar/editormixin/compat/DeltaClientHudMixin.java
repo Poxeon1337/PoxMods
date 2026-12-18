@@ -9,9 +9,11 @@ import org.spongepowered.asm.mixin.Pseudo;
  * class, which then gives every part drawn in such a listener its own "Move HUD" element
  * ({@code EditorMixinPlugin.splitListenerCalls}). Its excavation HUD draws two parts (the stability bar at the top,
  * the find card at the bottom) from one method: those become parts too (2.13.2). Only applies when that mod is
- * installed.
+ * installed. The adventure HUD (2.13.4) likewise: right panel (with its luck tip), left panel (modifiers, with their
+ * tips), banner, particles, vignette.
  */
 @Pseudo
-@Mixin(targets = {"com.symstudios.deltaclient.DeltaClient", "dev.delta.deltamod.client.excavation.ExcavationHud"}, remap = false)
+@Mixin(targets = {"com.symstudios.deltaclient.DeltaClient", "dev.delta.deltamod.client.excavation.ExcavationHud",
+	"com.symstudios.deltaclient.gui.adventure.AdventureHudRenderer"}, remap = false)
 public abstract class DeltaClientHudMixin {
 }

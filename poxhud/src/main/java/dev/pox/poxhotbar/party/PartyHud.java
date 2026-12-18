@@ -307,18 +307,21 @@ public final class PartyHud {
 		dev.pox.poxhotbar.design.Design.Party own0 = dsg0 == null ? null : dsg0.party;
 		float dim = selected || (own0 != null && !own0.dimOthers) ? 1f : 0.72f;
 		int dimCol = 0xFF000000 | Math.round(dim * 255) * 0x010101;
-		if (own0 != null && own0.background != null) {
+		if (own0 != null && own0.background != null && "image".equals(own0.background.type)) {
 			// 2.12.3: in the tile's own rounded shape (square corners stuck out behind the round tile)
 			dev.pox.poxhotbar.design.Design.Bg bg = own0.background;
 			String keepC = bg.corners;
 			int keepR = bg.radius;
+			String keepF = bg.frame;
 			bg.corners = "round";
 			bg.radius = Math.round(PartyArt.RADIUS);
+			bg.frame = "none"; // the tile's own rim is the frame
 			try {
 				dev.pox.poxhotbar.design.Skin.fill(g, bg, 0, 0, PartyArt.W, PartyArt.H);
 			} finally {
 				bg.corners = keepC;
 				bg.radius = keepR;
+				bg.frame = keepF;
 			}
 		}
 		dev.pox.poxhotbar.Tint.draw(g, plate(selected), dimCol, 0, 0, PartyArt.W, PartyArt.H);

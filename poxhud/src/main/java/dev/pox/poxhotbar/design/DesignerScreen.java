@@ -754,8 +754,32 @@ public class DesignerScreen extends KScreen {
 					pa.background = new Design.Bg();
 					pa.background.type = "design";
 				}
-				items.add("Behind each tile");
-				bgEditor(items, pa.background, true);
+				items.add("Tile background");
+				Design.Bg tb = pa.background;
+				String[] tbT = {"design", "colour", "gradient", "image"};
+				items.add(new Choice("Background", new String[] {"Style", "Colour", "Gradient", "Picture"}, () -> Math.max(0, idx(tbT, tb.type)), v -> { tb.type = tbT[v]; commit(); rebuild(); })
+					.desc("Style: the tile colours above\nColour / Gradient: the tile itself in these colours\nPicture: a picture / GIF in the tile's shape"));
+				switch (tb.type) {
+					case "colour" -> items.add(colour("Colour", () -> tb.color, v -> tb.color = v));
+					case "gradient" -> {
+						items.add(colour("Top", () -> tb.color, v -> tb.color = v));
+						items.add(colour("Bottom", () -> tb.color2, v -> tb.color2 = v));
+					}
+					case "image" -> {
+						List<String> files = Art.backgroundFiles();
+						if (files.isEmpty()) items.add(new Note("No pictures yet: put PNG or GIF\nfiles into the backgrounds folder."));
+						else {
+							String[] names = files.toArray(new String[0]);
+							if (!files.contains(tb.image)) tb.image = names[0];
+							items.add(new Choice("Picture", names, () -> Math.max(0, files.indexOf(tb.image)), v -> { tb.image = names[v]; commit(); }));
+						}
+						items.add(new Choice("Fit", FIT_NAMES, () -> idx(FITS, tb.fit), v -> { tb.fit = FITS[v]; commit(); }));
+						items.add(colour("Tint", () -> tb.tint, v -> tb.tint = v));
+						items.add(new Comp[] {new Button("Open folder", () -> open(Design.backgrounds())).withIcon(Icon.FOLDER).tip("Open folder\nPNG or GIF backgrounds")});
+					}
+					default -> { }
+				}
+				if (!"design".equals(tb.type)) items.add(slider("Opacity", 0, 100, 5, () -> tb.opacity, v -> tb.opacity = (int) Math.round(v), "%"));
 				items.add("Text");
 				items.add(colour("Name", () -> pa.name, v -> pa.name = v));
 				items.add(colour("Level", () -> pa.level, v -> pa.level = v));

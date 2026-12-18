@@ -497,6 +497,7 @@ public final class HudSlots {
             pm.set(base); // nested: undo the outer element's move (a container has none; its own z etc. stay)
         }
         HudLayout.Placement p = HudLayout.get().placement(id);
+        float[] mv = NO_MOVE;
         if (p != null) {
             if (p.hidden && !editorOpen) {
                 ms.translate(HIDE, HIDE, 0f);
@@ -506,8 +507,10 @@ public final class HudSlots {
                 ms.translate(o[0], o[1], 0f);
                 float es = scaleOf(o, p);
                 ms.scale(es, es, 1f);
+                mv = new float[] {o[0], o[1], es};
             }
         }
+        MOVE.push(mv);
         STACK.push(id);
         updateModSlot();
     }
@@ -598,6 +601,7 @@ public final class HudSlots {
             STACK.pop();
         }
         if (!PRE.isEmpty()) PRE.pop();
+        if (!MOVE.isEmpty()) MOVE.pop();
         updateModSlot();
         ctx.getMatrices().pop();
     }
@@ -623,6 +627,22 @@ public final class HudSlots {
     private static final Map<String, String> PART_LABELS = new HashMap<>();
     private static final java.util.Set<String> MIGRATED = new java.util.HashSet<>();
 
+    /** move (x, y, size) of each open element, empty when it is not moved (2.13.4: the mouse for hover tips) */
+    private static final ArrayDeque<float[]> MOVE = new ArrayDeque<>();
+    private static final float[] NO_MOVE = new float[0];
+
+    /**
+     * 2.13.4 (owner 2026-12-18: hover tips of other mods' HUD parts still at the old place): while another mod's moved
+     * HUD part draws, the mouse position it reads (window px) is moved back by the part's move, so its hover checks
+     * and tips match where the part is drawn. {@code axis} 0 = x, 1 = y; {@code scale} = window px per GUI px.
+     */
+    public static double mouseForPart(double v, int axis, double scale) {
+        if (MOVE.isEmpty() || !modSlotOpen || Thread.currentThread() != renderThread) return v;
+        float[] m = MOVE.peek();
+        if (m.length < 3 || m[2] == 0) return v;
+        return ((v / scale) - m[axis]) / m[2] * scale;
+    }
+
     /** matrix of each open element before its own move (2.13.2: a part can itself hold parts) */
     private static final ArrayDeque<Matrix4f> PRE = new ArrayDeque<>();
 
@@ -636,6 +656,10 @@ public final class HudSlots {
         CONTAINERS.add(id);
         USED.remove(id);
         if (!PRE.isEmpty()) ctx.getMatrices().peek().getPositionMatrix().set(PRE.peek()); // its own move undone
+        if (!MOVE.isEmpty()) {
+            MOVE.pop();
+            MOVE.push(NO_MOVE);
+        }
     }
 
     /** One part of such a listener: "mod:<id>/<key>", e.g. "DungeonHudRenderer" or "TutorialClientHooks.renderLetterbox". */

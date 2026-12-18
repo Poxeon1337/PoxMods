@@ -51,6 +51,22 @@ public final class WindowDesign {
 			p.rimLight = pa.rimLight;
 			p.rimDark = pa.rimDark;
 		}
+		// 2.13.4 (owner 2026-12-18: red corners): a colour / gradient behind the tiles becomes the tile's own plate, in
+		// its exact rounded shape (drawn behind, its square corners and frame line showed around the round tile and in
+		// the portrait frame's corners); a picture replaces the plate like the window background does
+		Design.Bg bg = pa.background;
+		if (bg != null && ("colour".equals(bg.type) || "gradient".equals(bg.type))) {
+			float bo = Math.max(0, Math.min(100, bg.opacity)) / 100f;
+			p.plateTop = scaleA(bg.color, bo);
+			p.plateBottom = scaleA("gradient".equals(bg.type) ? bg.color2 : bg.color, bo);
+			p.tile = null;
+			p.tileW = p.tileH = 0;
+		} else if (bg != null && "image".equals(bg.type)) {
+			p.plateTop = p.plateTop & 0x00FFFFFF;
+			p.plateBottom = p.plateBottom & 0x00FFFFFF;
+			p.tile = null;
+			p.tileW = p.tileH = 0;
+		}
 		p.plateTop = scaleA(p.plateTop, op);
 		p.plateBottom = scaleA(p.plateBottom, op);
 		p.opacity = p.opacity * op;

@@ -10,7 +10,8 @@
     "ScreenSkinMixin",
     "InGameHudPartyMixin",
     "BossBarHudAccessor",
-    "BossBarHudStyleMixin"
+    "BossBarHudStyleMixin",
+    "MouseHudPartMixin"
   ],
   "injectors": {
     "defaultRequire": 1

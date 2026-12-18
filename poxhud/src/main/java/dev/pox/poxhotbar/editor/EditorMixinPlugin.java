@@ -61,7 +61,9 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
         if (EditorGuard.ON && mixinClassName.endsWith(".compat.DeltaClientHudMixin")) {
             try {
                 int n = targetClassName.endsWith(".DeltaClient") ? splitListenerCalls(targetClass, "deltaclient")
-                        : splitPartCalls(targetClass, "deltaclient", "render");
+                        : splitPartCalls(targetClass, "deltaclient", "render",
+                                // the luck tip belongs to the right panel and moves with it
+                                java.util.Map.of("renderLuckTooltip", "renderRightPanel"));
                 if (n > 0) LOG.info("Move HUD: {} HUD parts of the Delta client can be moved one by one", n);
             } catch (Throwable t) {
                 LOG.warn("Move HUD: could not split the Delta client's HUD listeners", t);
@@ -146,7 +148,7 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
      * that draws several things through its own methods: each call becomes a part ("Excavation Stability",
      * "Excavation Target"), the method's element a container (see {@link #splitListenerCalls}).
      */
-    static int splitPartCalls(ClassNode cn, String mod, String method) {
+    static int splitPartCalls(ClassNode cn, String mod, String method, java.util.Map<String, String> sameAs) {
         String resolved = "L" + FabricLoader.getInstance().getMappingResolver()
                 .mapClassName("intermediary", "net.minecraft.class_332").replace('.', '/') + ";";
         List<String> names = List.of(resolved, "Lnet/minecraft/class_332;", "Lnet/minecraft/client/gui/DrawContext;");
@@ -173,7 +175,7 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
                 InsnList before = new InsnList();
                 before.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
                 before.add(new LdcInsnNode(mod));
-                before.add(new LdcInsnNode(owner + "." + c.name));
+                before.add(new LdcInsnNode(owner + "." + sameAs.getOrDefault(c.name, c.name)));
                 before.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "beginPart", "(" + dcDesc + "Ljava/lang/String;Ljava/lang/String;)V", false));
                 InsnList after = new InsnList();
                 after.add(new VarInsnNode(Opcodes.ALOAD, ctxLocal));
