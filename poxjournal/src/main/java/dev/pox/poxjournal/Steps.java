@@ -46,7 +46,8 @@ import java.util.UUID;
 
 /**
  * Footprints and opened chests (owner 2026-12-18, design "B"): while it is switched on, the player leaves inked boot
- * prints on the ground that fade and go after a set time (other players' steps in blue ink), and chests the player
+ * prints on the ground that fade and go after a set time, each walker in its locator-bar colour (the player's own
+ * with a light rim), and chests the player
  * opened sparkle with golden dust and old letters drawn into the lid. Both are drawn like the world itself - hidden by
  * walls, seen through glass - and both are gone when the player changes world or leaves.
  */
@@ -54,14 +55,16 @@ public final class Steps {
 	private Steps() {}
 
 	/** One boot print: centre, the way the foot points (unit x / z), left or right foot, when, whose. */
-	record Print(double x, double y, double z, float fx, float fz, boolean left, long time, boolean own) {}
+	record Print(double x, double y, double z, float fx, float fz, boolean left, long time, boolean own, int color) {}
 
 	/** Minutes a print stays (0 = until the world is left); the steps of the setting. */
 	public static final int[] MINUTES = {1, 2, 5, 10, 15, 30, 60, 0};
-	static final int OWN_COLOR = 0x3A2412, OTHER_COLOR = 0x1F3F7A;
+	/** The light rim around the player's own prints. */
+	static final int RIM_COLOR = 0xF4ECD8;
 	private static final double STEP = 0.62, SIDE = 0.12, LENGTH = 0.36, WIDTH = 0.18;
 	private static final int MAX_OWN = 5000, MAX_OTHERS = 4000;
 	private static final Identifier TEX = Identifier.of("poxjournal", "textures/world/footprint.png");
+	private static final Identifier RIM = Identifier.of("poxjournal", "textures/world/footprint_rim.png");
 
 	private static final ArrayDeque<Print> prints = new ArrayDeque<>();
 	private static int others;
@@ -184,7 +187,7 @@ public final class Steps {
 		foot.put(id, left);
 		// right of the walking direction (seen from above): (-fz, fx)
 		double side = left ? -SIDE : SIDE;
-		prints.addLast(new Print(x - fz * side, y, z + fx * side, fx, fz, left, System.currentTimeMillis(), own));
+		prints.addLast(new Print(x - fz * side, y, z + fx * side, fx, fz, left, System.currentTimeMillis(), own, colorOf(e)));
 		if (!own) others++;
 		last.put(id, new double[] {x, y, z});
 		while (prints.size() > MAX_OWN + MAX_OTHERS || others > MAX_OTHERS) drop();
@@ -207,9 +210,54 @@ public final class Steps {
 	}
 
 	/** Puts a print (for the bench). */
-	public static void addPrint(double x, double y, double z, float fx, float fz, boolean left, long ageMs, boolean own) {
-		prints.addLast(new Print(x, y, z, fx, fz, left, System.currentTimeMillis() - ageMs, own));
+	public static void addPrint(double x, double y, double z, float fx, float fz, boolean left, long ageMs, boolean own, int color) {
+		prints.addLast(new Print(x, y, z, fx, fz, left, System.currentTimeMillis() - ageMs, own, color));
 		if (!own) others++;
+	}
+
+	/**
+	 * A player's colour like on the locator bar of newer Minecraft (1.21.6+): the team's colour if the player is in a
+	 * coloured team, else the low 24 bits of the id's hash with the brightness (HSV value) set to 0.9.
+	 */
+	public static int colorOf(net.minecraft.entity.player.PlayerEntity e) {
+		var team = e.getScoreboardTeam();
+		if (team != null && team.getColor() != null && team.getColor().getColorValue() != null) return team.getColor().getColorValue();
+		return uuidColor(e.getUuid());
+	}
+
+	/** The locator bar's colour for an id without a team: ARGB.setBrightness(ARGB.color(255, uuid.hashCode()), 0.9F). */
+	public static int uuidColor(UUID id) {
+		int h = id.hashCode();
+		float r = ((h >> 16) & 255) / 255f, g = ((h >> 8) & 255) / 255f, b = (h & 255) / 255f;
+		float max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
+		float sat = max == 0 ? 0 : (max - min) / max, hue;
+		if (max == min) hue = 0;
+		else {
+			float rc = (max - r) / (max - min), gc = (max - g) / (max - min), bc = (max - b) / (max - min);
+			hue = r == max ? bc - gc : g == max ? 2f + rc - bc : 4f + gc - rc;
+			hue /= 6f;
+			if (hue < 0) hue += 1f;
+		}
+		// back to RGB with value 0.9 (as java.awt.Color.HSBtoRGB)
+		float v = 0.9f;
+		int ri, gi, bi;
+		if (sat == 0) ri = gi = bi = (int) (v * 255f + 0.5f);
+		else {
+			float hh = (hue - (float) Math.floor(hue)) * 6f, f = hh - (float) Math.floor(hh);
+			float p = v * (1f - sat), q = v * (1f - sat * f), t = v * (1f - sat * (1f - f));
+			float[] c = switch ((int) hh) {
+				case 0 -> new float[] {v, t, p};
+				case 1 -> new float[] {q, v, p};
+				case 2 -> new float[] {p, v, t};
+				case 3 -> new float[] {p, q, v};
+				case 4 -> new float[] {t, p, v};
+				default -> new float[] {v, p, q};
+			};
+			ri = (int) (c[0] * 255f + 0.5f);
+			gi = (int) (c[1] * 255f + 0.5f);
+			bi = (int) (c[2] * 255f + 0.5f);
+		}
+		return (ri << 16) | (gi << 8) | bi;
 	}
 
 	// ------------------------------------------------------------------ drawing
@@ -265,26 +313,10 @@ public final class Steps {
 		RenderSystem.polygonOffset(-1f, -10f);
 		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
 		RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);
-		RenderSystem.setShaderTexture(0, TEX);
 		try {
-			BufferBuilder bb = Tessellator.getInstance().begin(quads, VertexFormats.POSITION_TEXTURE_COLOR);
-			for (Print p : near) {
-				float a = alpha(now - p.time(), life);
-				if (a <= 0.01f) continue;
-				int col = p.own() ? OWN_COLOR : OTHER_COLOR;
-				int r = (col >> 16) & 255, g = (col >> 8) & 255, b = col & 255, al = (int) (a * 200);
-				float cx = (float) (p.x() - cam.x), cy = (float) (p.y() - cam.y) + 0.015f, cz = (float) (p.z() - cam.z);
-				float fx = p.fx(), fz = p.fz(), rx = -fz, rz = fx;
-				float hl = (float) LENGTH / 2, hw = (float) WIDTH / 2;
-				// u 0 = the print's left edge, v 0 = the toe; the right foot is the mirrored left one
-				float u0 = p.left() ? 0 : 1, u1 = 1 - u0;
-				bb.vertex(m, cx + fx * hl - rx * hw, cy, cz + fz * hl - rz * hw).texture(u0, 0).color(r, g, b, al);
-				bb.vertex(m, cx + fx * hl + rx * hw, cy, cz + fz * hl + rz * hw).texture(u1, 0).color(r, g, b, al);
-				bb.vertex(m, cx - fx * hl + rx * hw, cy, cz - fz * hl + rz * hw).texture(u1, 1).color(r, g, b, al);
-				bb.vertex(m, cx - fx * hl - rx * hw, cy, cz - fz * hl - rz * hw).texture(u0, 1).color(r, g, b, al);
-			}
-			BuiltBuffer built = bb.endNullable();
-			if (built != null) BufferRenderer.drawWithGlobalProgram(built);
+			// first the light rim under the player's own prints, then every print in its walker's colour
+			pass(RIM, near, m, cam, now, life, true);
+			pass(TEX, near, m, cam, now, life, false);
 		} catch (Throwable t) {
 			failed = true;
 			PoxJournal.LOG.warn("[PoxJournal] footprints disabled: " + t);
@@ -295,6 +327,29 @@ public final class Steps {
 			RenderSystem.enableCull();
 			RenderSystem.disableBlend();
 		}
+	}
+
+	private static void pass(Identifier tex, List<Print> near, Matrix4f m, Vec3d cam, long now, long life, boolean rim) {
+		RenderSystem.setShaderTexture(0, tex);
+		BufferBuilder bb = Tessellator.getInstance().begin(quads, VertexFormats.POSITION_TEXTURE_COLOR);
+		for (Print p : near) {
+			if (rim && !p.own()) continue;
+			float a = alpha(now - p.time(), life);
+			if (a <= 0.01f) continue;
+			int col = rim ? RIM_COLOR : p.color();
+			int r = (col >> 16) & 255, g = (col >> 8) & 255, b = col & 255, al = (int) (a * (rim ? 235 : 215));
+			float cx = (float) (p.x() - cam.x), cy = (float) (p.y() - cam.y) + (rim ? 0.013f : 0.016f), cz = (float) (p.z() - cam.z);
+			float fx = p.fx(), fz = p.fz(), rx = -fz, rz = fx;
+			float hl = (float) LENGTH / 2, hw = (float) WIDTH / 2;
+			// u 0 = the print's left edge, v 0 = the toe; the right foot is the mirrored left one
+			float u0 = p.left() ? 0 : 1, u1 = 1 - u0;
+			bb.vertex(m, cx + fx * hl - rx * hw, cy, cz + fz * hl - rz * hw).texture(u0, 0).color(r, g, b, al);
+			bb.vertex(m, cx + fx * hl + rx * hw, cy, cz + fz * hl + rz * hw).texture(u1, 0).color(r, g, b, al);
+			bb.vertex(m, cx - fx * hl + rx * hw, cy, cz - fz * hl + rz * hw).texture(u1, 1).color(r, g, b, al);
+			bb.vertex(m, cx - fx * hl - rx * hw, cy, cz - fz * hl - rz * hw).texture(u0, 1).color(r, g, b, al);
+		}
+		BuiltBuffer built = bb.endNullable();
+		if (built != null) BufferRenderer.drawWithGlobalProgram(built);
 	}
 
 	/** Fresh prints are full ink; they pale with age and fade out at the end of their time. */

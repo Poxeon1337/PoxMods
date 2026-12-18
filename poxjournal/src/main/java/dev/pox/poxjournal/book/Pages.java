@@ -1746,7 +1746,7 @@ public final class Pages {
 		if (c.footprints) {
 			stepper(a, "    they stay", () -> c.footprintMinutes <= 0 ? "until you leave the world" : c.footprintMinutes + " minutes",
 				d -> c.footprintMinutes = dev.pox.poxjournal.Steps.MINUTES[Math.floorMod(idx(dev.pox.poxjournal.Steps.MINUTES, c.footprintMinutes) + d, dev.pox.poxjournal.Steps.MINUTES.length)]);
-			toggle(a, "    other players' steps too, in blue ink", () -> c.footprintsOthers, v -> c.footprintsOthers = v);
+			toggle(a, "    other players' steps too, in their colour", () -> c.footprintsOthers, v -> c.footprintsOthers = v);
 		}
 		toggle(a, "Chests you opened sparkle", () -> c.chestMarks, v -> c.chestMarks = v);
 		head("The note on the screen");
