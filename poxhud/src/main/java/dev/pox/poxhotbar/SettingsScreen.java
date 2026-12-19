@@ -226,7 +226,8 @@ public class SettingsScreen extends KScreen {
 		}).desc("Design of chests, furnaces, the inventory\nand every other vanilla container window.\nScreens of other mods stay as they are"));
 		colB.add(sw("Window emblem", "The style's symbol on top of the window\n(designed styles only)", () -> Config.screenEmblem, v -> Config.screenEmblem = v));
 		if (dev.pox.poxhotbar.party.Cobble.LOADED) {
-			colB.add("Cobblemon party");
+			colB.add("Cobblemon");
+			colB.add(sw("Cobblemon above other HUD", "Cobblemon's party list, battle overlay and\nride controls are drawn on top of the other\nHUD parts (panels of Pox mods and other mods)", () -> Config.cobbleOnTop, v -> Config.cobbleOnTop = v));
 			colB.add(new Choice("Party HUD", dev.pox.poxhotbar.party.PartyHud.LAYOUT_NAMES, SettingsScreen::partyIndex, v -> {
 				Config.partyLayout = dev.pox.poxhotbar.party.PartyHud.LAYOUT_IDS[v];
 				Config.save();

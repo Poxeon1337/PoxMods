@@ -17,7 +17,7 @@ import java.util.function.Function;
 final class HudCallbacks {
     private static Field handlersField, factoryField, invokerField;
     private static Object lastHandlers;
-    private static boolean broken;
+    private static boolean broken, lastOnTop;
 
     private HudCallbacks() {
     }
@@ -99,6 +99,30 @@ final class HudCallbacks {
         throw new NoSuchFieldException(name);
     }
 
+    /**
+     * 2.14.0: Cobblemon's HUD on top (setting "Cobblemon above other HUD"): PoxHud's Cobblemon layer (party tiles and
+     * Cobblemon's own HUD hook) and the HUD listeners of Cobblemon and its Delta client run after all others; the
+     * order among the rest stays as it was.
+     */
+    private static HudRenderCallback[] cobblemonLast(HudRenderCallback[] in, String[] mods) {
+        HudRenderCallback[] out = new HudRenderCallback[in.length];
+        int n = 0;
+        for (int i = 0; i < in.length; i++) {
+            if (!(in[i] == dev.pox.poxhotbar.party.CobbleLayer.INSTANCE || isCobblemon(mods[i]))) out[n++] = in[i];
+        }
+        for (int i = 0; i < in.length; i++) {
+            if (in[i] == dev.pox.poxhotbar.party.CobbleLayer.INSTANCE) out[n++] = in[i];
+        }
+        for (int i = 0; i < in.length; i++) {
+            if (in[i] != dev.pox.poxhotbar.party.CobbleLayer.INSTANCE && isCobblemon(mods[i])) out[n++] = in[i];
+        }
+        return out;
+    }
+
+    static boolean isCobblemon(String mod) {
+        return mod != null && (mod.equals("cobblemon") || mod.equals("deltaclient"));
+    }
+
     @SuppressWarnings("unchecked")
     static void refresh() {
         if (broken) {
@@ -112,10 +136,12 @@ final class HudCallbacks {
                 invokerField = find(Event.class, "invoker");
             }
             Object[] handlers = (Object[]) handlersField.get(event);
-            if (handlers == lastHandlers) {
+            boolean onTop = dev.pox.poxhotbar.Config.cobbleOnTop;
+            if (handlers == lastHandlers && onTop == lastOnTop) {
                 return;
             }
             lastHandlers = handlers;
+            lastOnTop = onTop;
             // 2.12.1 (owner 2026-12-17, DeltaClient of the Cobblemon Delta server: all its HUD parts were one element,
             // moving or scaling one moved all): a mod with several listeners gets one element per listener, named
             // after the class that registered it ("mod:<id>/<Class>", a number when one class registered several).
@@ -154,6 +180,7 @@ final class HudCallbacks {
                 String label = readable(host) + (n > 1 ? " " + n : "");
                 wrapped[i] = new Wrapped(h, HudSlots.registerModPart(mod, name, key, label), mod);
             }
+            if (onTop) wrapped = cobblemonLast(wrapped, mods);
             Function<HudRenderCallback[], HudRenderCallback> factory =
                     (Function<HudRenderCallback[], HudRenderCallback>) factoryField.get(event);
             invokerField.set(event, factory.apply(wrapped));

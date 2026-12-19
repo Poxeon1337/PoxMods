@@ -84,6 +84,8 @@ public final class Config {
 	public static boolean clock24 = true;
 	// Cobblemon party tiles
 	public static boolean partyXp = true, partyTypes = true, partyHeld = true;
+	/** Cobblemon's HUD (party, battle overlay, ride controls) drawn after the other HUD parts (2.14.0) */
+	public static boolean cobbleOnTop = true;
 	public static boolean bossBars = true;
 	// style by place: "same" or a style id per place
 	public static boolean placeStyles = false;
@@ -143,7 +145,7 @@ public final class Config {
 		todoWidth = 160; todoLines = 14;
 		effectsPanel = true; effectsHideVanilla = true; effectsWarn = true; ammoCount = true; totemMark = true;
 		saturation = true; foodPreview = true; clock = true; clock24 = true;
-		partyXp = true; partyTypes = true; partyHeld = true; bossBars = true;
+		partyXp = true; partyTypes = true; partyHeld = true; cobbleOnTop = true; bossBars = true;
 		placeStyles = false; styleNether = "same"; styleEnd = "same"; styleNight = "same";
 		colours.clear();
 		save();
@@ -213,6 +215,7 @@ public final class Config {
 		partyXp = b(p, "partyXp", partyXp);
 		partyTypes = b(p, "partyTypes", partyTypes);
 		partyHeld = b(p, "partyHeld", partyHeld);
+		cobbleOnTop = b(p, "cobbleOnTop", cobbleOnTop);
 		bossBars = b(p, "bossBars", bossBars);
 		placeStyles = b(p, "placeStyles", placeStyles);
 		styleNether = p.getProperty("styleNether", styleNether).trim();
@@ -288,6 +291,7 @@ public final class Config {
 		p.setProperty("partyXp", String.valueOf(partyXp));
 		p.setProperty("partyTypes", String.valueOf(partyTypes));
 		p.setProperty("partyHeld", String.valueOf(partyHeld));
+		p.setProperty("cobbleOnTop", String.valueOf(cobbleOnTop));
 		p.setProperty("bossBars", String.valueOf(bossBars));
 		p.setProperty("placeStyles", String.valueOf(placeStyles));
 		p.setProperty("styleNether", styleNether);

@@ -69,6 +69,16 @@ public final class Cobble {
 		return Class.forName("com.cobblemon.mod.common.client.keybind.keybinds.HidePartyBinding");
 	}
 
+	/** a battle is running for this player (false when Cobblemon cannot be read) */
+	public static boolean inBattle() {
+		if (!usable()) return false;
+		try {
+			return call(client(), "getBattle") != null;
+		} catch (Throwable t) {
+			return false;
+		}
+	}
+
 	/** Cobblemon's "hide party" toggle (its own key) */
 	public static boolean hiddenByKey() {
 		try {

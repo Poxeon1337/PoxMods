@@ -11,7 +11,8 @@
     "InGameHudPartyMixin",
     "BossBarHudAccessor",
     "BossBarHudStyleMixin",
-    "MouseHudPartMixin"
+    "MouseHudPartMixin",
+    "CobblemonClientLayerMixin"
   ],
   "injectors": {
     "defaultRequire": 1

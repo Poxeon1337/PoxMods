@@ -54,6 +54,15 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
     private long resetArmedAt;
     private String lastHover;
     private long lastScroll;
+    /** last left click (double-click: focus on an element / show all again) */
+    private long lastClickAt;
+    private String lastClickOn;
+    private static final String EMPTY = "";
+    /** y of the help lines below the buttons (three button rows) */
+    private static final int HINTS_Y = 92;
+    private static final String[] HINTS = {"Drag: move   Scroll: size", "Right-click: reset", "H: hide/show   Arrows: nudge",
+            "Shift: no snapping   Ctrl+Z: undo", "C: centre   Shift+C: middle height", "Alt+scroll: panel width",
+            "Double-click: show only this"};
 
     public HudEditorScreen(Screen parent) {
         super("");
@@ -132,6 +141,8 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         endPreviews();
         super.removed();
         HudSlots.editorOpen = false;
+        HudSlots.editorFocus = null;
+        HudSlots.editorGroup = null;
         layout.save();
     }
 
@@ -150,13 +161,54 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
     private int panelH() {
         if (collapsed) return 20;
         int listH = listContent() + 8;
-        return Math.min(height - 12, 20 + 4 + 18 + 4 + 18 + 6 + 80 + listH);
+        return Math.min(height - 12, HINTS_Y + HINTS.length * 10 + 6 + listH);
     }
 
     private int groups() {
         List<String> g = new ArrayList<>();
-        for (HudSlots.Element e : HudSlots.editable()) if (!g.contains(e.group)) g.add(e.group);
+        for (HudSlots.Element e : listed()) if (!g.contains(e.group)) g.add(e.group);
         return g.size();
+    }
+
+    /** Elements in the list: all, or the chosen mod's (filter). */
+    private List<HudSlots.Element> listed() {
+        List<HudSlots.Element> out = new ArrayList<>();
+        for (HudSlots.Element e : HudSlots.editable()) if (HudSlots.editorGroup == null || e.group.equals(HudSlots.editorGroup)) out.add(e);
+        return out;
+    }
+
+    /** Elements with a frame on screen: not left out by the focus or the mod filter. */
+    private List<HudSlots.Element> shown() {
+        List<HudSlots.Element> out = new ArrayList<>();
+        for (HudSlots.Element e : HudSlots.editable()) if (!HudSlots.editorHides(e.id)) out.add(e);
+        return out;
+    }
+
+    /** All groups (mods) that have elements, in list order. */
+    private static List<String> allGroups() {
+        List<String> g = new ArrayList<>();
+        for (HudSlots.Element e : HudSlots.editable()) if (!g.contains(e.group)) g.add(e.group);
+        return g;
+    }
+
+    /** Mod filter: all -> first mod -> ... -> all (back with right-click). */
+    private void cycleGroup(int dir) {
+        List<String> g = allGroups();
+        int i = HudSlots.editorGroup == null ? -1 : g.indexOf(HudSlots.editorGroup);
+        int n = g.size() + 1;
+        int next = ((i + 1 + dir) % n + n) % n - 1;
+        HudSlots.editorGroup = next < 0 ? null : g.get(next);
+        HudSlots.editorFocus = null;
+        listScroll = 0;
+    }
+
+    private void toggleFocus(String id) {
+        HudSlots.editorFocus = id == null || id.equals(HudSlots.editorFocus) ? null : id;
+        if (HudSlots.editorFocus != null) selected = id;
+    }
+
+    private boolean effect(HudSlots.Element e) {
+        return HudSlots.screenEffect(e, width, height);
     }
 
     private void clampPanel() {
@@ -177,6 +229,15 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         buttons.add(new DarkButton(bx + bw + 4, by, bw, 18, () -> layout.snap ? "Snap: On" : "Snap: Off", () -> {
             layout.snap = !layout.snap;
         }).activeWhen(() -> layout.snap));
+        by += 22;
+        // 2.14.0: mod filter (only that mod's parts shown and listed) and focus (only one part shown)
+        buttons.add(new DarkButton(bx, by, bw, 18, () -> Ui.trim(textRenderer,
+                HudSlots.editorGroup == null ? "Show: All" : "Show: " + HudSlots.editorGroup, bw - 8), () -> cycleGroup(1))
+                .activeWhen(() -> HudSlots.editorGroup != null));
+        buttons.add(new DarkButton(bx + bw + 4, by, bw, 18, () -> HudSlots.editorFocus != null ? "Focus: On" : "Focus: Off",
+                () -> toggleFocus(HudSlots.editorFocus != null ? null : selected))
+                .enabledWhen(() -> HudSlots.editorFocus != null || selected != null)
+                .activeWhen(() -> HudSlots.editorFocus != null));
     }
 
     /** Final on-screen rectangle of an element, or null if it has no known place yet. */
@@ -193,7 +254,8 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
     private HudSlots.Element elementAt(double mx, double my) {
         HudSlots.Element best = null;
         float bestArea = Float.MAX_VALUE;
-        for (HudSlots.Element e : HudSlots.editable()) {
+        for (HudSlots.Element e : shown()) {
+            if (effect(e) && !e.id.equals(selected)) continue; // whole-screen effects: picked from the list
             float[] r = finalRect(e);
             if (r == null) continue;
             if (mx >= r[0] - 1 && mx <= r[0] + r[2] + 1 && my >= r[1] - 1 && my <= r[1] + r[3] + 1) {
@@ -233,7 +295,7 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
     }
 
     private int listContent() {
-        int n = HudSlots.editable().size() * ROW + groups() * 14;
+        int n = listed().size() * ROW + groups() * 14;
         if (selected != null) n += subRows(selected).size() * SUB;
         return n;
     }
@@ -312,8 +374,8 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         if (!layout.snap || hasShiftDown()) return new float[]{x, y};
         List<Float> xs = new ArrayList<>(List.of(0f, width / 2f, (float) width));
         List<Float> ys = new ArrayList<>(List.of(0f, height / 2f, (float) height));
-        for (HudSlots.Element e : HudSlots.editable()) {
-            if (e == moving) continue;
+        for (HudSlots.Element e : shown()) {
+            if (e == moving || effect(e)) continue;
             float[] r = finalRect(e);
             if (r == null || !(e.visibleNow() || layout.placement(e.id) != null)) continue;
             xs.add(r[0]);
@@ -394,9 +456,11 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         }
 
         // element boxes
-        for (HudSlots.Element e : HudSlots.editable()) {
+        for (HudSlots.Element e : shown()) {
             float[] r = finalRect(e);
             if (r == null) continue;
+            // a whole-screen effect (vignette, particles) gets a frame only while it is selected or focused
+            if (effect(e) && !e.id.equals(selected) && !e.id.equals(HudSlots.editorFocus)) continue;
             HudLayout.Placement p = layout.placement(e.id);
             boolean hidden = p != null && p.hidden;
             boolean visible = e.visibleNow();
@@ -415,7 +479,7 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
             }
         }
         // labels on top of all boxes
-        for (HudSlots.Element e : HudSlots.editable()) {
+        for (HudSlots.Element e : shown()) {
             boolean sel = e.id.equals(selected);
             if (!sel && hover != e) continue;
             float[] r = finalRect(e);
@@ -439,14 +503,31 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         }
 
         renderPanel(ctx, mx, my);
+        // focus / filter: what is shown (above the panel, so it is never covered)
+        String only = HudSlots.editorFocus != null ? nameOf(HudSlots.editorFocus) : HudSlots.editorGroup;
+        if (only != null) {
+            String t = "Only " + only + " is shown - " + (HudSlots.editorFocus != null ? "double-click empty space to show all" : "change it with \"Show\"");
+            int tw = Math.min(width - 8, textRenderer.getWidth(t) + 10);
+            int tx = width / 2 - tw / 2, tyy = height - 34;
+            Ui.cutRect(ctx, tx, tyy, tw, 13, Theme.opaque(Theme.ACCENT));
+            Ui.rect(ctx, tx + 1, tyy + 1, tw - 2, 11, Theme.opaque(Theme.PANEL));
+            ctx.drawText(textRenderer, Ui.trim(textRenderer, t, tw - 10), tx + 5, tyy + 3, Theme.opaque(Theme.ACCENT_LIGHT), false);
+        }
+
         ctx.getMatrices().pop();
         hoverSound(mx, my, hover);
+    }
+
+    private static String nameOf(String id) {
+        HudSlots.Element e = HudSlots.element(id);
+        return e == null ? id : e.name;
     }
 
     private void label(DrawContext ctx, HudSlots.Element e, float[] r) {
         HudLayout.Placement p = layout.placement(e.id);
         String text = e.name;
         if (p != null && p.scale != 1f) text += "  " + Math.round(p.scale * 100) + "%";
+        if (effect(e)) text += "  (whole screen)";
         if (p != null && p.hidden) text += "  (hidden)";
         else if (!e.visibleNow()) text += "  (not shown right now)";
         int tw = textRenderer.getWidth(text) + 8;
@@ -494,9 +575,8 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         buildButtons();
         for (DarkButton b : buttons) b.render(ctx, textRenderer, mx, my);
 
-        int ty = panelY + 70;
-        String[] hints = {"Drag: move   Scroll: size", "Right-click: reset", "H: hide/show   Arrows: nudge", "Shift: no snapping   Ctrl+Z: undo", "C: centre   Shift+C: middle height", "Alt+scroll: panel width"};
-        for (String h : hints) {
+        int ty = panelY + HINTS_Y;
+        for (String h : HINTS) {
             ctx.drawText(textRenderer, Ui.trim(textRenderer, h, PANEL_W - 12), panelX + 7, ty, Theme.opaque(Theme.TEXT_MUTED), false);
             ty += 10;
         }
@@ -510,7 +590,7 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         ctx.enableScissor(panelX + 1, listTop, panelX + PANEL_W - 1, listBottom);
         int ry = listTop - Math.round(listScroll);
         String group = null;
-        for (HudSlots.Element e : HudSlots.editable()) {
+        for (HudSlots.Element e : listed()) {
             if (!e.group.equals(group)) {
                 group = e.group;
                 ctx.drawText(textRenderer, Ui.trim(textRenderer, group.toUpperCase(), PANEL_W - 16), panelX + 7, ry + 3,
@@ -527,8 +607,8 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
             boolean eyeHover = rowHover && mx < panelX + 20;
             Icons.drawCentered(ctx, hidden ? Icons.EYE_OFF : Icons.EYE, panelX + 12, ry + 8,
                     Theme.opaque(eyeHover ? 0xFFFFFF : hidden ? Theme.CONFLICT : Theme.TEXT_DIM));
-            int nameColor = sel ? 0xFFFFFF : e.visibleNow() ? Theme.TEXT : Theme.TEXT_MUTED;
-            String name = Ui.trim(textRenderer, e.name, PANEL_W - 42);
+            int nameColor = sel ? 0xFFFFFF : e.visibleNow() && !HudSlots.editorHides(e.id) ? Theme.TEXT : Theme.TEXT_MUTED;
+            String name = Ui.trim(textRenderer, e.name + (effect(e) ? " (screen)" : ""), PANEL_W - 42);
             ctx.drawText(textRenderer, name, panelX + 21, ry + 4, Theme.opaque(nameColor), false);
             if (p != null && !p.isDefault()) {
                 Ui.rect(ctx, panelX + PANEL_W - 14, ry + 6, 4, 4, Theme.opaque(Theme.ACCENT));
@@ -570,12 +650,12 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
     /** Element of the list row under the mouse; [0] = element id or null, [1] = "eye" when the eye was hit. */
     private String[] listHit(double mx, double my) {
         if (collapsed) return null;
-        int ty = panelY + 70 + 6 * 10 + 6;
+        int ty = panelY + HINTS_Y + HINTS.length * 10 + 6;
         int listTop = ty, listBottom = panelY + panelH() - 4;
         if (my < listTop || my >= listBottom || mx < panelX + 2 || mx >= panelX + PANEL_W - 6) return null;
         float ry = listTop - listScroll;
         String group = null;
-        for (HudSlots.Element e : HudSlots.editable()) {
+        for (HudSlots.Element e : listed()) {
             if (!e.group.equals(group)) {
                 group = e.group;
                 ry += 14;
@@ -628,6 +708,11 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
                 return true;
             }
             if (!collapsed) {
+                if (button == 1 && buttons.size() > 4 && buttons.get(4).contains(mx, my)) {
+                    cycleGroup(-1); // the mod filter backwards
+                    Sounds.key();
+                    return true;
+                }
                 for (DarkButton b : buttons) {
                     if (b.click(mx, my)) {
                         Sounds.key();
@@ -649,6 +734,7 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
                     } else if (button == 1) {
                         reset(hit[0]);
                     } else {
+                        if (doubleClick(hit[0])) toggleFocus(hit[0]);
                         selected = hit[0];
                     }
                     Sounds.key();
@@ -658,9 +744,11 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
         }
         HudSlots.Element e = elementAt(mx, my);
         if (e == null) {
+            if (button == 0 && doubleClick(EMPTY)) HudSlots.editorFocus = null; // everything shows again
             selected = null;
             return true;
         }
+        if (button == 0 && doubleClick(e.id)) toggleFocus(e.id);
         selected = e.id;
         if (button == 1) {
             reset(e.id);
@@ -676,6 +764,15 @@ public class HudEditorScreen extends net.minecraft.client.gui.screen.ChatScreen 
             Sounds.mouse();
         }
         return true;
+    }
+
+    /** A second left click on the same thing within 350 ms. */
+    private boolean doubleClick(String on) {
+        long now = Util.getMeasuringTimeMs();
+        boolean dbl = on.equals(lastClickOn) && now - lastClickAt < 350;
+        lastClickAt = dbl ? 0 : now;
+        lastClickOn = on;
+        return dbl;
     }
 
     @Override

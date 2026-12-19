@@ -75,7 +75,7 @@ public class PoxHotbarClient implements ClientModInitializer {
 		});
 
 		// Cobblemon party HUD (only does something with Cobblemon installed)
-		net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(dev.pox.poxhotbar.party.PartyHud::render);
+		net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(dev.pox.poxhotbar.party.CobbleLayer.INSTANCE); // party tiles + Cobblemon's HUD (on top)
 		ClientTickEvents.START_CLIENT_TICK.register(client -> dev.pox.poxhotbar.party.PartyHud.tickCheck());
 
 		net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((g, t) ->

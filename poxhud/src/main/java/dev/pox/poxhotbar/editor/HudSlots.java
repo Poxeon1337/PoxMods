@@ -84,6 +84,28 @@ public final class HudSlots {
     static long frame;
     /** While the editor is open hidden elements are drawn, so they can be found and shown again. */
     public static boolean editorOpen;
+    /**
+     * 2.14.0 (owner 2026-12-19): while the editor is open, only this element is drawn (double-click on it; double-click
+     * on empty space shows all again), or only the elements of this group (the editor's mod filter). Null = all.
+     */
+    public static String editorFocus, editorGroup;
+
+    /** The editor's focus or mod filter leaves this element out (never outside the editor, never a container). */
+    public static boolean editorHides(String id) {
+        if (!editorOpen || id == null || (editorFocus == null && editorGroup == null) || CONTAINERS.contains(id)) return false;
+        if (editorFocus != null) return !id.equals(editorFocus);
+        Element e = ELEMENTS.get(id);
+        return e != null && !e.group.equals(editorGroup);
+    }
+
+    /**
+     * An element drawn across (nearly) the whole screen: a vignette, darkening or particles of another mod. The editor
+     * draws no frame for it (it covered everything) and it is picked from the list, not by clicking (2.14.0).
+     */
+    public static boolean screenEffect(Element e, int sw, int sh) {
+        float[] n = e.nativeRect(sw, sh);
+        return n != null && sw > 0 && sh > 0 && n[2] >= sw * 0.85f && n[3] >= sh * 0.85f;
+    }
     /** Element selected in the editor: shown as a preview when it is not on screen (title, action bar, Tab list). */
     public static String previewing;
     private static final float HIDE = -100000f;
@@ -272,6 +294,9 @@ public final class HudSlots {
         patch = null;
         guiProjection = new Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix());
         boundFramebuffer = -1;
+        logDepth = 0; // (an input method that threw)
+        BATTLE_STACK.clear();
+        hoverAt = Float.NaN;
         HudCallbacks.refresh();
     }
 
@@ -498,7 +523,9 @@ public final class HudSlots {
         }
         HudLayout.Placement p = HudLayout.get().placement(id);
         float[] mv = NO_MOVE;
-        if (p != null) {
+        if (editorHides(id)) {
+            ms.translate(HIDE, HIDE, 0f); // focus / mod filter of the editor: only the chosen ones are drawn
+        } else if (p != null) {
             if (p.hidden && !editorOpen) {
                 ms.translate(HIDE, HIDE, 0f);
             } else {
@@ -532,7 +559,7 @@ public final class HudSlots {
         if (p == null) {
             return;
         }
-        if (p.hidden && !editorOpen) {
+        if ((p.hidden && !editorOpen) || editorHides(id)) {
             ms.translate(HIDE, HIDE, 0f);
             return;
         }
@@ -858,7 +885,10 @@ public final class HudSlots {
         }
         HudLayout.Placement p = HudLayout.get().placement(id);
         float ox = 0, oy = 0, s = 1;
-        if (p != null) {
+        if (editorHides(id)) {
+            ox = HIDE;
+            oy = HIDE;
+        } else if (p != null) {
             if (p.hidden && !editorOpen) {
                 ox = HIDE;
                 oy = HIDE;
@@ -899,6 +929,7 @@ public final class HudSlots {
 
     /** {offsetX, offsetY, scale} of the moved chat on this screen size, or null when the chat is not moved. */
     public static float[] chatTransform(int sw, int sh) {
+        if (editorHides("chat")) return new float[]{HIDE, HIDE, 1};
         HudLayout.Placement p = HudLayout.get().placement("chat");
         if (p == null || p.isDefault() || (p.hidden && !editorOpen)) return null;
         float[] o = offset("chat", p, sw, sh);
@@ -951,5 +982,146 @@ public final class HudSlots {
 
     public static boolean recording() {
         return !STACK.isEmpty();
+    }
+
+    // ------------------------------------------------------------------ Cobblemon's battle HUD (2.14.0)
+
+    /*
+     * Owner 2026-12-19: the parts of Cobblemon's battle overlay (and of the Cobblemon Delta client's copy of it) are
+     * Move HUD elements: each side as a group (all its tiles, in double battles too; Delta: with its nameplate, side
+     * effects, party column and the info card), the battle log, the hint text, Delta's turn counter and field effects.
+     * The editor's mixin plugin wraps the drawing methods ({@code EditorMixinPlugin.splitBattle}); mouse positions those
+     * classes read are moved back, so hover tips, clicks and scrolling fit the moved parts (also in the battle screen).
+     */
+    public static final String BATTLE_OWN = "cobblemon:battle_own", BATTLE_FOE = "cobblemon:battle_foe",
+            BATTLE_LOG = "cobblemon:battle_log", BATTLE_HINT = "cobblemon:battle_hint",
+            BATTLE_TURN = "cobblemon:battle_turn", BATTLE_FIELD = "cobblemon:battle_field";
+    private static final ArrayDeque<Boolean> BATTLE_STACK = new ArrayDeque<>();
+    /** x of the portrait a hover check (outside the tiles' drawing) asks about: picks the side's move, NaN = none */
+    private static float hoverAt = Float.NaN;
+
+    public static String battleName(String id) {
+        return switch (id) {
+            case BATTLE_OWN -> "Battle: your Pokemon";
+            case BATTLE_FOE -> "Battle: opponent";
+            case BATTLE_LOG -> "Battle: messages";
+            case BATTLE_HINT -> "Battle: hint text";
+            case BATTLE_TURN -> "Battle: turn counter";
+            case BATTLE_FIELD -> "Battle: field effects";
+            default -> id;
+        };
+    }
+
+    /** The battle elements, registered (listed in the editor once drawn or shown as a sample). */
+    public static String battleElement(String id) {
+        if (!ELEMENTS.containsKey(id)) registerPart(id, battleName(id));
+        return id;
+    }
+
+    /** Start of a tile ({@code left} = the player's side). */
+    public static void battleSide(DrawContext ctx, boolean own) {
+        battleBegin(ctx, own ? BATTLE_OWN : BATTLE_FOE);
+    }
+
+    /** Start of a side's nameplate, side effects, party column, info card ({@code reversed} = the opponent's side). */
+    public static void battleSideRev(DrawContext ctx, boolean reversed) {
+        battleBegin(ctx, reversed ? BATTLE_FOE : BATTLE_OWN);
+    }
+
+    /** Start of the log, the hint text, the turn counter or the field effects ("battle_log" ...). */
+    public static void battlePart(DrawContext ctx, String part) {
+        battleBegin(ctx, "cobblemon:" + part);
+    }
+
+    private static void battleBegin(DrawContext ctx, String id) {
+        if (ctx == null || !STACK.isEmpty()) {
+            // inside another element (the same side, e.g. a tile drawing its party column): moves with it
+            BATTLE_STACK.push(false);
+            return;
+        }
+        if (renderThread == null) renderThread = Thread.currentThread();
+        begin(ctx, battleElement(id));
+        BATTLE_STACK.push(true);
+    }
+
+    public static void battleEnd(DrawContext ctx) {
+        if (!BATTLE_STACK.isEmpty() && BATTLE_STACK.pop() && !STACK.isEmpty()) end(ctx);
+    }
+
+    /** Move {x, y, size} of an element on this screen (null = not moved), for input outside the drawing. */
+    public static float[] moveOf(String id) {
+        HudLayout.Placement p = HudLayout.get().placement(id);
+        if (p == null) return null;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        int sw = mc.getWindow().getScaledWidth(), sh = mc.getWindow().getScaledHeight();
+        if (p.hidden && !editorOpen) return new float[]{HIDE, HIDE, 1};
+        float[] o = USED.get(id);
+        if (o == null) o = offset(id, p, sw, sh);
+        return new float[]{o[0], o[1], scaleOf(o, p)};
+    }
+
+    /**
+     * A mouse position (GUI px, as int field of the battle overlay) read while a moved battle part draws, moved back
+     * by its move. A portrait hover check outside the drawing ({@link #battleHoverAt}) uses the move of the side the
+     * portrait is on. {@code axis} 0 = x, 1 = y.
+     */
+    public static int battleMouse(int v, int axis) {
+        float[] m = null;
+        if (!MOVE.isEmpty() && STACK.peek() != null && STACK.peek().startsWith("cobblemon:battle")) {
+            m = MOVE.peek();
+        } else if (!Float.isNaN(hoverAt) && STACK.isEmpty()) {
+            int sw = MinecraftClient.getInstance().getWindow().getScaledWidth();
+            m = moveOf(hoverAt < sw / 2f ? BATTLE_OWN : BATTLE_FOE);
+        }
+        if (m == null || m.length < 3 || m[2] == 0) return v;
+        return Math.round((v - m[axis]) / m[2]);
+    }
+
+    public static void battleHoverAt(float portraitX) {
+        hoverAt = portraitX;
+    }
+
+    public static void battleHoverDone() {
+        hoverAt = Float.NaN;
+    }
+
+    /** Depth of the battle log's input methods (its list code calls the others with the moved-back position). */
+    private static int logDepth;
+
+    public static void battleLogEnter() {
+        logDepth++;
+    }
+
+    public static void battleLogExit() {
+        if (logDepth > 0) logDepth--;
+    }
+
+    /** The battle log's mouse input (screen, GUI px) moved back by the log's move, at the outermost input call. */
+    public static double battleLogMouse(double v, int axis) {
+        if (logDepth > 0 || !STACK.isEmpty()) return v; // already moved back / inside a drawing
+        float[] m = moveOf(BATTLE_LOG);
+        if (m == null || m[2] == 0) return v;
+        return (v - m[axis]) / m[2];
+    }
+
+    /** As {@link #battleMouse} for the int mouse position handed to the battle log's drawing. */
+    public static int battleLogMouseI(int v, int axis) {
+        return battleMouse(v, axis);
+    }
+
+    /**
+     * Delta's party columns remember their area for clicks and drags ({@code columnHitboxes.put(uuid, {x, y, w, h})});
+     * the area is stored where it is shown (moved with its side), since the clicks come in screen coordinates.
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static Object battleBox(java.util.Map map, Object key, Object value) {
+        if (value instanceof float[] b && b.length == 4 && !MOVE.isEmpty() && STACK.peek() != null
+                && STACK.peek().startsWith("cobblemon:battle")) {
+            float[] m = MOVE.peek();
+            if (m.length >= 3 && m[2] != 0) {
+                value = new float[]{m[0] + b[0] * m[2], m[1] + b[1] * m[2], b[2] * m[2], b[3] * m[2]};
+            }
+        }
+        return map.put(key, value);
     }
 }

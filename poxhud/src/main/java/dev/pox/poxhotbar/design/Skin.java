@@ -40,7 +40,7 @@ public final class Skin {
 		switch (bg.type) {
 			case "colour" -> rows(g, x, y, w, h, r, tl, tr, br, bl, scaleA(bg.color, alpha), scaleA(bg.color, alpha));
 			case "gradient" -> rows(g, x, y, w, h, r, tl, tr, br, bl, scaleA(bg.color, alpha), scaleA(bg.color2, alpha));
-			case "image" -> image(g, bg, x, y, w, h, alpha);
+			case "image" -> image(g, bg, x, y, w, h, alpha, r, tl, tr, br, bl);
 			default -> { }
 		}
 		frame(g, bg, x, y, w, h, r, tl, tr, br, bl);
@@ -84,7 +84,7 @@ public final class Skin {
 		return (int) Math.round(r - Math.sqrt(Math.max(0, r * (double) r - dy * dy)));
 	}
 
-	private static void image(DrawContext g, Design.Bg bg, int x, int y, int w, int h, int alpha) {
+	private static void image(DrawContext g, Design.Bg bg, int x, int y, int w, int h, int alpha, int r, boolean tl, boolean tr, boolean br, boolean bl) {
 		if (bg.image == null || bg.image.isEmpty()) return;
 		Art.Pic p = Art.pic(Design.backgrounds().resolve(bg.image), true);
 		if (p == null || !p.tex.ready()) return;
@@ -92,29 +92,44 @@ public final class Skin {
 		int argb = Col.withAlpha(bg.tint, Math.round(Col.a(bg.tint) * alpha / 255f));
 		int tw = p.w, th = p.h, u = p.u(), v = p.v();
 		String fit = bg.fit == null ? "tile" : bg.fit;
-		g.enableScissor(x, y, x + w, y + h);
-		try {
-			switch (fit) {
-				case "stretch" -> Tint.draw(g, t, argb, x, y, w, h, u, v, tw, th);
-				case "cover" -> {
-					float s = Math.max(w / (float) tw, h / (float) th);
-					float dw = tw * s, dh = th * s;
-					Tint.draw(g, t, argb, x + (w - dw) / 2f, y + (h - dh) / 2f, dw, dh, u, v, tw, th);
-				}
-				case "slice" -> slice(g, t, argb, x, y, w, h, u, v, tw, th);
-				default -> {
-					float gw = tw / IMG, gh = th / IMG;
-					for (float yy = y; yy < y + h; yy += gh)
-						for (float xx = x; xx < x + w; xx += gw) Tint.draw(g, t, argb, xx, yy, gw, gh, u, v, tw, th);
-				}
+		// 2.14.0: no scissor (screen coordinates: under the party tiles' moved and scaled matrix it cut the whole
+		// picture away); the pieces are cut to the area and its corner shape instead
+		java.util.List<float[]> quads = new java.util.ArrayList<>();
+		switch (fit) {
+			case "stretch" -> quads.add(new float[] {x, y, x + w, y + h, u, v, u + tw, v + th});
+			case "cover" -> {
+				float s = Math.max(w / (float) tw, h / (float) th);
+				float cw = w / s, ch = h / s, cu = u + (tw - cw) / 2f, cv = v + (th - ch) / 2f;
+				quads.add(new float[] {x, y, x + w, y + h, cu, cv, cu + cw, cv + ch});
 			}
-		} finally {
-			g.disableScissor();
+			case "slice" -> slice(quads, x, y, w, h, u, v, tw, th);
+			default -> {
+				float gw = tw / IMG, gh = th / IMG;
+				for (float yy = y; yy < y + h; yy += gh)
+					for (float xx = x; xx < x + w; xx += gw) quads.add(new float[] {xx, yy, xx + gw, yy + gh, u, v, u + tw, v + th});
+			}
 		}
+		Tint.drawClipped(g, t, argb, quads, shape(x, y, w, h, r, tl, tr, br, bl));
+	}
+
+	/** The area as rows: the corner rows one by one (cut / round corners), the middle as one piece. */
+	private static java.util.List<float[]> shape(int x, int y, int w, int h, int r, boolean tl, boolean tr, boolean br, boolean bl) {
+		java.util.List<float[]> out = new java.util.ArrayList<>();
+		int rr = Math.max(0, Math.min(r, h / 2));
+		for (int k = 0; k < rr; k++) {
+			int inL = tl ? inset(r, k) : 0, inR = tr ? inset(r, k) : 0;
+			out.add(new float[] {x + inL, y + k, x + w - inR, y + k + 1});
+		}
+		if (h - 2 * rr > 0) out.add(new float[] {x, y + rr, x + w, y + h - rr});
+		for (int k = rr - 1; k >= 0; k--) {
+			int inL = bl ? inset(r, k) : 0, inR = br ? inset(r, k) : 0;
+			out.add(new float[] {x + inL, y + h - 1 - k, x + w - inR, y + h - k});
+		}
+		return out;
 	}
 
 	/** 9-slice: the outer third of the picture keeps its size, the middle stretches. */
-	private static void slice(DrawContext g, DynTex t, int argb, int x, int y, int w, int h, int u0, int v0, int tw, int th) {
+	private static void slice(java.util.List<float[]> quads, int x, int y, int w, int h, int u0, int v0, int tw, int th) {
 		int cu = tw / 3, cv = th / 3;
 		float cw = Math.min(cu / IMG, w / 2f), ch = Math.min(cv / IMG, h / 2f);
 		int[] us = {0, cu, tw - cu, tw};
@@ -123,9 +138,8 @@ public final class Skin {
 		float[] ys = {y, y + ch, y + h - ch, y + h};
 		for (int j = 0; j < 3; j++)
 			for (int i = 0; i < 3; i++) {
-				float dw = xs[i + 1] - xs[i], dh = ys[j + 1] - ys[j];
-				if (dw <= 0 || dh <= 0) continue;
-				Tint.draw(g, t, argb, xs[i], ys[j], dw, dh, u0 + us[i], v0 + vs[j], us[i + 1] - us[i], vs[j + 1] - vs[j]);
+				if (xs[i + 1] - xs[i] <= 0 || ys[j + 1] - ys[j] <= 0) continue;
+				quads.add(new float[] {xs[i], ys[j], xs[i + 1], ys[j + 1], u0 + us[i], v0 + vs[j], u0 + us[i + 1], v0 + vs[j + 1]});
 			}
 	}
 

@@ -18,7 +18,8 @@
     "GlStateManagerMixin",
     "compat.CobblemonPartyOverlayMixin",
     "compat.CobblemonRideControlsOverlayMixin",
-    "compat.DeltaClientHudMixin"
+    "compat.DeltaClientHudMixin",
+    "compat.CobblemonBattleHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

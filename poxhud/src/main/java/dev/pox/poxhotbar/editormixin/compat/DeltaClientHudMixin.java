@@ -10,10 +10,14 @@ import org.spongepowered.asm.mixin.Pseudo;
  * ({@code EditorMixinPlugin.splitListenerCalls}). Its excavation HUD draws two parts (the stability bar at the top,
  * the find card at the bottom) from one method: those become parts too (2.13.2). Only applies when that mod is
  * installed. The adventure HUD (2.13.4) likewise: right panel (with its luck tip), left panel (modifiers, with their
- * tips), banner, particles, vignette.
+ * tips), banner, particles, vignette. 2.14.0: the dungeon, raid and relic HUDs likewise (vignette, panel, toasts,
+ * particles, banner), so each frame in "Move HUD" covers only its own part.
  */
 @Pseudo
 @Mixin(targets = {"com.symstudios.deltaclient.DeltaClient", "dev.delta.deltamod.client.excavation.ExcavationHud",
-	"com.symstudios.deltaclient.gui.adventure.AdventureHudRenderer"}, remap = false)
+	"com.symstudios.deltaclient.gui.adventure.AdventureHudRenderer",
+	"com.symstudios.deltaclient.gui.dungeonhud.DungeonHudRenderer",
+	"com.symstudios.deltaclient.gui.raidhud.RaidHudRenderer",
+	"com.symstudios.deltaclient.gui.relichud.RelicHudRenderer"}, remap = false)
 public abstract class DeltaClientHudMixin {
 }

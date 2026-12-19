@@ -52,4 +52,47 @@ public final class Tint {
 		if (tex == null || !tex.ready()) return;
 		draw(g, tex, argb, x, y, dw, dh, 0, 0, tex.width(), tex.height());
 	}
+
+	/**
+	 * 2.14.0: picture pieces {x0, y0, x1, y1, u0, v0, u1, v1} (u / v in texture px) cut to the areas {x0, y0, x1, y1}
+	 * (rows of a rounded shape), in one draw. Instead of a scissor: that is in screen coordinates and cut away pictures
+	 * drawn under a moved or scaled matrix (the party tiles' picture background stayed empty).
+	 */
+	public static void drawClipped(DrawContext g, DynTex tex, int argb, java.util.List<float[]> quads, java.util.List<float[]> areas) {
+		if (tex == null || !tex.ready() || quads.isEmpty() || areas.isEmpty()) return;
+		float tw = tex.width(), th = tex.height();
+		float bx0 = Float.MAX_VALUE, by0 = Float.MAX_VALUE, bx1 = -Float.MAX_VALUE, by1 = -Float.MAX_VALUE;
+		for (float[] a : areas) {
+			bx0 = Math.min(bx0, a[0]); by0 = Math.min(by0, a[1]); bx1 = Math.max(bx1, a[2]); by1 = Math.max(by1, a[3]);
+		}
+		if (dev.pox.poxhotbar.editor.HudSlots.recording())
+			dev.pox.poxhotbar.editor.HudSlots.record(g, (int) Math.floor(bx0), (int) Math.floor(by0), (int) Math.ceil(bx1), (int) Math.ceil(by1));
+		g.draw();
+		RenderSystem.setShaderTexture(0, tex.id());
+		RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);
+		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+		Matrix4f m = g.getMatrices().peek().getPositionMatrix();
+		BufferBuilder b = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+		int n = 0;
+		for (float[] q : quads) {
+			float qw = q[2] - q[0], qh = q[3] - q[1];
+			if (qw <= 0 || qh <= 0) continue;
+			for (float[] a : areas) {
+				float x0 = Math.max(q[0], a[0]), y0 = Math.max(q[1], a[1]), x1 = Math.min(q[2], a[2]), y1 = Math.min(q[3], a[3]);
+				if (x1 <= x0 || y1 <= y0) continue;
+				float u0 = (q[4] + (x0 - q[0]) / qw * (q[6] - q[4])) / tw, u1 = (q[4] + (x1 - q[0]) / qw * (q[6] - q[4])) / tw;
+				float v0 = (q[5] + (y0 - q[1]) / qh * (q[7] - q[5])) / th, v1 = (q[5] + (y1 - q[1]) / qh * (q[7] - q[5])) / th;
+				b.vertex(m, x0, y0, 0).texture(u0, v0).color(argb);
+				b.vertex(m, x0, y1, 0).texture(u0, v1).color(argb);
+				b.vertex(m, x1, y1, 0).texture(u1, v1).color(argb);
+				b.vertex(m, x1, y0, 0).texture(u1, v0).color(argb);
+				n++;
+			}
+		}
+		if (n > 0) BufferRenderer.drawWithGlobalProgram(b.end());
+		else b.endNullable();
+		RenderSystem.disableBlend();
+	}
 }
