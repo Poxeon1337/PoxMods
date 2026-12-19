@@ -1,5 +1,6 @@
 package dev.pox.poxmon.battle;
 
+import com.google.gson.JsonObject;
 import dev.pox.poxmon.Config;
 import dev.pox.poxmon.PoxMon;
 import dev.pox.poxmon.cobble.Dex;
@@ -60,12 +61,38 @@ public final class BattleHelp {
 		return m.name + " " + m.hitsText() + " one " + fmt(m.perMin) + "-" + fmt(m.perMax) + " all " + fmt(m.minPct) + "-" + fmt(m.maxPct) + " avg " + fmt(m.avgPct);
 	}
 
+	/** Bench: each own move with PoxMon's estimate and the engine's numbers, the speeds, their moves. */
+	public static String benchNumbers() {
+		Fight f = fight();
+		if (f == null || f.me == null) return "no fight";
+		StringBuilder b = new StringBuilder("engine " + (Sim.last(f) != null ? "yes" : "no (" + Sim.state + ")") + " |");
+		for (var mv : f.me.moves) {
+			benchNoEngine = true;
+			MoveCalc est = calcMove(f, mv);
+			benchNoEngine = false;
+			MoveCalc m = calcMove(f, mv);
+			b.append(" ").append(m.name).append(": est ").append(fmt(est.minPct)).append("-").append(fmt(est.maxPct))
+				.append(m.sim ? " engine " + fmt(m.minPct) + "-" + fmt(m.maxPct) + (m.hits != null ? " " + m.hitsText() : "") : " (no engine)").append(";");
+		}
+		JsonObject r = Sim.last(f), e = Sim.mine(r, f.me.uuid);
+		if (e != null) {
+			b.append(" | speed mine ").append((int) Sim.num(e, "speed")).append(" foe ").append((int) Sim.num(r.getAsJsonObject("foe"), "speed"))
+				.append(" (est ").append(f.myStat(5)).append(" vs ").append(f.foeRange(5)[0]).append("-").append(f.foeRange(5)[1]).append(") | theirs");
+			if (e.has("theirs")) for (var x : e.getAsJsonArray("theirs"))
+				b.append(" ").append(Sim.str(x.getAsJsonObject(), "id")).append(" ").append(fmt(Sim.num(x.getAsJsonObject(), "min"))).append("-")
+					.append(fmt(Sim.num(x.getAsJsonObject(), "max")));
+			b.append(" | foe set: ").append(Sim.str(r.getAsJsonObject("foe"), "ability")).append(" / ").append(Sim.str(r.getAsJsonObject("foe"), "item"));
+		}
+		return b.toString();
+	}
+
 	public static Fight fight() {
 		long now = System.currentTimeMillis();
 		if (now - lastRead > 200) {
 			lastRead = now;
 			try {
 				fight = Fight.read();
+				Sim.get(fight); // asks the battle engine again when the position changed
 			} catch (Throwable t) {
 				fight = null;
 				PoxMon.LOG.warn("PoxMon: battle read failed: {}", t.toString());
@@ -146,13 +173,30 @@ public final class BattleHelp {
 			for (String t : types) cx += Draw.chip(gg, t, cx, py) + 2;
 		});
 		if (f.me != null) {
-			int mine = f.myStat(5);
-			int[] r = f.foeRange(5);
-			if (f.foeStatus.contains("paraly")) r = new int[] {r[0] / 2, r[1] / 2};
-			String who = mine > r[1] ? "you first" : mine < r[0] ? "they first" : "could go either way";
-			int col = mine > r[1] ? Theme.GOOD : mine < r[0] ? Theme.CONFLICT : Theme.TEXT_DIM;
-			p.row("speed", "Speed", who, PoxPanel.TEXT_DIM, col);
-			p.row("speed", "", mine + " vs " + r[0] + "-" + r[1], PoxPanel.TEXT_DIM, PoxPanel.TEXT_DIM);
+			JsonObject r0 = Sim.last(f), mineE = Sim.mine(r0, f.me.uuid);
+			boolean tr = BattleLog.trickRoom;
+			if (mineE != null) {
+				// the engine's speeds: boosts, paralysis, Tailwind, items and abilities (the opponent's most likely set)
+				int mine = (int) Sim.num(mineE, "speed"), theirs = (int) Sim.num(r0.getAsJsonObject("foe"), "speed");
+				boolean first = tr ? mine < theirs : mine > theirs;
+				String who = mine == theirs ? "speed tie" : first ? "you first" : "they first";
+				p.row("speed", "Speed", who + (tr ? " (Trick Room)" : ""), PoxPanel.TEXT_DIM,
+					mine == theirs ? Theme.TEXT_DIM : first ? Theme.GOOD : Theme.CONFLICT);
+				String item = Sim.str(r0.getAsJsonObject("foe"), "item");
+				String guess = BattleLog.of(f.foeName).itemId.isEmpty() && item.equals("choicescarf") ? " (if Scarf)" : "";
+				p.row("speed", "", mine + " vs ~" + theirs + guess, PoxPanel.TEXT_DIM, PoxPanel.TEXT_DIM);
+			} else {
+				int mine = f.myStat(5);
+				if (BattleLog.allySide.contains("tailwind")) mine *= 2;
+				int[] r = f.foeRange(5);
+				if (f.foeStatus.contains("paraly")) r = new int[] {r[0] / 2, r[1] / 2};
+				if (BattleLog.foeSide.contains("tailwind")) r = new int[] {r[0] * 2, r[1] * 2};
+				boolean first = tr ? mine < r[0] : mine > r[1], last = tr ? mine > r[1] : mine < r[0];
+				String who = first ? "you first" : last ? "they first" : "could go either way";
+				int col = first ? Theme.GOOD : last ? Theme.CONFLICT : Theme.TEXT_DIM;
+				p.row("speed", "Speed", who + (tr ? " (Trick Room)" : ""), PoxPanel.TEXT_DIM, col);
+				p.row("speed", "", mine + " vs " + r[0] + "-" + r[1], PoxPanel.TEXT_DIM, PoxPanel.TEXT_DIM);
+			}
 		}
 		SpeciesData.Info info = f.foeInfo;
 		if (info != null) {
@@ -275,6 +319,7 @@ public final class BattleHelp {
 		int[] hits;              // multi-hit: Calc.hits
 		double perMin, perMax;   // one hit
 		double avgPct;           // average number of hits (all of them for a one-hit move)
+		boolean sim;             // numbers from the battle engine (PoxBattle), not PoxMon's estimate
 
 		String hitsText() {
 			return hits == null ? "" : hits[0] == hits[1] ? "x" + hits[0] : "x" + hits[0] + "-" + hits[1];
@@ -336,7 +381,45 @@ public final class BattleHelp {
 			}
 			m.ko = Calc.ko(m.minPct, m.maxPct, f.foeHp * 100);
 		}
+		fromEngine(f, m);
 		return m;
+	}
+
+	/**
+	 * The battle engine's numbers for this move when it has them (PoxBattle installed): its own 16 rolls with every
+	 * ability, item, boost and move formula. Multi-hit moves: the engine counts 3 hits for 2-5 (the fixed number else),
+	 * so one hit is taken from that and the hit counts are worked out as before.
+	 */
+	static boolean benchNoEngine;
+
+	private static void fromEngine(Fight f, MoveCalc m) {
+		if (benchNoEngine) return;
+		JsonObject sm = Sim.move(Sim.mine(Sim.last(f), f.me == null ? null : f.me.uuid), "moves", m.id);
+		if (sm == null || Sim.flag(sm, "status")) return;
+		m.sim = true;
+		if (Sim.flag(sm, "immune")) {
+			m.eff = 0;
+			m.minPct = m.maxPct = m.avgPct = m.perMin = m.perMax = 0;
+			m.ko = "";
+			return;
+		}
+		double mn = Sim.num(sm, "min"), mx = Sim.num(sm, "max"), avg = Sim.num(sm, "avg");
+		if (mx <= 0) return;
+		if (m.hits != null) {
+			int[] base = Calc.hits(m.id, "", "");
+			int eh = base == null ? 1 : base[0] == 2 && base[1] == 5 ? 3 : base[1];
+			m.perMin = mn / eh;
+			m.perMax = mx / eh;
+			boolean steps = m.hits[3] == 1;
+			m.minPct = m.perMin * (steps ? 6 : m.hits[0]);
+			m.maxPct = m.perMax * (steps ? 6 : m.hits[1]);
+			m.avgPct = avg / eh * (steps ? 6 : m.hits[2] / 10.0);
+		} else {
+			m.perMin = m.minPct = mn;
+			m.perMax = m.maxPct = mx;
+			m.avgPct = avg;
+		}
+		m.ko = Calc.ko(m.minPct, m.maxPct, f.foeHp * 100);
 	}
 
 	/** On Cobblemon's switch screen: how each of your Pokemon would do against the current opponent. */
@@ -381,8 +464,20 @@ public final class BattleHelp {
 			int mySpe = o.myStats[5];
 			int[] r = f.foeRange(5);
 			String spd = mySpe > r[1] ? "faster" : mySpe < r[0] ? "slower" : "speed tie?";
+			JsonObject e = Sim.mine(Sim.last(f), m.uuid);
+			if (e != null) {
+				// the battle engine: what they do to this one (their likely moves too), and who is faster
+				worst = 0;
+				if (e.has("theirs")) for (var tx : e.getAsJsonArray("theirs"))
+					if (tx.isJsonObject()) worst = Math.max(worst, Sim.num(tx.getAsJsonObject(), "max"));
+				int ms = (int) Sim.num(e, "speed"), ts = (int) Sim.num(Sim.last(f).getAsJsonObject("foe"), "speed");
+				boolean tr = BattleLog.trickRoom;
+				mySpe = ms;
+				r = new int[] {ts, ts};
+				spd = ms == ts ? "speed tie" : (tr ? ms < ts : ms > ts) ? "faster" : "slower";
+			}
 			Gfx.text(g, Gfx.trim(m.name + " Lv. " + m.level, 120), x + 6, cy, fainted ? Theme.TEXT_MUTED : Theme.WHITE);
-			Gfx.textRight(g, fainted ? "fainted" : spd, x + w - 6, cy, mySpe > r[1] ? Theme.GOOD : Theme.TEXT_DIM);
+			Gfx.textRight(g, fainted ? "fainted" : spd, x + w - 6, cy, spd.equals("faster") ? Theme.GOOD : Theme.TEXT_DIM);
 			if (!fainted) {
 				String line = "takes up to " + fmt(worst) + "% - deals " + (best > 0 ? fmt(best) + "% (" + bestName + ")" : "-");
 				int col = best >= 100 ? Theme.GOOD : worst >= 100 ? Theme.CONFLICT : Theme.TEXT_DIM;
@@ -577,9 +672,28 @@ public final class BattleHelp {
 			}
 			p.row("mine", m.hits == null ? m.name : m.name + " " + m.hitsText(), right, PoxPanel.TEXT_DIM, col);
 		}
-		// their side: moves they used (from the battle log), else one 80-power hit per type
+		// their side: from the battle engine (moves they used, then their most likely ones, marked "?"), else PoxMon's
+		// estimate: moves they used (from the battle log), else one 80-power hit per type
 		BattleLog.Seen seen = BattleLog.of(f.foeName);
+		JsonObject mineE = Sim.mine(Sim.last(f), f.me.uuid);
 		int shown = 0;
+		if (mineE != null && mineE.has("theirs")) {
+			for (var e : mineE.getAsJsonArray("theirs")) {
+				if (!e.isJsonObject()) continue;
+				JsonObject t = e.getAsJsonObject();
+				String id = Sim.str(t, "id");
+				Object tpl = BattleLog.moveByName(id);
+				String name = tpl == null ? id : R.str(R.call(tpl, "getDisplayName"));
+				boolean known = seen.moveIds.contains(id);
+				String label = "Their " + name + (known ? "" : " ?");
+				if (Sim.flag(t, "status")) p.row("theirs", label, "Status", PoxPanel.TEXT_DIM, PoxPanel.TEXT_DIM);
+				else if (Sim.flag(t, "immune")) p.row("theirs", label, "no effect", PoxPanel.TEXT_DIM, PoxPanel.TEXT_DIM);
+				else p.row("theirs", label, fmt(Sim.num(t, "min")) + "-" + fmt(Sim.num(t, "max")) + "% of you", PoxPanel.TEXT_DIM,
+					Sim.num(t, "min") >= f.myHp * 100 ? Theme.CONFLICT : PoxPanel.TEXT);
+				shown++;
+			}
+		}
+		if (shown == 0)
 		for (String mvName : seen.moves) {
 			Object t = BattleLog.moveByName(mvName);
 			if (t == null) continue;
@@ -601,6 +715,8 @@ public final class BattleHelp {
 		}
 		String fieldTxt = BattleLog.fieldText();
 		if (!fieldTxt.isEmpty()) p.text("field", fieldTxt, Theme.ACCENT_LIGHT);
+		if (Sim.on()) p.text("field", mineE != null ? "Engine numbers (likely set)" : "Estimate (engine " + (Sim.state.isEmpty() ? "starting" : Sim.state) + ")",
+			PoxPanel.TEXT_DIM);
 		if (!BattleLog.foeSide.isEmpty()) p.text("field", "Foe side: " + BattleLog.sideText(BattleLog.foeSide), PoxPanel.TEXT_DIM);
 		if (!BattleLog.allySide.isEmpty()) p.text("field", "Your side: " + BattleLog.sideText(BattleLog.allySide), PoxPanel.TEXT_DIM);
 		return p.draw(g, x, y);

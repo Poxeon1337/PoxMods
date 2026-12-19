@@ -39,6 +39,8 @@ public final class Config {
 	public boolean damagePanel = true;
 	/** Marks the strongest move on Cobblemon's move buttons (owner 2026-12-03). */
 	public boolean bestMove = true;
+	/** Damage and speed from PoxBattle's battle engine when PoxBattle is installed (owner 2026-12-19). */
+	public boolean battleEngine = true;
 	/** Sound + note when a shiny or a Pokemon of the watch list is near (owner 2026-12-03). */
 	public boolean spawnAlert = true;
 	public boolean spawnAlertShiny = true;

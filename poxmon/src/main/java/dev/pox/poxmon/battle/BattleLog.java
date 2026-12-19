@@ -29,7 +29,9 @@ public final class BattleLog {
 	/** What the opponent's Pokemon showed, by shown name. */
 	public static final class Seen {
 		public final Set<String> moves = new LinkedHashSet<>();
-		public String ability = "", item = "", tera = "";
+		/** The same as ids ("dragondance"), for the battle engine. */
+		public final Set<String> moveIds = new LinkedHashSet<>();
+		public String ability = "", item = "", tera = "", abilityId = "", itemId = "";
 	}
 
 	public static String weather = "";              // "rain", "sun", "sand", "hail", "snow"
@@ -55,17 +57,23 @@ public final class BattleLog {
 		foeSide.clear();
 		foe.clear();
 		myNames.clear();
+		myActor = "";
 		stageBook.clear();
 		active[0] = active[1] = null;
 		activeName[0] = activeName[1] = null;
 		if (b == null) return;
 		for (dev.pox.poxmon.cobble.Mon m : Cobble.party()) myNames.add(clean(m.name));
+		var pl = net.minecraft.client.MinecraftClient.getInstance().player;
+		if (pl != null) for (String g : new String[] {"getSide1", "getSide2"})
+			if (R.call(R.call(b, g), "getActors") instanceof List<?> l) for (Object ac : l)
+				if (pl.getUuid().equals(R.call(ac, "getUuid"))) myActor = R.str(R.call(ac, "getDisplayName"));
 		Object queue = R.call(b, "getMessages");
 		try {
 			Class<?> fn = Class.forName("kotlin.jvm.functions.Function1");
 			Object listener = Proxy.newProxyInstance(fn.getClassLoader(), new Class<?>[] {fn}, (proxy, m, args) -> {
 				if (m.getName().equals("invoke") && args != null && args.length == 1) {
-					if (args[0] instanceof OrderedText t) {
+					// the whole messages come from the packet (MessageHook); the log's wrapped lines only without it
+					if (!MessageHook.active && args[0] instanceof OrderedText t) {
 						try {
 							line(text(t));
 						} catch (Throwable e) {
@@ -105,6 +113,8 @@ public final class BattleLog {
 		if (!patterns.isEmpty() && lang.equals(patternLang)) return;
 		patternLang = lang;
 		patterns.clear();
+		keyKinds.clear();
+		ownedPattern = null;
 		String b = "cobblemon.battle.";
 		add(b + "used_move", "move", "");
 		add(b + "used_move_on", "move", "");
@@ -149,7 +159,11 @@ public final class BattleLog {
 		}
 	}
 
+	/** Translation key -> {kind, arg}: messages that come as their key (the network packet) need no text pattern. */
+	private static final Map<String, String[]> keyKinds = new HashMap<>();
+
 	private static void add(String key, String kind, String arg) {
+		keyKinds.put(key, new String[] {kind, arg});
 		String fmt = Language.getInstance().get(key, "");
 		if (fmt.isEmpty() || fmt.equals(key)) return;
 		// "%1$s used %2$s!" -> ^(?<a1>.+?) used (?<a2>.+?)!$
@@ -170,93 +184,268 @@ public final class BattleLog {
 		patterns.add(new Object[] {Pattern.compile(re.toString()), kind, arg, order});
 	}
 
-	@SuppressWarnings("unchecked")
+	/** One argument of a message: its text, and when it names a Pokemon, whose it is. */
+	record Arg(String text, Boolean foe, String name, String key) {
+		static Arg of(String t) {
+			return new Arg(t == null ? "" : t.trim(), null, null, null);
+		}
+
+		/** The id behind a translated name ("cobblemon.ability.intimidate" -> "intimidate"), else the text as an id. */
+		String id(String prefix) {
+			if (key != null) {
+				int d = key.lastIndexOf('.');
+				if (key.startsWith(prefix) || prefix.isEmpty()) return key.substring(d + 1).replaceAll("[^a-z0-9]", "");
+			}
+			return text.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+		}
+	}
+
+	/** Side of a Pokemon named in a message: true = opponent. */
+	static boolean foeOf(Arg a) {
+		if (a.foe() != null) return a.foe();
+		Who w = whoFromText(a.text());
+		return w.foe;
+	}
+
+	static String nameOf(Arg a) {
+		if (a.name() != null) return a.name();
+		return whoFromText(a.text()).name;
+	}
+
+	record Who(boolean foe, String name) {}
+
+	private static Pattern ownedPattern;
+	private static int ownedOwner = 1, ownedName = 2;
+
+	/**
+	 * A Pokemon's name as the battle shows it: "Benny's Garchomp" (a trainer's, Cobblemon's "owned_pokemon" in any
+	 * language) or "Larvitar" (wild). Yours when the trainer is you; a plain name is the opponent's unless it is one of
+	 * your Pokemon.
+	 */
+	static Who whoFromText(String s) {
+		if (s == null) return new Who(true, "");
+		if (ownedPattern == null) {
+			String fmt = Language.getInstance().get("cobblemon.battle.owned_pokemon", "%1$s's %2$s");
+			Matcher m = Pattern.compile("%(\\d)\\$s").matcher(fmt);
+			StringBuilder re = new StringBuilder("^");
+			int last = 0, n = 0;
+			while (m.find()) {
+				re.append(Pattern.quote(fmt.substring(last, m.start()))).append("(.+)");
+				n++;
+				if (m.group(1).equals("1")) ownedOwner = n;
+				else ownedName = n;
+				last = m.end();
+			}
+			re.append(Pattern.quote(fmt.substring(last))).append("$");
+			ownedPattern = n == 2 ? Pattern.compile(re.toString()) : Pattern.compile("^(.+)'s (.+)$");
+		}
+		Matcher m = ownedPattern.matcher(s.trim());
+		if (m.matches()) {
+			String owner = m.group(ownedOwner).trim(), name = m.group(ownedName).trim();
+			return new Who(!isMe(owner), name);
+		}
+		return new Who(isFoe(s), s.trim());
+	}
+
+	/** True when a trainer name in a message is you (your name in the battle, or your player name). */
+	static boolean isMe(String owner) {
+		if (owner == null) return false;
+		String o = owner.trim();
+		if (!myActor.isEmpty() && o.equalsIgnoreCase(myActor)) return true;
+		var p = net.minecraft.client.MinecraftClient.getInstance().player;
+		return p != null && o.equalsIgnoreCase(p.getName().getString());
+	}
+
+	private static String myActor = "";
+
+	/** A message as plain text (the old way: the battle log's lines, or a server's own text). */
 	static void line(String s) {
 		buildPatterns();
 		for (Object[] p : patterns) {
 			Matcher m = ((Pattern) p[0]).matcher(s);
 			if (!m.matches()) continue;
+			@SuppressWarnings("unchecked")
 			List<Integer> order = (List<Integer>) p[3];
-			Map<Integer, String> a = new HashMap<>();
-			for (int i = 0; i < order.size(); i++) a.put(order.get(i), m.group(i + 1).trim());
-			String kind = (String) p[1], arg = (String) p[2];
-			switch (kind) {
-				case "move" -> {
-					if (isFoe(a.get(1))) seen(a.get(1)).moves.add(a.get(2));
-				}
-				case "ability" -> {
-					if (isFoe(a.get(1))) seen(a.get(1)).ability = a.get(2);
-				}
-				case "item" -> {
-					String who = a.get(1), item = a.get(2);
-					if (who != null && item != null && isFoe(who)) seen(who).item = item;
-				}
-				case "tera" -> {
-					if (isFoe(a.get(1)) && a.get(2) != null) seen(a.get(1)).tera = a.get(2);
-				}
-				case "reset" -> {
-					if (arg.equals("all") || !isFoe(a.get(1))) resets++;
-					if (arg.equals("all")) {
-						for (Book bk : stageBook.values()) bk.set(new int[7]);
-						for (int side = 0; side < 2; side++) if (activeName[side] != null) book(side == 1, activeName[side]).set(new int[7]);
-					} else if (a.get(1) != null) book(a.get(1)).set(new int[7]);
-				}
-				case "boost" -> {
-					int st = statIndex(a.get(2));
-					if (a.get(1) != null && st >= 0) book(a.get(1)).add(st, Integer.parseInt(arg));
-				}
-				case "stage" -> {
-					if (a.get(1) == null) break;
-					Book bk = book(a.get(1));
-					int[] v = bk.now();
-					switch (arg) {
-						case "noneg" -> {
-							for (int i = 0; i < 7; i++) v[i] = Math.max(0, v[i]);
-						}
-						case "invert" -> {
-							for (int i = 0; i < 7; i++) v[i] = -v[i];
-						}
-						case "maxatk" -> v[0] = 6;
-						default -> {
-							// the other active Pokemon: the opponent of the one named
-							int side = bk.foe ? 0 : 1;
-							if (activeName[side] == null) break;
-							Book other = book(side == 1, activeName[side]);
-							int[] o = other.now();
-							int[] idx = arg.equals("swappower") ? new int[] {0, 2} : arg.equals("swapguard") ? new int[] {1, 3} : new int[] {0, 1, 2, 3, 4, 5, 6};
-							for (int i : idx) {
-								int t = v[i];
-								v[i] = o[i];
-								o[i] = t;
-							}
-							other.set(o);
-						}
-					}
-					bk.set(v);
-				}
-				case "stage2" -> {
-					if (a.get(1) == null || a.get(2) == null) break;
-					Book x = book(a.get(1)), y = book(a.get(2));
-					int[] vx = x.now(), vy = y.now();
-					if (arg.equals("copy")) x.set(vy.clone());
-					else {
-						x.set(vy);
-						y.set(vx);
-					}
-				}
-				case "weather" -> weather = arg;
-				case "terrain" -> terrain = arg;
-				case "trickroom" -> trickRoom = !arg.isEmpty();
-				case "ally+" -> allySide.add(arg);
-				case "ally-" -> allySide.remove(arg);
-				case "foe+" -> foeSide.add(arg);
-				case "foe-" -> foeSide.remove(arg);
-				default -> {
-				}
-			}
+			Map<Integer, Arg> a = new HashMap<>();
+			for (int i = 0; i < order.size(); i++) a.put(order.get(i), Arg.of(m.group(i + 1)));
+			apply((String) p[1], (String) p[2], a, s);
 			return;
 		}
 		if (resetWords(s)) resets++;
+	}
+
+	/**
+	 * A message as the server sent it (owner 2026-12-19): Cobblemon's packet holds the whole message as a translation
+	 * key with its arguments, before the battle log cuts it into lines. Names of trainers' Pokemon come as
+	 * "owned_pokemon" (trainer + Pokemon), so whose Pokemon it is is known exactly, also when both sides have the same.
+	 */
+	static void message(net.minecraft.text.Text t) {
+		buildPatterns();
+		net.minecraft.text.TranslatableTextContent tc = battleKey(t);
+		if (tc != null) {
+			String[] k = keyKinds.get(tc.getKey());
+			if (k != null) {
+				Object[] args = tc.getArgs();
+				Map<Integer, Arg> a = new HashMap<>();
+				for (int i = 0; i < args.length; i++) a.put(i + 1, arg(args[i]));
+				apply(k[0], k[1], a, t.getString());
+				return;
+			}
+		}
+		line(t.getString());
+	}
+
+	private static net.minecraft.text.TranslatableTextContent battleKey(net.minecraft.text.Text t) {
+		if (t.getContent() instanceof net.minecraft.text.TranslatableTextContent tc && tc.getKey().startsWith("cobblemon.battle.")) return tc;
+		for (net.minecraft.text.Text c : t.getSiblings()) {
+			var r = battleKey(c);
+			if (r != null) return r;
+		}
+		return null;
+	}
+
+	private static Arg arg(Object o) {
+		if (o instanceof net.minecraft.text.Text t) {
+			if (t.getContent() instanceof net.minecraft.text.TranslatableTextContent tc) {
+				Object[] in = tc.getArgs();
+				if (tc.getKey().equals("cobblemon.battle.owned_pokemon") && in.length >= 2) {
+					String owner = str(in[0]), name = str(in[1]);
+					return new Arg(t.getString(), !isMe(owner), name, null);
+				}
+				// a stat name: its key says which one, in any language
+				if (tc.getKey().startsWith("cobblemon.stat.")) return new Arg(t.getString(), null, "#stat:" + tc.getKey(), tc.getKey());
+				return new Arg(t.getString(), null, null, tc.getKey());
+			}
+			return Arg.of(t.getString());
+		}
+		return Arg.of(str(o));
+	}
+
+	private static String str(Object o) {
+		return o instanceof net.minecraft.text.Text t ? t.getString() : String.valueOf(o);
+	}
+
+	private static int statOf(Arg a) {
+		if (a == null) return -1;
+		if (a.name() != null && a.name().startsWith("#stat:")) {
+			String k = a.name().substring(6);
+			String[] keys = {"attack", "defence", "special_attack", "special_defence", "speed", "accuracy", "evasion"};
+			for (int i = 0; i < keys.length; i++) if (k.equals("cobblemon.stat." + keys[i] + ".name")) return i;
+			if (k.contains("defense")) return k.contains("special") ? 3 : 1;
+		}
+		return statIndex(a.text());
+	}
+
+	private static final String[] STAT_SHORT = {"Atk", "Def", "SpA", "SpD", "Spe", "Acc", "Eva"};
+
+	private static void apply(String kind, String arg, Map<Integer, Arg> a, String raw) {
+		Arg a1 = a.get(1), a2 = a.get(2);
+		switch (kind) {
+			case "move" -> {
+				if (a1 != null && a2 != null && foeOf(a1)) {
+					Seen sn = seen(nameOf(a1));
+					sn.moves.add(a2.text());
+					if (a2.key() != null && a2.key().startsWith("cobblemon.move.")) sn.moveIds.add(a2.id("cobblemon.move."));
+					else {
+						Object t = moveByName(a2.text());
+						if (t != null) sn.moveIds.add(R.str(R.call(t, "getName")));
+					}
+				}
+			}
+			case "ability" -> {
+				if (a1 != null && a2 != null && foeOf(a1)) {
+					Seen sn = seen(nameOf(a1));
+					sn.ability = a2.text();
+					sn.abilityId = a2.id("cobblemon.ability.");
+				}
+			}
+			case "item" -> {
+				if (a1 != null && a2 != null && foeOf(a1)) {
+					Seen sn = seen(nameOf(a1));
+					sn.item = a2.text();
+					// "item.cobblemon.choice_band" -> "choiceband"
+					sn.itemId = a2.key() != null && a2.key().startsWith("item.") ? a2.key().substring(a2.key().lastIndexOf('.') + 1).replace("_", "")
+						: a2.id("");
+				}
+			}
+			case "tera" -> {
+				if (a1 != null && a2 != null && foeOf(a1)) seen(nameOf(a1)).tera = a2.text();
+			}
+			case "reset" -> {
+				if (arg.equals("all") || a1 != null && !foeOf(a1)) resets++;
+				if (arg.equals("all")) {
+					for (Book bk : stageBook.values()) bk.set(new int[7]);
+					for (int side = 0; side < 2; side++) if (activeName[side] != null) book(side == 1, activeName[side]).set(new int[7]);
+				} else if (a1 != null) book(foeOf(a1), nameOf(a1)).set(new int[7]);
+				note(kind + " " + (a1 == null ? "all" : side(a1)));
+			}
+			case "boost" -> {
+				int st = statOf(a2);
+				if (a1 != null && st >= 0) {
+					Book bk = book(foeOf(a1), nameOf(a1));
+					bk.add(st, Integer.parseInt(arg));
+					note(side(a1) + " " + STAT_SHORT[st] + " " + (arg.startsWith("-") ? arg : "+" + arg) + " -> " + java.util.Arrays.toString(bk.now()));
+				} else note("boost not read: " + raw);
+			}
+			case "stage" -> {
+				if (a1 == null) break;
+				Book bk = book(foeOf(a1), nameOf(a1));
+				int[] v = bk.now();
+				switch (arg) {
+					case "noneg" -> {
+						for (int i = 0; i < 7; i++) v[i] = Math.max(0, v[i]);
+					}
+					case "invert" -> {
+						for (int i = 0; i < 7; i++) v[i] = -v[i];
+					}
+					case "maxatk" -> v[0] = 6;
+					default -> {
+						// the other active Pokemon: the opponent of the one named
+						int side = bk.foe ? 0 : 1;
+						if (activeName[side] == null) break;
+						Book other = book(side == 1, activeName[side]);
+						int[] o = other.now();
+						int[] idx = arg.equals("swappower") ? new int[] {0, 2} : arg.equals("swapguard") ? new int[] {1, 3} : new int[] {0, 1, 2, 3, 4, 5, 6};
+						for (int i : idx) {
+							int t = v[i];
+							v[i] = o[i];
+							o[i] = t;
+						}
+						other.set(o);
+					}
+				}
+				bk.set(v);
+				note(arg + " " + side(a1) + " -> " + java.util.Arrays.toString(bk.now()));
+			}
+			case "stage2" -> {
+				if (a1 == null || a2 == null) break;
+				Book x = book(foeOf(a1), nameOf(a1)), y = book(foeOf(a2), nameOf(a2));
+				int[] vx = x.now(), vy = y.now();
+				if (arg.equals("copy")) x.set(vy.clone());
+				else {
+					x.set(vy);
+					y.set(vx);
+				}
+			}
+			case "weather" -> weather = arg;
+			case "terrain" -> terrain = arg;
+			case "trickroom" -> trickRoom = !arg.isEmpty();
+			case "ally+" -> allySide.add(arg);
+			case "ally-" -> allySide.remove(arg);
+			case "foe+" -> foeSide.add(arg);
+			case "foe-" -> foeSide.remove(arg);
+			default -> {
+			}
+		}
+	}
+
+	private static String side(Arg a) {
+		return (foeOf(a) ? "foe " : "you ") + nameOf(a);
+	}
+
+	/** Stat stage changes go to the game log (one short line each), so a wrong number can be traced later. */
+	private static void note(String what) {
+		PoxMon.LOG.info("PoxMon battle: {}", what);
 	}
 
 	/**

@@ -32,6 +32,9 @@ public final class Fight {
 	public String foeId = "";
 	/** The opponent's Tera type when the client knows it (empty otherwise). */
 	public String foeTera = "";
+	/** The opponent's battle id and its form as the battle engine names it ("lopunnydelta"). */
+	public java.util.UUID foeUuid;
+	public String foeShowdown = "";
 	public int foeLevel = 1;
 	public final List<String> foeTypes = new ArrayList<>();
 	public int[] foeBase = new int[6];
@@ -107,6 +110,7 @@ public final class Fight {
 
 	private void readFoe(Object bp) {
 		foeName = R.str(R.call(bp, "getDisplayName"));
+		foeUuid = (java.util.UUID) R.call(bp, "getUuid");
 		Object species = R.call(bp, "getSpecies");
 		foeSpecies = R.str(R.call(species, "getResourceIdentifier"));
 		foeInfo = SpeciesData.get(foeSpecies);
@@ -122,6 +126,7 @@ public final class Fight {
 		Object types = R.call(form != null ? form : species, "getTypes");
 		if (types instanceof Iterable<?> it) for (Object t : it) foeTypes.add(R.str(R.call(t, "getName")));
 		foeBase = baseStats(form != null ? form : species);
+		foeShowdown = R.str(R.call(form != null ? form : species, "showdownId"));
 		readStages(bp, foeStages);
 		BattleLog.stages(true, bp, foeName, foeStages);
 		foeStatus = status(bp);
@@ -179,6 +184,8 @@ public final class Fight {
 		f.foeHp = foeHp;
 		f.wild = wild;
 		f.foeInfo = foeInfo;
+		f.foeUuid = foeUuid;
+		f.foeShowdown = foeShowdown;
 		int[] base = baseStats(m.raw == null ? null : R.call(m.raw, "getForm"));
 		int[] nat = Dex.nature(m.effectiveNature());
 		for (int i = 0; i < 6; i++) f.myStats[i] = Calc.stat(i, base[i], m.ivs[i], m.evs[i], m.level, i == nat[0] ? 1.1 : i == nat[1] ? 0.9 : 1);

@@ -53,6 +53,8 @@ public final class PoxMon implements ClientModInitializer {
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((msg, overlay) -> {
 			if (!overlay) dev.pox.poxmon.battle.RaidHud.chat(msg.getString());
 		});
+		// battle messages straight from Cobblemon's packets (after every mod has set up its receivers)
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(mc -> dev.pox.poxmon.battle.MessageHook.install());
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (raidKey.wasPressed()) dev.pox.poxmon.battle.RaidHud.nextRound();
 			while (plannerKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new PlannerScreen(null));
