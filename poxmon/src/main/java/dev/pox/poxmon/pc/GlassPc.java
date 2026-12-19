@@ -13,6 +13,8 @@ import dev.pox.poxmon.ui.Dialogs;
 import dev.pox.poxmon.ui.Gfx;
 import dev.pox.poxmon.ui.Icon;
 import dev.pox.poxmon.ui.KScreen;
+import dev.pox.poxmon.ui.ListView;
+import dev.pox.poxmon.ui.Popup;
 import dev.pox.poxmon.ui.TextBox;
 import dev.pox.poxmon.ui.Theme;
 import net.minecraft.client.MinecraftClient;
@@ -989,13 +991,24 @@ public final class GlassPc extends KScreen {
 		}
 	}
 
-	/** Search hits per box as small chips; click one to open that box. */
+	/**
+	 * Search hits per box as small chips; click one to open that box. When they do not all fit (small window, big GUI
+	 * scale, many boxes with hits; owner 2026-12-20), the last chip is "+N" and opens a drop-down with every box that
+	 * has hits.
+	 */
 	final class HitStrip extends Comp {
 		private final java.util.List<int[]> chips = new java.util.ArrayList<>();
+		private int moreX = -1, moreW;
+		String benchInfo = "";
+
+		private String label(Map.Entry<Integer, Integer> e) {
+			return (e.getKey() < 0 ? "Party" : String.valueOf(e.getKey() + 1)) + " (" + e.getValue() + ")";
+		}
 
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
 			chips.clear();
+			moreX = -1;
 			if (!PcSearch.active()) return;
 			Map<Integer, Integer> hits = PcSearch.hits();
 			int cx = x;
@@ -1004,17 +1017,39 @@ public final class GlassPc extends KScreen {
 				Gfx.text(g, "No match", cx + 4, y + 5, Theme.TEXT_DIM);
 				return;
 			}
-			for (Map.Entry<Integer, Integer> e : hits.entrySet()) {
-				String s = (e.getKey() < 0 ? "Party" : String.valueOf(e.getKey() + 1)) + " (" + e.getValue() + ")";
+			java.util.List<Map.Entry<Integer, Integer>> list = new java.util.ArrayList<>(hits.entrySet());
+			int w = benchStripW > 0 ? benchStripW : this.w;
+			int all = 0;
+			for (var e : list) all += Gfx.width(label(e)) + 12;
+			boolean fits = all - 4 <= w;
+			int shown = 0;
+			for (int i = 0; i < list.size(); i++) {
+				var e = list.get(i);
+				String s = label(e);
 				int cw = Gfx.width(s) + 8;
-				if (cx + cw > x + w) break;
+				// keep room for the "+N" chip when the rest does not fit
+				int rest = list.size() - i - 1;
+				int moreRoom = fits ? 0 : Gfx.width("+" + rest) + 8 + 11 + 4;
+				if (cx + cw + (rest > 0 ? moreRoom : 0) > x + w) break;
 				boolean on = e.getKey() == box;
 				boolean ov = mx >= cx && mx < cx + cw && my >= y + 1 && my < y + 17;
 				Gfx.fill(g, cx, y + 1, cw, 16, on ? Theme.SELECTED : ov ? 0xD0272B32 : BACKING);
 				Gfx.text(g, s, cx + 4, y + 5, Theme.CONFLICT);
 				chips.add(new int[] {cx, cw, e.getKey()});
 				cx += cw + 4;
+				shown++;
 			}
+			if (shown < list.size()) {
+				String t = "+" + (list.size() - shown);
+				moreW = Gfx.width(t) + 8 + 11;
+				moreX = cx;
+				boolean ov = mx >= cx && mx < cx + moreW && my >= y + 1 && my < y + 17;
+				Gfx.fill(g, cx, y + 1, moreW, 16, ov ? 0xD0272B32 : BACKING);
+				Gfx.outline(g, cx, y + 1, moreW, 16, 0x60F59E0B);
+				Gfx.text(g, t, cx + 4, y + 5, Theme.CONFLICT);
+				Gfx.icon(g, Icon.ARROW_DOWN, cx + moreW - 13, y + 4, 10, ov ? Theme.WHITE : Theme.TEXT_DIM, Theme.CONFLICT);
+			}
+			benchInfo = "boxes with hits " + list.size() + ", chips " + shown + (moreX >= 0 ? ", +" + (list.size() - shown) : "");
 		}
 
 		@Override
@@ -1023,7 +1058,70 @@ public final class GlassPc extends KScreen {
 				setBox(c[2]);
 				return true;
 			}
+			if (moreX >= 0 && mx >= moreX && mx < moreX + moreW && my >= y + 1 && my < y + 17) {
+				openPopup(new HitMenu(moreX, y + 18));
+				return true;
+			}
 			return false;
+		}
+	}
+
+	public static int benchStripW = -1;
+
+	/** Bench: what the hit strip shows; opens the drop-down when there is one. */
+	public String benchHits(boolean open) {
+		for (Comp c : root.children) if (c instanceof HitStrip hs) {
+			if (open && hs.moreX >= 0) openPopup(new HitMenu(hs.moreX, hs.y + 18));
+			return hs.benchInfo + (open ? ", menu open " + !popups.isEmpty() : "");
+		}
+		return "no strip";
+	}
+
+	/** Every box with search hits (a list that scrolls when it is long); click one to open it. */
+	final class HitMenu extends Popup {
+		private final int ax, ay;
+
+		HitMenu(int ax, int ay) {
+			super(null);
+			this.ax = ax;
+			this.ay = ay;
+			modal = false;
+			closeOnOutside = true;
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			java.util.List<ListView.Row> rows = new java.util.ArrayList<>();
+			int w = 120;
+			for (var e : PcSearch.hits().entrySet()) {
+				int b = e.getKey();
+				String name = b < 0 ? "Party" : (b + 1) + "  " + (b < names.length ? names[b] : "Box " + (b + 1));
+				ListView.Row r = new ListView.Row(name).right(String.valueOf(e.getValue())).data(b);
+				if (b == box) r.color(Theme.WHITE);
+				rows.add(r);
+				w = Math.max(w, Gfx.width(name) + Gfx.width(String.valueOf(e.getValue())) + 30);
+			}
+			w = Math.min(w, Math.max(120, sw - 8));
+			ListView lv = new ListView();
+			lv.setRows(rows);
+			int want = rows.size() * lv.rowH + 6;
+			int room = Math.max(lv.rowH * 3 + 6, sh - ay - 4);
+			int h = Math.min(want, room);
+			int px = Math.max(4, Math.min(ax, sw - w - 4)), py = ay + h > sh - 2 ? Math.max(2, sh - h - 2) : ay;
+			bounds(px, py, w, h);
+			lv.onSelect = r -> {
+				close();
+				if (r.data instanceof Integer b && b >= 0) setBox(b);
+			};
+			for (int i = 0; i < rows.size(); i++) if (rows.get(i).data instanceof Integer b && b == box) lv.selected = i;
+			add(lv).bounds(px, py, w, h);
+			if (lv.selected >= 0) lv.scrollTo(lv.selected);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			Gfx.box(g, x, y, w, h, Theme.PANEL, 0xA0F59E0B);
+			for (Comp c : children) c.render(g, mx, my, delta);
 		}
 	}
 }
