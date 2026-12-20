@@ -178,7 +178,9 @@ public final class GtsWindow extends KScreen {
 		leftW = Math.max(220, Math.min(bodyW - 250, Math.round(bodyW * 0.47f)));
 		rightX = leftX + leftW + 8;
 		rightW = width - m - rightX;
-		ivW = rightW >= 330 ? 104 : 0;
+		// 1.19.1 (owner 2026-12-20: no IVs / EVs on smaller screens): a narrower column first, and below that the stage
+		// shows them instead of the model (button "Stats" in its title bar)
+		ivW = rightW >= 330 ? 104 : rightW >= 300 ? 84 : 0;
 		stageX = rightX + (ivW > 0 ? ivW + 6 : 0);
 		stageW = width - m - stageX;
 		bodyY = topY + 26;
@@ -291,6 +293,16 @@ public final class GtsWindow extends KScreen {
 
 		// stage + its action
 		root.add(new Stage()).bounds(stageX, bodyY, stageW, bodyH - 30);
+		statsBtnW = 0;
+		if (ivW == 0) {
+			Button sb = root.add(new Button(statsView ? "Model" : "Stats", () -> {
+				statsView = !statsView;
+				rebuild();
+			}).activeWhen(() -> statsView).enabledWhen(() -> poke() != null)
+				.tip(statsView ? "Show the Pokemon again" : "IVs, EVs, moves and offers (the window is too small for their own column)"));
+			statsBtnW = Math.max(40, sb.preferredWidth() + 6);
+			sb.bounds(stageX + stageW - 3 - statsBtnW, bodyY + 2, statsBtnW, 16);
+		}
 		int by = bodyY + bodyH - 24;
 		if (tab == TAB_SELL) {
 			price = root.add(new TextBox(this, priceDraft, 14).placeholder("Price, e.g. 150k"));
@@ -1311,19 +1323,33 @@ public final class GtsWindow extends KScreen {
 				Gfx.text(g, "Radiant", hx + 10, y + 6, RADIANT);
 			}
 			else if (p.shiny()) Gfx.text(g, "★", hx, y + 6, STAR);
-			int rx = x + w - 6;
-			if (!p.tera().isEmpty()) {
-				String t = "Tera " + cap(p.tera());
-				rx -= Gfx.width(t);
-				Gfx.text(g, t, rx, y + 6, Theme.TEXT_DIM);
+			// right side: types and tera (left of the Stats button on small windows); what does not fit next to the
+			// name is left out, tera first (1.19.1: they ran into the name on narrow stages)
+			int rx = x + w - 6 - (statsBtnW > 0 ? statsBtnW + 1 : 0);
+			if (p.radiant()) hx += 10 + Gfx.width("Radiant");
+			else if (p.shiny()) hx += 8;
+			int typesW = 0;
+			for (String t : new String[] {p.type2(), p.type1()})
+				if (t != null && !t.isEmpty()) typesW += Gfx.width(dev.pox.poxmon.cobble.Dex.typeLabel(t)) + 9;
+			String tera = p.tera().isEmpty() ? "" : "Tera " + cap(p.tera());
+			if (!tera.isEmpty() && rx - Gfx.width(tera) - 6 - typesW >= hx + 4) {
+				rx -= Gfx.width(tera);
+				Gfx.text(g, tera, rx, y + 6, Theme.TEXT_DIM);
 				rx -= 6;
 			}
 			for (String t : new String[] {p.type2(), p.type1()}) {
 				if (t == null || t.isEmpty()) continue;
 				int cw = Gfx.width(dev.pox.poxmon.cobble.Dex.typeLabel(t)) + 6;
+				if (rx - cw < hx + 4) break;
 				rx -= cw;
 				Draw.chip(g, t, rx, y + 5);
 				rx -= 3;
+			}
+			if (statsView && ivW == 0) { // small windows: IVs / EVs instead of the model and the details
+				skinBarW = 0;
+				Gfx.fill(g, x, y + 20, w, h - 20, DARK);
+				statsPanel(g, p, x, y + 20, w, h - 20);
+				return;
 			}
 			// model: the player turns it by dragging (never by itself)
 			int size = Math.min(w - 20, modelH());
@@ -1387,7 +1413,7 @@ public final class GtsWindow extends KScreen {
 
 		@Override
 		public boolean click(double mx, double my, int button) {
-			if (button != 0 || my < modelTop() || my > modelTop() + modelH()) return false;
+			if (button != 0 || my < modelTop() || my > modelTop() + modelH() || statsView && ivW == 0) return false;
 			if (skinBarW > 0 && my < modelTop() + 15 && mx >= skinBarX && mx < skinBarX + skinBarW) {
 				int looks = storedSkins(sel()).size() + 1;
 				skinIdx = Math.floorMod(skinIdx + (mx < skinBarX + skinBarW / 2 ? -1 : 1), looks);
@@ -1413,7 +1439,7 @@ public final class GtsWindow extends KScreen {
 
 		@Override
 		public boolean scroll(double mx, double my, double amount) {
-			if (mx < x || mx >= x + w || my < modelTop() || my > modelTop() + modelH() || poke() == null) return false;
+			if (mx < x || mx >= x + w || my < modelTop() || my > modelTop() + modelH() || poke() == null || statsView && ivW == 0) return false;
 			// calm steps, no animation: out to 40 %, in to 250 %
 			zoom = Math.max(0.4f, Math.min(2.5f, Math.round((zoom + (amount > 0 ? 0.1f : -0.1f)) * 10f) / 10f));
 			turned = true;
@@ -1500,41 +1526,8 @@ public final class GtsWindow extends KScreen {
 		// IV / EV / moves column
 		Gts.Poke p = poke();
 		if (ivW > 0) {
-			int x = rightX, y = bodyY, h = bodyH;
-			Gfx.fill(g, x, y, ivW, h, DARK);
-			if (p != null) {
-				int cy = y + 6;
-				cy = statBlock(g, "IVS", p.ivs(), 31, p.ivTotal() + "/186", p.ivTotal() >= 170 ? Theme.GOOD : Theme.TEXT_DIM, x + 6, cy, ivW - 12);
-				cy = statBlock(g, "EVS", p.evs(), 252, p.evTotal() + "/510", Theme.TEXT_DIM, x + 6, cy + 6, ivW - 12);
-				Gfx.header(g, "MOVES", x + 6, cy + 6, ivW - 12);
-				cy += 18;
-				for (String mv : p.moves()) {
-					if (cy > y + h - 10) break;
-					Gfx.text(g, Gfx.trim(mv, ivW - 12), x + 6, cy, Theme.TEXT);
-					cy += 10;
-				}
-				// every offer on the listing, highest first (the server's client sends them since 2026-12-17)
-				Gts.Listing ol = tab == TAB_SELL ? null : sel();
-				if (ol != null && (ol.allowOffers() || !ol.bids().isEmpty()) && cy < y + h - 30) {
-					Gfx.header(g, "OFFERS" + (ol.bids().isEmpty() ? "" : "  " + ol.bids().size()), x + 6, cy + 6, ivW - 12);
-					cy += 18;
-					if (ol.bids().isEmpty()) Gfx.text(g, Gfx.trim(ol.own() ? "No offers yet" : "Be the first to offer", ivW - 12), x + 6, cy, Theme.TEXT_MUTED);
-					UUID me = MinecraftClient.getInstance().player == null ? null : MinecraftClient.getInstance().player.getUuid();
-					for (int i = 0; i < ol.bids().size(); i++) {
-						if (cy > y + h - 20 && i < ol.bids().size() - 1) {
-							Gfx.text(g, "+" + (ol.bids().size() - i) + " more", x + 6, cy, Theme.TEXT_MUTED);
-							break;
-						}
-						Gts.Bid b = ol.bids().get(i);
-						String amt = Gts.shortMoney(b.amount());
-						int aw = Gfx.width(amt);
-						boolean mine = b.bidder() != null && b.bidder().equals(me);
-						Gfx.text(g, Gfx.trim(b.name() + (mine ? " (you)" : ""), ivW - 16 - aw), x + 6, cy, i == 0 ? Theme.WHITE : Theme.TEXT_DIM);
-						Gfx.textRight(g, amt, x + ivW - 6, cy, i == 0 ? MONEY : Theme.TEXT_DIM);
-						cy += 10;
-					}
-				}
-			}
+			Gfx.fill(g, rightX, bodyY, ivW, bodyH, DARK);
+			if (p != null) statsPanel(g, p, rightX, bodyY, ivW, bodyH);
 		}
 		// price bar under the stage
 		int by = bodyY + bodyH - 24;
@@ -1547,21 +1540,84 @@ public final class GtsWindow extends KScreen {
 			if (pr >= Gts.MIN_PRICE) Gfx.text(g, "= " + Gts.money(pr), tx, by + 6, MONEY);
 			else if (!priceDraft.isEmpty()) Gfx.text(g, pr < 0 ? "Not a price" : "At least " + Gts.money(Gts.MIN_PRICE), tx, by + 6, Theme.DANGER);
 		} else if (l != null) {
-			g.getMatrices().push();
-			g.getMatrices().translate(stageX + 8, by + 3, 0);
-			g.getMatrices().scale(1.5f, 1.5f, 1f);
 			boolean offerView = s != null && (s.view() == Gts.VIEW_SENT || s.view() == Gts.VIEW_RECEIVED) && l.offerPrice() > 0;
-			Gfx.text(g, Gts.money(offerView ? l.offerPrice() : l.price()), 0, 0, MONEY);
+			long amount = offerView ? l.offerPrice() : l.price();
+			int right = stageX + stageW - (tab == TAB_RECENT ? 6 : 6 + actionsW);
+			// 1.19.1: small windows - smaller, then short ("4M") instead of under the buttons
+			String money = Gts.money(amount);
+			int room = right - (stageX + 8) - 2;
+			float sc = Gfx.width(money) * 1.5f <= room ? 1.5f : 1f;
+			if (sc == 1f && Gfx.width(money) > room) money = Gts.shortMoney(amount);
+			g.getMatrices().push();
+			g.getMatrices().translate(stageX + 8, sc > 1f ? by + 3 : by + 6, 0);
+			g.getMatrices().scale(sc, sc, 1f);
+			Gfx.text(g, money, 0, 0, MONEY);
 			g.getMatrices().pop();
 			String info = l.own() && l.topOffer() > 0 && !offerView ? "best offer " + Gts.shortMoney(l.topOffer())
 				+ (l.bids().isEmpty() ? "" : " from " + l.bids().get(0).name()) : offerView ? (l.offerPlayer().isEmpty() ? "" : "from " + l.offerPlayer() + " · ") + "listed " + Gts.shortMoney(l.price())
 				: tab == TAB_RECENT && l.purchasedAt() != null ? (s != null && s.view() == Gts.VIEW_SOLD ? "sold " : "bought ")
 				+ Gts.span(System.currentTimeMillis() - ms(l.purchasedAt())) + " ago"
 				: l.expiresAt() > 0 ? "ends in " + Gts.span(ms(l.expiresAt()) - System.currentTimeMillis()) : "";
-			int left = stageX + 8 + Math.round(Gfx.width(Gts.money(offerView ? l.offerPrice() : l.price())) * 1.5f) + 8;
-			int right = stageX + stageW - (tab == TAB_RECENT ? 6 : 6 + actionsW);
+			int left = stageX + 8 + Math.round(Gfx.width(money) * sc) + 8;
 			info = Gfx.trim(info, Math.max(0, right - left));
-			Gfx.text(g, info, right - Gfx.width(info), by + 6, Theme.TEXT_MUTED);
+			if (right - left >= 20) Gfx.text(g, info, right - Gfx.width(info), by + 6, Theme.TEXT_MUTED);
+		}
+	}
+
+	/**
+	 * IVs, EVs, moves and the offers on the listing: one column (the column next to the stage), or IVs | EVs side by
+	 * side with the moves in two columns below (the stage of small windows, 1.19.1).
+	 */
+	void statsPanel(DrawContext g, Gts.Poke p, int x, int y, int w, int h) {
+		int bottom = y + h, cy;
+		int ivc = p.ivTotal() >= 170 ? Theme.GOOD : Theme.TEXT_DIM;
+		if (w >= 180) {
+			int cw = (w - 18) / 2, x2 = x + 12 + cw;
+			int a = statBlock(g, "IVS", p.ivs(), 31, p.ivTotal() + "/186", ivc, x + 6, y + 6, cw);
+			int b = statBlock(g, "EVS", p.evs(), 252, p.evTotal() + "/510", Theme.TEXT_DIM, x2, y + 6, cw);
+			cy = Math.max(a, b);
+			if (cy + 16 <= bottom && !p.moves().isEmpty()) {
+				Gfx.header(g, "MOVES", x + 6, cy + 6, w - 12);
+				cy += 18;
+				List<String> mv = p.moves();
+				for (int i = 0; i < mv.size(); i += 2) {
+					if (cy > bottom - 10) break;
+					Gfx.text(g, Gfx.trim(mv.get(i), cw), x + 6, cy, Theme.TEXT);
+					if (i + 1 < mv.size()) Gfx.text(g, Gfx.trim(mv.get(i + 1), cw), x2, cy, Theme.TEXT);
+					cy += 10;
+				}
+			}
+		} else {
+			cy = statBlock(g, "IVS", p.ivs(), 31, p.ivTotal() + "/186", ivc, x + 6, y + 6, w - 12);
+			cy = statBlock(g, "EVS", p.evs(), 252, p.evTotal() + "/510", Theme.TEXT_DIM, x + 6, cy + 6, w - 12);
+			Gfx.header(g, "MOVES", x + 6, cy + 6, w - 12);
+			cy += 18;
+			for (String mv : p.moves()) {
+				if (cy > bottom - 10) break;
+				Gfx.text(g, Gfx.trim(mv, w - 12), x + 6, cy, Theme.TEXT);
+				cy += 10;
+			}
+		}
+		// every offer on the listing, highest first (the server's client sends them since 2026-12-17)
+		Gts.Listing ol = tab == TAB_SELL ? null : sel();
+		if (ol != null && (ol.allowOffers() || !ol.bids().isEmpty()) && cy < bottom - 30) {
+			Gfx.header(g, "OFFERS" + (ol.bids().isEmpty() ? "" : "  " + ol.bids().size()), x + 6, cy + 6, w - 12);
+			cy += 18;
+			if (ol.bids().isEmpty()) Gfx.text(g, Gfx.trim(ol.own() ? "No offers yet" : "Be the first to offer", w - 12), x + 6, cy, Theme.TEXT_MUTED);
+			UUID me = MinecraftClient.getInstance().player == null ? null : MinecraftClient.getInstance().player.getUuid();
+			for (int i = 0; i < ol.bids().size(); i++) {
+				if (cy > bottom - 20 && i < ol.bids().size() - 1) {
+					Gfx.text(g, "+" + (ol.bids().size() - i) + " more", x + 6, cy, Theme.TEXT_MUTED);
+					break;
+				}
+				Gts.Bid b = ol.bids().get(i);
+				String amt = Gts.shortMoney(b.amount());
+				int aw = Gfx.width(amt);
+				boolean mine = b.bidder() != null && b.bidder().equals(me);
+				Gfx.text(g, Gfx.trim(b.name() + (mine ? " (you)" : ""), w - 16 - aw), x + 6, cy, i == 0 ? Theme.WHITE : Theme.TEXT_DIM);
+				Gfx.textRight(g, amt, x + w - 6, cy, i == 0 ? MONEY : Theme.TEXT_DIM);
+				cy += 10;
+			}
 		}
 	}
 
@@ -1572,7 +1628,7 @@ public final class GtsWindow extends KScreen {
 		for (int i = 0; i < 6; i++) {
 			int v = i < vals.size() ? vals.get(i) : 0;
 			Gfx.text(g, STATS[i], x, y, Theme.TEXT_DIM);
-			int bx = x + 22, bw = w - 22 - 18;
+			int bx = x + 22, bw = w - 22 - Gfx.width(max == 31 ? "31" : "252") - 3; // 1.19.1: 252 touched the bar
 			Gfx.fill(g, bx, y + 3, bw, 3, 0xFF24272D);
 			int c = max == 31 ? (v == 31 ? Theme.GOOD : v >= 20 ? Theme.ACCENT : 0xFF5B6472) : (v >= 252 ? Theme.GOOD : Theme.ACCENT);
 			if (v > 0) Gfx.fill(g, bx, y + 3, Math.max(1, bw * Math.min(v, max) / max), 3, c);
@@ -1613,6 +1669,9 @@ public final class GtsWindow extends KScreen {
 	/** {@link #barKey()} when the window was last built; footLeft: where the page buttons in the footer start. */
 	String builtBar = "";
 	int footLeft;
+	/** Small windows: the stage shows the IVs / EVs instead of the model (kept while the game runs); width of its button. */
+	public static boolean statsView;
+	int statsBtnW;
 
 	@Override
 	public void tick() {
@@ -1773,6 +1832,14 @@ public final class GtsWindow extends KScreen {
 				dev.pox.poxmon.PoxMon.LOG.warn("PoxMon GTS: drawing failed", t);
 			}
 		}
+	}
+
+	public int benchIvW() {
+		return ivW;
+	}
+
+	public int benchStageW() {
+		return stageW;
 	}
 
 	public String benchSortLabel() {
