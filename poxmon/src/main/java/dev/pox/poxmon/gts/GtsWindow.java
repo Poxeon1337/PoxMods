@@ -35,7 +35,7 @@ public final class GtsWindow extends KScreen {
 	static final int SHELL = 0x400E0F12, GLASS = 0xA80E0F12, DARK = 0xD00E0F12, CELL = 0xB80E0F12, CELL_HOVER = 0xD0272B32;
 	static final int MONEY = 0xFFF5B342, STAR = 0xFFF59E0B, RADIANT = 0xFFFF7AD9, MALE = 0xFF6AA8FF, FEMALE = 0xFFFF8FB8;
 	static final String[] STATS = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
-	static final int TAB_BROWSE = 0, TAB_MINE = 1, TAB_SELL = 2, TAB_RECENT = 3, TAB_OFFERS = 4;
+	static final int TAB_BROWSE = 0, TAB_MINE = 1, TAB_SELL = 2, TAB_RECENT = 3;
 
 	public static GtsWindow current;
 	Screen parent;
@@ -90,9 +90,10 @@ public final class GtsWindow extends KScreen {
 
 	static int tabOf(int view) {
 		return switch (view) {
-			case Gts.VIEW_MINE, Gts.VIEW_EXPIRED -> TAB_MINE;
+			// 1.20.0: offers live under "My listings" like in the server's window (sent offers a tab, the offers on one
+			// listing behind its Manage / Offers buttons); the server has no section of its own for received offers
+			case Gts.VIEW_MINE, Gts.VIEW_EXPIRED, Gts.VIEW_SENT, Gts.VIEW_RECEIVED -> TAB_MINE;
 			case Gts.VIEW_SOLD, Gts.VIEW_BOUGHT -> TAB_RECENT;
-			case Gts.VIEW_SENT, Gts.VIEW_RECEIVED -> TAB_OFFERS;
 			default -> TAB_BROWSE;
 		};
 	}
@@ -100,6 +101,11 @@ public final class GtsWindow extends KScreen {
 	int view() {
 		Gts.State s = st();
 		return s == null ? 0 : s.view();
+	}
+
+	/** A view whose entries are offers (sent ones, or the ones on one of my listings). */
+	boolean offerView() {
+		return view() == Gts.VIEW_SENT || view() == Gts.VIEW_RECEIVED;
 	}
 
 	Gts.State st() {
@@ -163,6 +169,7 @@ public final class GtsWindow extends KScreen {
 	protected void build() {
 		current = this;
 		builtBar = barKey();
+		offersBtn = null;
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (!hudSaved && host == null) {
 			hudSaved = true;
@@ -188,7 +195,7 @@ public final class GtsWindow extends KScreen {
 
 		// top bar: tabs, balance, close
 		int tx = m + 44;
-		String[] names = {"Browse", "My listings", "Sell", "Recent", "Offers"};
+		String[] names = {"Browse", "My listings", "Sell", "Recent"};
 		for (int i = 0; i < names.length; i++) {
 			int t = i;
 			Button b = root.add(new Button(names[i], () -> switchTab(t)).activeWhen(() -> tab == t));
@@ -205,13 +212,18 @@ public final class GtsWindow extends KScreen {
 			int box = pc == null ? 0 : pc.box(), boxes = pc == null ? 1 : pc.boxCount();
 			root.add(new Button(Icon.ARROW_LEFT, () -> pcBox(box - 1)).enabledWhen(() -> box > 0).tip("Previous box")).bounds(rx, ry, 16, 16);
 			root.add(new Button(Icon.ARROW_RIGHT, () -> pcBox(box + 1)).enabledWhen(() -> box + 1 < boxes).tip("Next box")).bounds(rx + 70, ry, 16, 16);
-		} else if (tab == TAB_RECENT || tab == TAB_MINE || tab == TAB_OFFERS) {
-			String[] sub = tab == TAB_RECENT ? new String[] {"Sold", "Bought"} : tab == TAB_MINE ? new String[] {"Active", "Expired"}
-				: new String[] {"Received", "Sent"};
-			int[] views = tab == TAB_RECENT ? new int[] {Gts.VIEW_SOLD, Gts.VIEW_BOUGHT} : tab == TAB_MINE ? new int[] {Gts.VIEW_MINE, Gts.VIEW_EXPIRED}
-				: new int[] {Gts.VIEW_RECEIVED, Gts.VIEW_SENT};
+		} else if (tab == TAB_MINE && view() == Gts.VIEW_RECEIVED) { // the offers on one of my listings
+			Button back = root.add(new Button("Back", () -> setView(Gts.VIEW_MINE)).withIcon(Icon.ARROW_LEFT).tip("Back to your listings"));
+			back.bounds(rx, ry, back.preferredWidth() + 6, 16);
+			offersLabelX = rx + back.w + 8;
+		} else if (tab == TAB_RECENT || tab == TAB_MINE) {
+			Gts.State s0 = st();
+			String[] sub = tab == TAB_RECENT ? new String[] {"Sold", "Bought"} : new String[] {
+				"Active" + (s0 == null || s0.activeCount() < 0 ? "" : " " + s0.activeCount() + (s0.listingLimit() > 0 ? "/" + s0.listingLimit() : "")),
+				"Expired" + (s0 == null || s0.expiredCount() < 0 ? "" : " " + s0.expiredCount()), "Sent offers"};
+			int[] views = tab == TAB_RECENT ? new int[] {Gts.VIEW_SOLD, Gts.VIEW_BOUGHT} : new int[] {Gts.VIEW_MINE, Gts.VIEW_EXPIRED, Gts.VIEW_SENT};
 			int bx = rx;
-			for (int i = 0; i < 2; i++) {
+			for (int i = 0; i < sub.length; i++) {
 				int v = views[i];
 				Button b = root.add(new Button(sub[i], () -> setView(v)).activeWhen(() -> view() == v));
 				b.bounds(bx, ry, b.preferredWidth() + 6, 16);
@@ -326,8 +338,12 @@ public final class GtsWindow extends KScreen {
 					.enabledWhen(() -> sel() != null && sel().allowOffers() && !mine(sel()) && !pending())
 					.tip("Offer the seller a price of your own (only where the seller allows offers)"));
 			} else if (v == Gts.VIEW_MINE) {
-				acts.add(new Button("Take back", this::askTakeBack).enabledWhen(() -> sel() != null && !pending())
-					.tip("Take the Pokemon back from the GTS (asks once)"));
+				// 1.20.0 (owner 2026-12-20): like the server's window - Manage (details, offers, take back) and the offers
+				acts.add(new Button("Manage", this::askManage).style(Button.Style.ACCENT).enabledWhen(() -> sel() != null && !pending())
+					.tip("Price, time left, the offers and Take back"));
+				offersBtn = new Button(offersLabel(), () -> review(sel())).enabledWhen(() -> offerCount(sel()) > 0 && !pending())
+					.tip("The offers on this listing: accept or decline them");
+				acts.add(offersBtn);
 			} else if (v == Gts.VIEW_EXPIRED) {
 				acts.add(new Button("Relist", () -> askPrice("Relist", Gts.RELIST, "Relist", sel() == null ? 0 : sel().price()))
 					.style(Button.Style.ACCENT).enabledWhen(() -> sel() != null && !pending()).tip("Put it on the GTS again, with a new price if you like"));
@@ -342,7 +358,7 @@ public final class GtsWindow extends KScreen {
 					.tip("Take your offer back"));
 			}
 			for (Button b : acts) {
-				int bw = Math.max(64, b.preferredWidth() + 8);
+				int bw = Math.max(64, (b == offersBtn ? Gfx.width("99 offers") + 8 : b.preferredWidth()) + 8);
 				bx -= bw;
 				root.add(b).bounds(bx, by + 2, bw, 16);
 				bx -= 4;
@@ -388,7 +404,7 @@ public final class GtsWindow extends KScreen {
 			rebuild();
 			return;
 		}
-		int view = t == TAB_MINE ? Gts.VIEW_MINE : t == TAB_RECENT ? Gts.VIEW_SOLD : t == TAB_OFFERS ? Gts.VIEW_RECEIVED : Gts.VIEW_BROWSE;
+		int view = t == TAB_MINE ? Gts.VIEW_MINE : t == TAB_RECENT ? Gts.VIEW_SOLD : Gts.VIEW_BROWSE;
 		if (tab == TAB_SELL) { // back from the PC: the server returns to its list first
 			Gts.PcState pc = Gts.pcState();
 			Gts.send(s, Gts.REFRESH, s.page(), s.view(), s.query(), s.filters(), s.sort(), null, null, 0, pc);
@@ -545,7 +561,9 @@ public final class GtsWindow extends KScreen {
 	/** The order and filters the bar was built for: a change rebuilds it (labels and widths). */
 	String barKey() {
 		Gts.State s = st();
-		return s == null ? "" : s.sort() + " " + s.filters() + " " + s.pages();
+		// 1.20.0: also the view (its buttons) and the counts on the "My listings" tabs
+		return s == null ? "" : s.sort() + " " + s.filters() + " " + s.pages() + " " + s.view() + " " + s.activeCount() + " " + s.expiredCount()
+			+ " " + s.listingLimit();
 	}
 
 	String sortLabel() {
@@ -624,10 +642,119 @@ public final class GtsWindow extends KScreen {
 		openPopup(new BuyPopup(l));
 	}
 
-	void askTakeBack() {
+	static int offerCount(Gts.Listing l) {
+		return l == null ? 0 : Math.max(l.offerCount(), l.bids().size());
+	}
+
+	String offersLabel() {
+		int n = offerCount(sel());
+		return n == 0 ? "No offers" : n + (n == 1 ? " offer" : " offers");
+	}
+
+	/** The offers on one of my listings (the server's "Review offers": its offers view for that listing). */
+	void review(Gts.Listing l) {
+		Gts.State s = st();
+		if (s == null || l == null || pending()) return;
+		reviewName = l.mon().name();
+		Gts.send(s, Gts.SET_VIEW, 0, Gts.VIEW_RECEIVED, s.query(), s.filters(), s.sort(), l.id(), null, 0, null);
+		selected = null;
+		sent();
+	}
+
+	void askManage() {
 		Gts.Listing l = sel();
+		if (l == null || pending()) return;
+		openPopup(new ManagePopup(l));
+	}
+
+	/**
+	 * 1.20.0 (owner 2026-12-20: "a Manage button like in the normal GTS, and the offers there"): the listing's price,
+	 * time left and all offers (highest first), then "Review offers" (accept / decline them) and Take back.
+	 */
+	final class ManagePopup extends Popup {
+		final Gts.Listing l;
+
+		ManagePopup(Gts.Listing l) {
+			super("Manage listing");
+			this.l = l;
+			closeOnOutside = true;
+		}
+
+		int rows() {
+			return Math.min(6, Math.max(1, l.bids().size()));
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			center(sw, sh, 250, 22 + 5 * 11 + 8 + 14 + rows() * 10 + 8 + 24);
+			int by = y + h - 22, n = offerCount(l);
+			add(new Button("Cancel", this::close)).bounds(x + 8, by, 56, 16);
+			Button tb = add(new Button("Take back", () -> {
+				close();
+				askTakeBack(l);
+			}).tip("The Pokemon comes back to you" + (n > 0 ? " and every offer is refunded" : "")));
+			int tw = tb.preferredWidth() + 8;
+			tb.bounds(x + w - 8 - tw, by, tw, 16);
+			if (n > 0) {
+				Button rv = add(new Button("Review offers", () -> {
+					close();
+					review(l);
+				}).style(Button.Style.ACCENT).enabledWhen(() -> !pending()).tip("Accept or decline the offers  [Enter]"));
+				int rw = rv.preferredWidth() + 8;
+				rv.bounds(x + w - 8 - tw - 4 - rw, by, rw, 16);
+				onEnter = () -> {
+					close();
+					review(l);
+				};
+			}
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			super.render(g, mx, my, delta);
+			int lx = x + 10, rx = x + w - 10, cy = contentY() + 2;
+			Gts.Poke p = l.mon();
+			Gfx.text(g, Gfx.trim(p.name(), w - 70), lx, cy, Theme.WHITE);
+			Gfx.textRight(g, "Lv " + p.level(), rx, cy, Theme.TEXT_DIM);
+			cy += 11;
+			String[][] rows = {{"Size", String.format(java.util.Locale.ROOT, "%.2fx", p.size())}, {"Asking price", Gts.money(l.price())},
+				{"Time left", l.expiresAt() > 0 ? Gts.span(ms(l.expiresAt()) - System.currentTimeMillis()) : "-"},
+				{"Offers", l.allowOffers() ? String.valueOf(offerCount(l)) : "Off"}};
+			for (String[] r : rows) {
+				Gfx.text(g, r[0], lx, cy, Theme.TEXT_MUTED);
+				Gfx.textRight(g, r[1], rx, cy, r[0].equals("Asking price") ? MONEY : Theme.TEXT);
+				cy += 11;
+			}
+			Gfx.header(g, "OFFERS", lx, cy + 4, w - 20);
+			cy += 16;
+			if (l.bids().isEmpty()) {
+				Gfx.text(g, !l.allowOffers() ? "Fixed price: no offers" : offerCount(l) > 0 ? offerCount(l) + " offers: Review offers shows them"
+					: "No offers yet", lx, cy, Theme.TEXT_MUTED);
+				return;
+			}
+			int shown = rows();
+			for (int i = 0; i < shown; i++) {
+				if (i == shown - 1 && l.bids().size() > shown) {
+					Gfx.text(g, "+" + (l.bids().size() - i) + " more", lx, cy, Theme.TEXT_MUTED);
+					break;
+				}
+				Gts.Bid b = l.bids().get(i);
+				String amt = Gts.money(b.amount());
+				Gfx.text(g, Gfx.trim(b.name(), w - 30 - Gfx.width(amt)), lx, cy, i == 0 ? Theme.WHITE : Theme.TEXT_DIM);
+				Gfx.textRight(g, amt, rx, cy, i == 0 ? MONEY : Theme.TEXT_DIM);
+				cy += 10;
+			}
+		}
+	}
+
+	void askTakeBack() {
+		askTakeBack(sel());
+	}
+
+	void askTakeBack(Gts.Listing l) {
 		if (l == null) return;
-		openPopup(Dialogs.confirm("Take back listing", "The listing leaves the GTS.", l.mon().name() + " goes back to you.", "Take back", () -> {
+		openPopup(Dialogs.confirm("Take back listing", offerCount(l) > 0 ? "The listing leaves the GTS and every offer is refunded."
+			: "The listing leaves the GTS.", l.mon().name() + " goes back to you.", "Take back", () -> {
 			Gts.deal(st(), Gts.REMOVE, l, 0);
 			sent();
 		}));
@@ -1079,8 +1206,9 @@ public final class GtsWindow extends KScreen {
 			int n = count();
 			if (n == 0) {
 				String t = tab == TAB_SELL ? (Gts.pcState() == null ? "Loading your PC..." : "No Pokemon to sell in this box")
-					: st() == null ? (System.currentTimeMillis() - openedAt > 4000 ? "No answer from the GTS: close and open it again" : "Connecting...") : tab == TAB_MINE ? (view() == Gts.VIEW_EXPIRED ? "No expired listings" : "You have no listings")
-					: tab == TAB_OFFERS ? (view() == Gts.VIEW_SENT ? "You sent no offers" : "No offers for you") : tab == TAB_RECENT ? "Nothing here yet" : "No listings match";
+					: st() == null ? (System.currentTimeMillis() - openedAt > 4000 ? "No answer from the GTS: close and open it again" : "Connecting...")
+					: view() == Gts.VIEW_SENT ? "You sent no offers" : view() == Gts.VIEW_RECEIVED ? "No offers on this listing"
+					: tab == TAB_MINE ? (view() == Gts.VIEW_EXPIRED ? "No expired listings" : "You have no listings") : tab == TAB_RECENT ? "Nothing here yet" : "No listings match";
 				int tw = Gfx.width(t) + 12;
 				Gfx.fill(g, x + w / 2 - tw / 2, y + h / 2 - 8, tw, 16, DARK);
 				Gfx.textCentered(g, t, x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
@@ -1107,7 +1235,7 @@ public final class GtsWindow extends KScreen {
 					priceText = Gts.money(l.price());
 					isSel = l.id().equals(selected);
 					key = l.id().toString();
-					if (tab == TAB_OFFERS && l.offerPrice() > 0) {
+					if (offerView() && l.offerPrice() > 0) {
 						priceText = Gts.money(l.offerPrice());
 						corner = l.offerPlayer().isEmpty() ? null : Gfx.trim(l.offerPlayer(), cellW - 6);
 						cornerColor = Theme.ACCENT_LIGHT;
@@ -1117,7 +1245,7 @@ public final class GtsWindow extends KScreen {
 							: l.offerCount() + (l.offerCount() == 1 ? " offer" : " offers");
 						if (l.topOffer() > 0 && Gfx.width(corner) > cellW - 6) corner = "↑" + Gts.shortMoney(l.topOffer());
 						cornerColor = Theme.ACCENT_LIGHT;
-					} else if (tab == TAB_MINE) {
+					} else if (tab == TAB_MINE && !offerView()) {
 						boolean expired = l.status().equalsIgnoreCase("EXPIRED") || l.expiresAt() > 0 && ms(l.expiresAt()) < System.currentTimeMillis();
 						corner = expired ? "Expired" : null;
 						cornerColor = Theme.CONFLICT;
@@ -1165,7 +1293,7 @@ public final class GtsWindow extends KScreen {
 				}
 				if (priceText != null) {
 					Gfx.fill(g, cx + 1, cy + cellH - 11, cellW - 2, 10, 0xA0000000);
-					if (Gfx.width(priceText) > cellW - 4) priceText = Gts.shortMoney(tab == TAB_OFFERS && listings().get(i).offerPrice() > 0
+					if (Gfx.width(priceText) > cellW - 4) priceText = Gts.shortMoney(offerView() && listings().get(i).offerPrice() > 0
 						? listings().get(i).offerPrice() : listings().get(i).price());
 					Gfx.textCentered(g, Gfx.trim(priceText, cellW - 2), cx + cellW / 2, cy + cellH - 10, MONEY);
 				}
@@ -1518,7 +1646,12 @@ public final class GtsWindow extends KScreen {
 			Gfx.text(g, Gfx.trim("Pokemon you can sell", leftW - 110), leftX + 96, bodyY + 8, Theme.TEXT_MUTED);
 		}
 		int fy = bodyY + bodyH - 15;
-		int leftRoom = footLeft - 4 - (leftX + 6); // up to the page buttons (the page text is a component, PageLabel)
+		int leftRoom = footLeft - 4 - (leftX + 6);
+		if (tab == TAB_MINE && view() == Gts.VIEW_RECEIVED) { // title of the offers view
+			String name = !listings().isEmpty() ? listings().get(0).mon().name() : reviewName;
+			Gfx.text(g, Gfx.trim(name.isEmpty() ? "Offers on your listing" : "Offers on your " + name, leftX + leftW - 6 - offersLabelX),
+				offersLabelX, bodyY + 8, Theme.TEXT);
+		} // up to the page buttons (the page text is a component, PageLabel)
 		if (s != null && tab != TAB_SELL) Gfx.text(g, Gfx.trim(viewName(s.view()), leftRoom), leftX + 6, fy, Theme.TEXT_MUTED);
 		if (pending()) Gfx.text(g, Gfx.trim("Waiting for the server...", tab == TAB_SELL ? leftW - 12 : leftRoom), leftX + 6, fy, Theme.ACCENT_LIGHT);
 		else message(g, s, fy);
@@ -1600,7 +1733,8 @@ public final class GtsWindow extends KScreen {
 		}
 		// every offer on the listing, highest first (the server's client sends them since 2026-12-17)
 		Gts.Listing ol = tab == TAB_SELL ? null : sel();
-		if (ol != null && (ol.allowOffers() || !ol.bids().isEmpty()) && cy < bottom - 30) {
+		// (not in the offer views: there each entry is an offer itself, 1.20.0)
+		if (ol != null && (ol.allowOffers() && !offerView() || !ol.bids().isEmpty()) && cy < bottom - 30) {
 			Gfx.header(g, "OFFERS" + (ol.bids().isEmpty() ? "" : "  " + ol.bids().size()), x + 6, cy + 6, w - 12);
 			cy += 18;
 			if (ol.bids().isEmpty()) Gfx.text(g, Gfx.trim(ol.own() ? "No offers yet" : "Be the first to offer", w - 12), x + 6, cy, Theme.TEXT_MUTED);
@@ -1657,8 +1791,8 @@ public final class GtsWindow extends KScreen {
 			case Gts.VIEW_SOLD -> "Sold";
 			case Gts.VIEW_BOUGHT -> "Bought";
 			case Gts.VIEW_EXPIRED -> "Expired";
-			case Gts.VIEW_SENT -> "Offers you sent";
-			case Gts.VIEW_RECEIVED -> "Offers for you";
+			case Gts.VIEW_SENT -> "Sent offers";
+			case Gts.VIEW_RECEIVED -> "Offers on your listing";
 			default -> "All listings";
 		};
 	}
@@ -1672,6 +1806,10 @@ public final class GtsWindow extends KScreen {
 	/** Small windows: the stage shows the IVs / EVs instead of the model (kept while the game runs); width of its button. */
 	public static boolean statsView;
 	int statsBtnW;
+	/** 1.20.0: "N offers" on my listings (its label follows the selected listing); the offers view's title. */
+	Button offersBtn;
+	int offersLabelX;
+	String reviewName = "";
 
 	@Override
 	public void tick() {
@@ -1686,6 +1824,7 @@ public final class GtsWindow extends KScreen {
 		// 1.19.0 (owner 2026-12-20: "Most Recent" stood there while the list was by highest price): the bar is built
 		// from the server's state, so a new order or new filters rebuild it once the server has answered
 		if (!barKey().equals(builtBar) && !isTyping()) rebuild();
+		if (offersBtn != null) offersBtn.label = offersLabel();
 		if (s.revision() != seenRev) {
 			seenRev = s.revision();
 			if (dev.pox.poxmon.Config.get().gtsRemember) remember(s);
@@ -1909,6 +2048,12 @@ public final class GtsWindow extends KScreen {
 
 	public void benchAskPrice(int action) {
 		askPrice("Bench", action, "Go", sel() == null ? 0 : sel().price());
+	}
+
+	public String benchTopButtons() {
+		StringBuilder b = new StringBuilder();
+		for (Comp c : root.children) if (c instanceof Button bt && bt.label != null && c.y <= bodyY + 30) b.append(bt.label).append(" | ");
+		return b.toString();
 	}
 
 	public String benchButtons() {

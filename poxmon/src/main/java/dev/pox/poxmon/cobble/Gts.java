@@ -79,9 +79,19 @@ public final class Gts {
 	/** One offer on a listing (the server's client 2026-12-17 sends all of them; sorted highest first here). */
 	public record Bid(UUID bidder, String name, long amount) {}
 
+	/**
+	 * activeCount / expiredCount / listingLimit: the counts on the server's "My listings" tabs (-1 when its client has
+	 * none); offerTarget: the own listing whose offers the "offers" view shows (the server's "Review offers").
+	 */
 	public record State(UUID session, long revision, boolean active, boolean processing, int view, int page, int pages,
 		boolean hasPrev, boolean hasNext, List<Integer> filters, int sort, String query, List<Listing> listings, String message,
-		boolean messageOk) {}
+		boolean messageOk, int activeCount, int expiredCount, int listingLimit, UUID offerTarget) {
+		public State(UUID session, long revision, boolean active, boolean processing, int view, int page, int pages, boolean hasPrev,
+			boolean hasNext, List<Integer> filters, int sort, String query, List<Listing> listings, String message, boolean messageOk) {
+			this(session, revision, active, processing, view, page, pages, hasPrev, hasNext, filters, sort, query, listings, message, messageOk,
+				-1, -1, -1, null);
+		}
+	}
 
 	public record PcMon(UUID id, int box, int slot, Poke mon) {}
 
@@ -325,7 +335,10 @@ public final class Gts {
 		return new State((UUID) R.call(s, "getSessionId"), lng(R.call(s, "getRevision")), R.b(R.call(s, "getActive")),
 			R.b(R.call(s, "getProcessing")), R.i(R.call(s, "getView"), 0), R.i(R.call(s, "getPage"), 0), R.i(R.call(s, "getTotalPages"), 1),
 			R.b(R.call(s, "getHasPrevious")), R.b(R.call(s, "getHasNext")), f, R.i(R.call(s, "getSort"), 0), R.str(R.call(s, "getQuery")),
-			list, R.str(R.call(s, "getMessage")), R.b(R.call(s, "getMessageSuccess")));
+			list, R.str(R.call(s, "getMessage")), R.b(R.call(s, "getMessageSuccess")),
+			has(s, "getActiveCount") ? R.i(R.call(s, "getActiveCount"), -1) : -1, has(s, "getExpiredCount") ? R.i(R.call(s, "getExpiredCount"), -1) : -1,
+			has(s, "getListingLimit") ? R.i(R.call(s, "getListingLimit"), -1) : -1,
+			has(s, "getOfferTarget") && R.call(s, "getOfferTarget") instanceof UUID u ? u : null);
 	}
 
 	static Listing readListing(Object l) {
