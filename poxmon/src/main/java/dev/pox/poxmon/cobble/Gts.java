@@ -24,10 +24,13 @@ public final class Gts {
 		REMOVE = 8, OPEN_SELL = 9, LIST = 10, PC_BOX = 11, RELIST = 12, OFFER = 13, ACCEPT = 14, DECLINE = 15, RETRACT = 16;
 	public static final int VIEW_BROWSE = 0, VIEW_MINE = 1, VIEW_SOLD = 2, VIEW_BOUGHT = 3, VIEW_EXPIRED = 4, VIEW_SENT = 5, VIEW_RECEIVED = 6;
 
-	/** Filter ids and names, as the server's own GTS window has them. */
-	public static final int[] FILTER_IDS = {1, 3, 2, 6, 4, 13, 5, 7, 8, 9, 10, 11, 12};
-	public static final String[] FILTER_NAMES = {"Shiny", "Legendary", "Mythical", "Ultra Beast", "Paradox", "Radiant", "Fusion",
-		"Has Skin", "Hidden Ability", "Male", "Female", "Genderless", "Non-Neutered"};
+	/**
+	 * Filter ids and names, as the server's own GTS window has them (same order). A negative id hides those listings
+	 * ("Not Shiny"); the server's window cycles a filter on, hidden, off.
+	 */
+	public static final int[] FILTER_IDS = {1, 13, 7, 16, 8, 12, 14, 15, 2, 3, 4, 5, 6, 9, 10, 11};
+	public static final String[] FILTER_NAMES = {"Shiny", "Radiant", "Has Skin", "Alpha", "Hidden Ability", "Non-Neutered", "Has Mark",
+		"Open to offers", "Mythical", "Legendary", "Paradox", "Fusion", "Ultra Beast", "Male", "Female", "Genderless"};
 	public static final String[] SORTS = {"Ending Soon", "Most Recent", "Highest Price", "Lowest Price", "Alphabetical",
 		"Reverse Alphabetical", "Biggest", "Smallest"};
 	public static final long MIN_PRICE = 500;

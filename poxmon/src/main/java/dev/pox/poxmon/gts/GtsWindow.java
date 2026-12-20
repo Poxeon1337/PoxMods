@@ -162,6 +162,7 @@ public final class GtsWindow extends KScreen {
 	@Override
 	protected void build() {
 		current = this;
+		builtBar = barKey();
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (!hudSaved && host == null) {
 			hudSaved = true;
@@ -222,27 +223,29 @@ public final class GtsWindow extends KScreen {
 			search.tip("Enter: search on the GTS");
 			search.bounds(rx, ry, sw, 16);
 			rx += sw + 4;
-			Button sort = root.add(new Button(sortLabel(), () -> setSort(1)).withIcon(Icon.FILTER)
-				.tip("Sort: " + String.join(", ", Gts.SORTS) + "\nClick: next  ·  Right click: back"));
-			sort.bounds(rx, ry, Math.min(sort.preferredWidth(), 110), 16);
+			// 1.19.0 (owner 2026-12-20): the label is the server's current order (it used to lag one click behind) and a
+			// click opens the list of orders instead of stepping through all of them
+			int more = filterCount();
+			Button all = new Button(more > 0 ? "Filters (" + more + ")" : "Filters", () -> openPopup(new FilterPopup())).activeWhen(() -> filterCount() > 0);
+			int aw = all.preferredWidth();
+			Button size = new Button(sizeLabel(sizeToken), () -> openPopup(new SizePopup())).activeWhen(() -> sizeToken != null)
+				.tip("Only Pokemon above or below a size");
+			int zw = size.preferredWidth();
+			Button sort = root.add(new Button(sortLabel(), () -> openPopup(new SortPopup())).withIcon(Icon.FILTER)
+				.tip("Order: " + sortLabel() + "\nRight click: next order"));
+			sort.bounds(rx, ry, Math.max(30, Math.min(Math.min(sort.preferredWidth(), 120), rEnd - aw - zw - 7 - rx)), 16); // small windows: trimmed
 			rx += sort.w + 4;
 			int[] quick = {1, 8, 3};
-			for (int id : quick) {
-				Button b = root.add(new Button(filterName(id), () -> toggleFilter(id)).activeWhen(() -> hasFilter(id)));
+			for (int id : quick) { // only as many as fit next to the size and filter buttons (they used to overlap them)
+				Button b = new Button(filterName(id), () -> toggleFilter(id)).activeWhen(() -> hasFilter(id));
 				int bw = b.preferredWidth();
-				if (rx + bw > rEnd - 50) break;
-				b.bounds(rx, ry, bw, 16);
+				if (rx + bw > rEnd - aw - zw - 6) break;
+				root.add(b).bounds(rx, ry, bw, 16);
 				rx += bw + 3;
 			}
-			int more = filterCount();
-			Button all = root.add(new Button(more > 0 ? "Filters (" + more + ")" : "Filters", () -> openPopup(new FilterPopup())).activeWhen(() -> filterCount() > 0));
-			int aw = all.preferredWidth();
-			Button size = root.add(new Button(sizeLabel(sizeToken), () -> openPopup(new SizePopup())).activeWhen(() -> sizeToken != null)
-				.tip("Only Pokemon above or below a size"));
-			int zw = size.preferredWidth();
 			int ax = Math.min(rx, rEnd - aw - zw - 3);
-			size.bounds(ax, ry, zw, 16);
-			all.bounds(ax + zw + 3, ry, aw, 16);
+			root.add(size).bounds(ax, ry, zw, 16);
+			root.add(all).bounds(ax + zw + 3, ry, aw, 16);
 		}
 
 		// grid
@@ -256,10 +259,34 @@ public final class GtsWindow extends KScreen {
 		int fy = bodyY + bodyH - 19;
 		if (tab != TAB_SELL) {
 			int cx = leftX + leftW / 2;
-			root.add(new Button(Icon.ARROW_LEFT, () -> page(-1)).enabledWhen(() -> st() != null && st().hasPrev()).tip("Previous page")).bounds(cx - 50, fy, 16, 16);
-			root.add(new Button(Icon.ARROW_RIGHT, () -> page(1)).enabledWhen(() -> st() != null && st().hasNext()).tip("Next page")).bounds(cx + 34, fy, 16, 16);
+			// 1.19.0 (owner 2026-12-20): the page text opens a page field, and buttons go straight to the first or the
+			// last page
 			Button rf = root.add(new Button("Refresh", () -> act(Gts.REFRESH)).withIcon(Icon.RESET));
 			rf.bounds(leftX + leftW - 4 - rf.preferredWidth(), fy, rf.preferredWidth(), 16);
+			Gts.State s0 = st();
+			int pages = s0 == null ? 1 : Math.max(1, s0.pages());
+			int pw = Math.max(66, Gfx.width("Page " + pages + " / " + pages) + 10);
+			int c = Math.min(cx, rf.x - 4 - 18 - (pw - pw / 2)); // small windows: left of Refresh
+			if (c - pw / 2 - 18 < leftX + 4) { // still too small: a narrower page text (trimmed)
+				pw = Math.max(30, rf.x - 4 - 18 - (leftX + 4 + 18));
+				c = leftX + 4 + 18 + pw / 2;
+			}
+			int half = pw / 2;
+			root.add(new Button(Icon.ARROW_LEFT, () -> page(-1)).enabledWhen(() -> st() != null && st().hasPrev()).tip("Previous page  [Left]"))
+				.bounds(c - half - 18, fy, 16, 16);
+			root.add(new PageLabel()).bounds(c - half, fy, pw, 16);
+			root.add(new Button(Icon.ARROW_RIGHT, () -> page(1)).enabledWhen(() -> st() != null && st().hasNext()).tip("Next page  [Right]"))
+				.bounds(c + pw - half + 2, fy, 16, 16);
+			footLeft = c - half - 18;
+			Button last = new Button(String.valueOf(pages), () -> goPage(Integer.MAX_VALUE))
+				.enabledWhen(() -> st() != null && st().page() < st().pages()).tip("Last page  [End]");
+			int lw = Math.max(16, last.preferredWidth());
+			if (c + pw - half + 22 + lw + 4 <= rf.x && footLeft - 4 - lw >= leftX + 60) {
+				root.add(new Button("1", () -> goPage(1)).enabledWhen(() -> st() != null && st().page() > 1).tip("First page  [Home]"))
+					.bounds(footLeft - 4 - lw, fy, lw, 16);
+				root.add(last).bounds(c + pw - half + 22, fy, lw, 16);
+				footLeft -= 4 + lw;
+			}
 		}
 
 		// stage + its action
@@ -375,7 +402,17 @@ public final class GtsWindow extends KScreen {
 	void page(int d) {
 		Gts.State s = st();
 		if (s == null) return;
-		Gts.send(s, Gts.PAGE, Math.max(1, s.page() + d), s.view(), s.query(), s.filters(), s.sort(), null, null, 0, null);
+		goPage(Math.max(1, s.page()) + d);
+	}
+
+	/** Opens a page (1 = first, clamped to the last one), like the page field of the server's window. */
+	void goPage(int p) {
+		Gts.State s = st();
+		// 1.19.0: one request per answer of the server (fast clicks and held arrow keys sent the same page many times)
+		if (s == null || pending()) return;
+		int to = Math.max(1, Math.min(p, Math.max(1, s.pages())));
+		if (to == Math.max(1, s.page())) return;
+		Gts.send(s, Gts.PAGE, to, s.view(), s.query(), s.filters(), s.sort(), null, null, 0, null);
 		sent();
 	}
 
@@ -482,10 +519,21 @@ public final class GtsWindow extends KScreen {
 	void setSort(int d) {
 		Gts.State s = st();
 		if (s == null) return;
-		int n = Gts.SORTS.length;
-		Gts.send(s, Gts.SET_SORT, 0, s.view(), s.query(), s.filters(), Math.floorMod(s.sort() + d, n), null, null, 0, null);
+		chooseSort(Math.floorMod(s.sort() + d, Gts.SORTS.length));
+	}
+
+	void chooseSort(int sort) {
+		Gts.State s = st();
+		if (s == null || pending() || sort == s.sort()) return;
+		Gts.send(s, Gts.SET_SORT, 0, s.view(), s.query(), s.filters(), sort, null, null, 0, null);
 		sent();
-		rebuild();
+		// the label follows when the server answers (tick() rebuilds on a new order or new filters)
+	}
+
+	/** The order and filters the bar was built for: a change rebuilds it (labels and widths). */
+	String barKey() {
+		Gts.State s = st();
+		return s == null ? "" : s.sort() + " " + s.filters() + " " + s.pages();
 	}
 
 	String sortLabel() {
@@ -511,6 +559,7 @@ public final class GtsWindow extends KScreen {
 		return n;
 	}
 
+	/** Quick filter buttons in the bar: only these on / off. */
 	void toggleFilter(int id) {
 		Gts.State s = st();
 		if (s == null) return;
@@ -518,12 +567,29 @@ public final class GtsWindow extends KScreen {
 		f.remove(Integer.valueOf(0));
 		if (f.contains(id)) f.remove(Integer.valueOf(id));
 		else {
-			if (id >= 9 && id <= 11) f.removeIf(x -> x >= 9 && x <= 11); // one gender at a time, like the server's window
-			f.add(id);
+			f.remove(Integer.valueOf(-id));
+			only(f, id);
 		}
-		Gts.send(s, Gts.SET_FILTERS, 0, s.view(), s.query(), f, s.sort(), null, null, 0, null);
+		sendFilters(f);
+	}
+
+	/** Turns a filter on in a list and drops the ones that cannot go with it. */
+	static void only(java.util.Collection<Integer> f, int id) {
+		if (id == 1 || id == 13) f.remove(Integer.valueOf(id == 1 ? 13 : 1)); // shiny or radiant, like the server's window
+		if (id >= 9 && id <= 11) f.removeIf(x -> x >= 9 && x <= 11); // one gender at a time
+		f.add(id);
+	}
+
+	/**
+	 * 1.19.0: sends a new filter list once (the filter window used to send every click on its own, so a second click
+	 * before the server's answer replaced the first one).
+	 */
+	void sendFilters(List<Integer> f) {
+		Gts.State s = st();
+		if (s == null || pending()) return;
+		if (new java.util.HashSet<>(f).equals(new java.util.HashSet<>(s.filters()))) return;
+		Gts.send(s, Gts.SET_FILTERS, 0, s.view(), s.query(), f.size() > 16 ? f.subList(0, 16) : f, s.sort(), null, null, 0, null);
 		sent();
-		rebuild();
 	}
 
 	void pcBox(int box) {
@@ -753,29 +819,171 @@ public final class GtsWindow extends KScreen {
 		}
 	}
 
+	/**
+	 * 1.19.0 (owner 2026-12-20: "das Filtern muss gefixt werden"): the filters are picked first and sent once with
+	 * Apply. A click steps a filter like the server's window does: only these, then hide these, then off. All 16 of the
+	 * server's filters (Alpha, Has Mark and Open to offers were missing).
+	 */
 	final class FilterPopup extends Popup {
+		final java.util.LinkedHashSet<Integer> draft = new java.util.LinkedHashSet<>();
+		final Button[] buttons = new Button[Gts.FILTER_IDS.length];
+
 		FilterPopup() {
 			super("Filters");
+			closeOnOutside = true;
+			onEnter = this::apply;
+			Gts.State s = st();
+			if (s != null) for (int f : s.filters()) if (f != 0) draft.add(f);
+		}
+
+		String label(int i) {
+			return (draft.contains(-Gts.FILTER_IDS[i]) ? "Not " : "") + Gts.FILTER_NAMES[i];
+		}
+
+		void relabel() {
+			for (int i = 0; i < buttons.length; i++) if (buttons[i] != null) buttons[i].label = label(i);
+		}
+
+		void step(int id) {
+			if (draft.remove(id)) draft.add(-id); // only these -> hide these
+			else if (!draft.remove(-id)) only(draft, id); // off -> only these; hidden -> off
+			relabel();
+		}
+
+		void apply() {
+			sendFilters(new ArrayList<>(draft));
+			close();
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			int n = Gts.FILTER_IDS.length, colsP = 2, bw = 60;
+			for (String name : Gts.FILTER_NAMES) bw = Math.max(bw, Gfx.width("Not " + name) + 12);
+			int rowsP = (n + colsP - 1) / colsP;
+			center(sw, sh, 8 + colsP * (bw + 4) + 4, 22 + rowsP * 18 + 30);
+			for (int i = 0; i < n; i++) {
+				int id = Gts.FILTER_IDS[i];
+				buttons[i] = add(new Button(label(i), () -> step(id)).activeWhen(() -> draft.contains(id) || draft.contains(-id))
+					.tip("Click: only these  \u00b7  again: hide these  \u00b7  again: off"));
+				buttons[i].bounds(x + 8 + (i % colsP) * (bw + 4), contentY() + (i / colsP) * 18, bw, 16);
+			}
+			int by = y + h - 22;
+			add(new Button("Clear", () -> {
+				draft.clear();
+				relabel();
+			}).enabledWhen(() -> !draft.isEmpty())).bounds(x + 8, by, 50, 16);
+			add(new Button("Cancel", this::close)).bounds(x + w - 8 - 56 - 4 - 56, by, 56, 16);
+			add(new Button("Apply", this::apply).style(Button.Style.ACCENT).enabledWhen(() -> !pending()).tip("Enter")).bounds(x + w - 8 - 56, by, 56, 16);
+		}
+	}
+
+	/** 1.19.0: the server's orders as a list (the active one lit). */
+	final class SortPopup extends Popup {
+		SortPopup() {
+			super("Order");
 			closeOnOutside = true;
 		}
 
 		@Override
 		protected void build(int sw, int sh) {
-			int n = Gts.FILTER_IDS.length, colsP = 2, bw = 96;
-			int rowsP = (n + colsP - 1) / colsP;
-			center(sw, sh, 8 + colsP * (bw + 4) + 4, 22 + rowsP * 18 + 28);
+			int bw = 60;
+			for (String o : Gts.SORTS) bw = Math.max(bw, Gfx.width(o) + 12);
+			int n = Gts.SORTS.length;
+			center(sw, sh, bw + 16, 22 + n * 18 + 6);
 			for (int i = 0; i < n; i++) {
-				int id = Gts.FILTER_IDS[i];
-				add(new Button(Gts.FILTER_NAMES[i], () -> toggleFilter(id)).activeWhen(() -> hasFilter(id)))
-					.bounds(x + 8 + (i % colsP) * (bw + 4), contentY() + (i / colsP) * 18, bw, 16);
+				int o = i;
+				add(new Button(Gts.SORTS[i], () -> {
+					chooseSort(o);
+					close();
+				}).activeWhen(() -> st() != null && st().sort() == o)).bounds(x + 8, contentY() + i * 18, bw, 16);
 			}
-			add(new Button("Clear", () -> {
-				Gts.State s = st();
-				if (s == null) return;
-				Gts.send(s, Gts.SET_FILTERS, 0, s.view(), s.query(), List.of(), s.sort(), null, null, 0, null);
-				sent();
-			})).bounds(x + 8, y + h - 22, 60, 16);
-			add(new Button("Done", this::close).style(Button.Style.ACCENT)).bounds(x + w - 8 - 60, y + h - 22, 60, 16);
+		}
+	}
+
+	/** 1.19.0 (owner 2026-12-20): type a page number, like the page field of the server's window. */
+	final class PagePopup extends Popup {
+		String draft = "";
+		TextBox box;
+		boolean wantFocus;
+
+		PagePopup() {
+			super("Go to page");
+			closeOnOutside = true;
+			onEnter = this::go;
+		}
+
+		int number() {
+			try {
+				return Integer.parseInt(draft.trim());
+			} catch (Exception e) {
+				return -1;
+			}
+		}
+
+		void go() {
+			if (number() < 1) return;
+			goPage(number());
+			close();
+		}
+
+		@Override
+		protected void build(int sw, int sh) {
+			Gts.State s = st();
+			int pages = s == null ? 1 : Math.max(1, s.pages());
+			center(sw, sh, 170, 46);
+			int cy = contentY();
+			box = add(new TextBox(GtsWindow.this, draft, 6).placeholder("1 - " + pages));
+			box.onChange(t -> draft = t.replaceAll("[^0-9]", ""));
+			box.onEnter = this::go;
+			box.bounds(x + 8, cy, 70, 16);
+			add(new Button("Go", this::go).style(Button.Style.ACCENT).enabledWhen(() -> number() >= 1 && !pending()).tip("Enter"))
+				.bounds(x + 82, cy, 36, 16);
+			add(new Button("Last", () -> {
+				goPage(Integer.MAX_VALUE);
+				close();
+			}).tip("Page " + pages)).bounds(x + 122, cy, 40, 16);
+			wantFocus = true; // not here: the click that opened the window takes the focus away again afterwards
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			if (wantFocus) {
+				wantFocus = false;
+				box.focus();
+			}
+			super.render(g, mx, my, delta);
+		}
+	}
+
+	/** The "Page 3 / 182" text in the footer; a click opens {@link PagePopup}. */
+	final class PageLabel extends Comp {
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			Gts.State s = st();
+			if (s == null) return;
+			boolean hot = over(mx, my) && s.pages() > 1;
+			if (hot) Gfx.fill(g, x, y, w, h, Theme.ROW_HOVER);
+			Gfx.textCentered(g, Gfx.trim("Page " + Math.max(1, s.page()) + " / " + Math.max(1, s.pages()), w - 2), x + w / 2, y + 4,
+				hot ? Theme.WHITE : Theme.TEXT);
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			Gts.State s = st();
+			if (button != 0 || s == null || s.pages() <= 1) return false;
+			openPopup(new PagePopup());
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			Gts.State s = st();
+			return s != null && s.pages() > 1;
+		}
+
+		@Override
+		public String tooltipAt(double mx, double my) {
+			return interactive() ? "Click: go to a page" : null;
 		}
 	}
 
@@ -1284,11 +1492,9 @@ public final class GtsWindow extends KScreen {
 			Gfx.text(g, Gfx.trim("Pokemon you can sell", leftW - 110), leftX + 96, bodyY + 8, Theme.TEXT_MUTED);
 		}
 		int fy = bodyY + bodyH - 15;
-		if (s != null && tab != TAB_SELL) {
-			Gfx.textCentered(g, "Page " + Math.max(1, s.page()) + " / " + Math.max(1, s.pages()), leftX + leftW / 2, fy, Theme.TEXT);
-			Gfx.text(g, Gfx.trim(viewName(s.view()), leftW / 2 - 60), leftX + 6, fy, Theme.TEXT_MUTED);
-		}
-		if (pending()) Gfx.text(g, "Waiting for the server...", leftX + 6, fy, Theme.ACCENT_LIGHT);
+		int leftRoom = footLeft - 4 - (leftX + 6); // up to the page buttons (the page text is a component, PageLabel)
+		if (s != null && tab != TAB_SELL) Gfx.text(g, Gfx.trim(viewName(s.view()), leftRoom), leftX + 6, fy, Theme.TEXT_MUTED);
+		if (pending()) Gfx.text(g, Gfx.trim("Waiting for the server...", tab == TAB_SELL ? leftW - 12 : leftRoom), leftX + 6, fy, Theme.ACCENT_LIGHT);
 		else message(g, s, fy);
 
 		// IV / EV / moves column
@@ -1404,6 +1610,9 @@ public final class GtsWindow extends KScreen {
 	// ------------------------------------------------------------------ life cycle
 
 	long seenRev = -1;
+	/** {@link #barKey()} when the window was last built; footLeft: where the page buttons in the footer start. */
+	String builtBar = "";
+	int footLeft;
 
 	@Override
 	public void tick() {
@@ -1415,6 +1624,9 @@ public final class GtsWindow extends KScreen {
 			readQuery(s.query());
 			if (search != null && !isTyping()) rebuild();
 		}
+		// 1.19.0 (owner 2026-12-20: "Most Recent" stood there while the list was by highest price): the bar is built
+		// from the server's state, so a new order or new filters rebuild it once the server has answered
+		if (!barKey().equals(builtBar) && !isTyping()) rebuild();
 		if (s.revision() != seenRev) {
 			seenRev = s.revision();
 			if (dev.pox.poxmon.Config.get().gtsRemember) remember(s);
@@ -1469,10 +1681,10 @@ public final class GtsWindow extends KScreen {
 
 	@Override
 	public boolean mouseClicked(double mx, double my, int button) {
-		if (button == 1 && tab == TAB_BROWSE && popups.isEmpty()) { // right click on the sort button: back
+		if (button == 1 && tab == TAB_BROWSE && popups.isEmpty()) { // right click on the sort button: next order
 			for (Comp c : root.children)
 				if (c instanceof Button b && b.icon == Icon.FILTER && b.over(mx, my)) {
-					setSort(-1);
+					setSort(1);
 					return true;
 				}
 		}
@@ -1502,6 +1714,14 @@ public final class GtsWindow extends KScreen {
 					Gts.PcState pc = Gts.pcState();
 					if (pc != null) pcBox(pc.box() + 1);
 				} else if (st() != null && st().hasNext()) page(1);
+			}
+			case GLFW.GLFW_KEY_HOME -> {
+				if (tab == TAB_SELL) return false;
+				goPage(1);
+			}
+			case GLFW.GLFW_KEY_END -> {
+				if (tab == TAB_SELL) return false;
+				goPage(Integer.MAX_VALUE);
 			}
 			default -> {
 				return false;
@@ -1553,6 +1773,23 @@ public final class GtsWindow extends KScreen {
 				dev.pox.poxmon.PoxMon.LOG.warn("PoxMon GTS: drawing failed", t);
 			}
 		}
+	}
+
+	public String benchSortLabel() {
+		for (Comp c : root.children) if (c instanceof Button b && b.icon == Icon.FILTER) return b.label;
+		return "-";
+	}
+
+	/** Centre of a button with this label: in the top popup if one is open, else in the window. */
+	public int[] benchButtonAt(String label) {
+		List<Comp> cs = popups.isEmpty() ? root.children : popups.get(popups.size() - 1).children;
+		for (Comp c : cs) if (c instanceof Button b && label.equals(b.label)) return new int[] {b.x + b.w / 2, b.y + b.h / 2};
+		return null;
+	}
+
+	public int[] benchPageLabel() {
+		for (Comp c : root.children) if (c instanceof PageLabel p) return new int[] {p.x + p.w / 2, p.y + p.h / 2};
+		return null;
 	}
 
 	public String benchPopup() {
