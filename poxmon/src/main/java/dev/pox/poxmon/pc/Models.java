@@ -11,8 +11,13 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Draws a Pokemon's 3D model in a square, the way Cobblemon's PC slots do (its own drawProfilePokemon), only at any
- * size. Each Pokemon keeps its own animation state; small cells stand still, the stage model idles calmly.
+ * Draws a Pokemon's 3D model in a square with Cobblemon's own drawProfilePokemon, at any size. Each Pokemon keeps its
+ * own animation state; small cells stand still, the stage model idles calmly.
+ * <p>
+ * Whole and in the middle (1.25.0): Cobblemon places every species by hand-set numbers made for its small PC slots, so
+ * big Pokemon and many forms stuck out of the square or sat off to one side. Now each model is measured once (its
+ * real corners, the same drawing call with the vertices counted instead of drawn, see {@code ImmediateMixin}) and then
+ * scaled and moved so its whole body fills the square and sits in its middle.
  */
 public final class Models {
 	private Models() {}
@@ -118,22 +123,159 @@ public final class Models {
 		return ok;
 	}
 
+	/** How much of the square the larger side of a model fills at zoom 1 (the PC cells use zoom 1.3: 82 %). */
+	static final float FILL = 0.63f;
+
+	/** Measured models: species + aspects -> x0, y0, z0, x1, y1, z1 at Cobblemon's slot size; null = not measurable. */
+	private static final Map<String, float[]> BOUNDS = new HashMap<>();
+	private static final Corners CORNERS = new Corners();
+	private static boolean measuring;
+
+	/** While a model is measured: where its vertices go (for {@code ImmediateMixin}); else null. */
+	public static net.minecraft.client.render.VertexConsumer measuring() {
+		return measuring ? CORNERS : null;
+	}
+
+	/** Takes the vertices of a model while it is measured: keeps only the smallest and largest x, y, z. */
+	private static final class Corners implements net.minecraft.client.render.VertexConsumer {
+		float x0, y0, z0, x1, y1, z1;
+		int n;
+
+		void reset() {
+			x0 = y0 = z0 = Float.MAX_VALUE;
+			x1 = y1 = z1 = -Float.MAX_VALUE;
+			n = 0;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer vertex(float x, float y, float z) {
+			if (Float.isFinite(x) && Float.isFinite(y) && Float.isFinite(z)) {
+				x0 = Math.min(x0, x);
+				y0 = Math.min(y0, y);
+				z0 = Math.min(z0, z);
+				x1 = Math.max(x1, x);
+				y1 = Math.max(y1, y);
+				z1 = Math.max(z1, z);
+				n++;
+			}
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer color(int r, int g, int b, int a) {
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer texture(float u, float v) {
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer overlay(int u, int v) {
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer light(int u, int v) {
+			return this;
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer normal(float x, float y, float z) {
+			return this;
+		}
+	}
+
+	/** The cache key of a model: its species and aspects (forms, gender, shiny ...). */
+	private static String key(Object renderable) {
+		Object species = R.call(renderable, "getSpecies");
+		Object id = species == null ? null : R.call(species, "getResourceIdentifier");
+		Object aspects = R.call(renderable, "getAspects");
+		java.util.TreeSet<String> sorted = new java.util.TreeSet<>();
+		if (aspects instanceof java.util.Collection<?> c) for (Object a : c) sorted.add(String.valueOf(a));
+		return id + "|" + String.join(",", sorted);
+	}
+
+	/**
+	 * The corners of a model in its slot pose (standing, Cobblemon's turn) at 2.5 x, measured once: drawn with a fresh
+	 * state into a matrix of its own while {@link #measuring()} catches the vertices, so nothing reaches the screen.
+	 */
+	private static float[] bounds(Method m, Object renderable) {
+		String key = key(renderable);
+		if (BOUNDS.containsKey(key)) return BOUNDS.get(key);
+		if (BOUNDS.size() > 3000) BOUNDS.clear();
+		float[] b = null;
+		Object st = newState();
+		if (st != null) {
+			MatrixStack ms = new MatrixStack();
+			ms.scale(2.5f, 2.5f, 2.5f);
+			CORNERS.reset();
+			measuring = true;
+			try {
+				m.invoke(null, renderable, ms, rotation(0f), null, st, 0f, 4.5f, null, false, 0f, 0f, 0f, 0f, 0f, 0f, 0, 65416, null);
+			} catch (Throwable t) {
+				CORNERS.n = 0;
+			} finally {
+				measuring = false;
+			}
+			Corners c = CORNERS;
+			float w = c.x1 - c.x0, h = c.y1 - c.y0;
+			if (c.n >= 8 && w > 0.5f && h > 0.5f && w < 5000 && h < 5000) b = new float[] {c.x0, c.y0, c.z0, c.x1, c.y1, c.z1};
+		}
+		BOUNDS.put(key, b);
+		if (benchLog && b != null)
+			dev.pox.poxmon.PoxMon.LOG.info("[POXMON] model {} {}x{} at {},{}", key, Math.round(b[3] - b[0]), Math.round(b[4] - b[1]),
+				Math.round((b[0] + b[3]) / 2), Math.round((b[1] + b[4]) / 2));
+		return b;
+	}
+
+	/** Forgets every measured model (new resources or a new server: forms may look different now). */
+	public static void measureAgain() {
+		BOUNDS.clear();
+	}
+
+	/** For the bench: write every measured model into the log. */
+	public static boolean benchLog;
+
+	/** For the bench: the measured size of a model key ("cobblemon:blissey|"), or null. */
+	public static float[] benchBounds(String key) {
+		return BOUNDS.get(key);
+	}
+
+	private static Object newState() {
+		try {
+			return Class.forName("com.cobblemon.mod.common.client.render.models.blockbench.FloatingState").getConstructor().newInstance();
+		} catch (Throwable t) {
+			return null;
+		}
+	}
+
 	private static boolean drawRenderable(DrawContext g, Object renderable, Object state, int x, int y, int size, float partialTicks,
 		boolean animate, double z, float zoom, boolean failAll, float yaw) {
 		Method m = method();
 		if (m == null) return false;
 		boolean pushed = false;
 		try {
+			float[] b = bounds(m, renderable);
 			float k = size / 25f * zoom;
 			g.enableScissor(x, y, x + size, y + size);
 			MatrixStack ms = g.getMatrices();
 			ms.push();
 			pushed = true;
-			// depth scaled like width and height (owner 2026-12-05: textures flickered on the big stage model): with
-			// z kept at 1 a model 10x the slot size was squashed flat, and its layers (eyes, overlays) fought for the
-			// same depth. Moved forward by about half its depth so its back stays in front of the place's background.
-			ms.translate(x + size / 2.0, y + size * (0.5 - 0.46 * zoom), z + 12.0 * k);
-			ms.scale(2.5f * k, 2.5f * k, 2.5f * k);
+			if (b != null) {
+				// whole and in the middle: the larger side fills FILL * zoom of the square, the middle of the body
+				// sits in the middle of the square, the back just in front of the place's background (depth scaled
+				// like width and height, owner 2026-12-05: a flat-squashed model made its layers flicker)
+				float f = FILL * zoom * size / Math.max(b[3] - b[0], b[4] - b[1]);
+				ms.translate(x + size / 2.0 - f * (b[0] + b[3]) / 2.0, y + size / 2.0 - f * (b[1] + b[4]) / 2.0, z + 1.0 - f * b[2]);
+				ms.scale(f, f, f);
+				ms.scale(2.5f, 2.5f, 2.5f);
+			} else {
+				// not measurable: Cobblemon's own slot placement, scaled (moved forward by about half its depth)
+				ms.translate(x + size / 2.0, y + size * (0.5 - 0.46 * zoom), z + 12.0 * k);
+				ms.scale(2.5f * k, 2.5f * k, 2.5f * k);
+			}
 			Quaternionf rot = rotation(yaw);
 			// (renderable, matrices, rotation, poseType*, state, partialTicks, scale, transform*, bool*, 6 floats*, int*, mask, marker)
 			m.invoke(null, renderable, ms, rot, null, state, animate ? partialTicks : 0f, 4.5f, null, false,

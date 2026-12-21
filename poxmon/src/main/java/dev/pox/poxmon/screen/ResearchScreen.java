@@ -154,7 +154,7 @@ public final class ResearchScreen extends Base {
 				for (Research.Mon m : list) {
 					if (m.state() < 2) continue;
 					if (7 + (n + 1) * (s + 2) > w - 7) break;
-					Models.drawSpecies(g, m.species(), x + 7 + n * (s + 2), y + h - s - 5, s, 1.1f);
+					Models.drawSpecies(g, m.species(), x + 7 + n * (s + 2), y + h - s - 5, s, 1.3f);
 					n++;
 				}
 			}
@@ -317,7 +317,7 @@ public final class ResearchScreen extends Base {
 				Gfx.box(g, tx, ty, bw, bh, sel ? Theme.SELECTED : hover ? HOVER_FILL : Theme.PANEL, sel ? Theme.ACCENT_LIGHT : hover ? HOVER_BORDER : Theme.PANEL_BORDER);
 				int ms = Math.min(bw - 12, 34);
 				boolean known = m.state() > 0;
-				if (known) Models.drawSpecies(g, m.species(), tx + (bw - ms) / 2, ty + 9, ms, 1.1f);
+				if (known) Models.drawSpecies(g, m.species(), tx + (bw - ms) / 2, ty + 9, ms, 1.3f);
 				g.getMatrices().push();
 				g.getMatrices().translate(0, 0, 200);
 				if (!known) Gfx.textCentered(g, "?", tx + bw / 2, ty + 9 + ms / 2 - 4, Theme.TEXT_MUTED);

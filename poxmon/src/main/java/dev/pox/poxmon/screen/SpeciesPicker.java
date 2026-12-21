@@ -139,7 +139,7 @@ public final class SpeciesPicker extends Popup {
 				int cy0 = Math.max(ty + 2, y + 1), cy1 = Math.min(ty + 2 + ms, y + h - 1);
 				if (cy1 - cy0 > 4) {
 					g.enableScissor(tx + 1, cy0, tx + tw - 1, cy1);
-					boolean drawn = Models.drawSpecies(g, e.species(), tx + (tw - ms) / 2, ty + 2, ms, 1.1f);
+					boolean drawn = Models.drawSpecies(g, e.species(), tx + (tw - ms) / 2, ty + 2, ms, 1.3f);
 					g.disableScissor();
 					if (!drawn && ty + ms / 2 > y && ty + ms / 2 < y + h - 8) Gfx.textCentered(g, "?", tx + tw / 2, ty + ms / 2 - 2, Theme.TEXT_MUTED);
 				}

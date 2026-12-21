@@ -183,9 +183,12 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			add(classic).bounds(listX + listW - 18 - 4 - cw, listY, cw, 18);
 		}
 		teamButton = null;
+		nameSpot = null;
 		if (shown(Part.TOOLBAR)) {
 			add(new Button(Icon.ARROW_LEFT, () -> setBox(box - 1)).tip("Previous box  [Left]")).bounds(tx, topY, 18, 18);
 			add(new Button(Icon.ARROW_RIGHT, () -> setBox(box + 1)).tip("Next box  [Right]")).bounds(tx + 120, topY, 18, 18);
+			nameSpot = add(new NameSpot()).bounds(tx + 20, topY, 98, 18);
+			nameSpot.tip("Rename this box  [F2]");
 			if (!list) {
 				add(close).bounds(tr - 18, topY, 18, 18);
 				Button cl = new Button(Icon.EXTERNAL, this::openClassic).tip("Cobblemon's own PC screen  [C]");
@@ -906,6 +909,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			case GLFW.GLFW_KEY_RIGHT -> setBox(box + 1);
 			case GLFW.GLFW_KEY_C -> openClassic();
 			case GLFW.GLFW_KEY_DELETE -> askRelease();
+			case GLFW.GLFW_KEY_F2 -> askRename(box);
 			default -> {
 				if (MinecraftClient.getInstance().options.inventoryKey.matchesKey(key, scan)) {
 					close();
@@ -941,7 +945,8 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			// box label (on a dark backing, like every text here)
 			St.panel(g, tb[0] + 20, tb[1], 98, 18);
 			String label = store.boxName(box);
-			Gfx.textCentered(g, Gfx.trim(label, 92), tb[0] + 69, tb[1] + 1, Theme.WHITE);
+			boolean naming = nameSpot != null && nameSpot.over(mx, my) && editor == null;
+			Gfx.textCentered(g, Gfx.trim(label, naming ? 80 : 92), tb[0] + (naming ? 63 : 69), tb[1] + 1, Theme.WHITE);
 			int filled = 0, n0 = store.boxSize(box);
 			for (int i = 0; i < n0; i++) if (store.at(new Pos(box, i)) != null) filled++;
 			String sub = (box + 1) + " / " + store.boxes() + "  ·  " + filled + "/" + n0 + " · " + Math.round(100f * filled / Math.max(1, n0)) + " %";
@@ -1232,6 +1237,42 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		g.disableScissor();
 	}
 
+	private NameSpot nameSpot;
+
+	/** Asks for a new name for box {@code b} (click on the box name, right-click in the box list, F2; 1.25.0). */
+	public void askRename(int b) {
+		if (b < 0 || b >= store.boxes() || editor != null) return;
+		openPopup(Dialogs.prompt(this, "Rename box " + (b + 1), "Up to " + PcStore.BOX_NAME_MAX + " letters (empty: \"Box " + (b + 1) + "\")",
+			store.customBoxName(b), "Rename", PcStore.BOX_NAME_MAX, s -> {
+				if (store.renameBox(b, s)) {
+					fillsAt = 0;
+					say(s.isBlank() ? "Box " + (b + 1) + " has its plain name again" : "Box " + (b + 1) + " is now \"" + s.strip() + "\"", false);
+				} else say("This PC cannot rename boxes", true);
+			}));
+	}
+
+	/** The box name in the box row: pointing at it shows a pencil, a click renames the box. */
+	final class NameSpot extends Comp {
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			if (!over(mx, my) || editor != null) return;
+			Gfx.fill(g, x + 1, y + 1, w - 2, h - 2, 0x14FFFFFF);
+			Gfx.icon(g, Icon.PENCIL, x + w - 13, y + 4, 10, St.text(), St.accent());
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			if (button != 0 && button != 1) return false;
+			askRename(box);
+			return true;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
+
 	/** Puts the held Pokemon into the first free place of box {@code b}. */
 	void dropInBox(int b) {
 		Pos to = store.freeIn(b);
@@ -1282,7 +1323,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		int mw = r[2] - 16, top = r[1] + 8;
 		int ms = Math.max(0, Math.min(mw, bottom - top));
 		var mx = g.getMatrices();
-		if (ms >= 24 && raw != null) Models.draw(g, raw, r[0] + 8 + (mw - ms) / 2, top, ms, delta, true, 0, 1f);
+		if (ms >= 24 && raw != null) Models.draw(g, raw, r[0] + 8 + (mw - ms) / 2, top, ms, delta, true, 0, 1.2f);
 		mx.push();
 		mx.translate(0, 0, 120);
 		int y = line[1] + line[3] - 6 - 22 - (better != null ? 11 : 0);
@@ -1459,6 +1500,10 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			if (row >= 0 && button == 0) {
 				if (GlassPc.this.held != null) dropInBox(row);
 				else setBox(row);
+				return true;
+			}
+			if (row >= 0 && button == 1 && GlassPc.this.held == null) {
+				askRename(row);
 				return true;
 			}
 			if (button == 1) {

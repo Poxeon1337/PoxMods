@@ -50,6 +50,32 @@ public final class PcStore {
 		return "Box " + (box + 1);
 	}
 
+	/** The name the player gave box {@code box}, or "" while it has its plain "Box n". */
+	public String customBoxName(int box) {
+		if (R.call(pc, "getBoxes") instanceof List<?> l && box >= 0 && box < l.size()) return R.str(R.call(l.get(box), "getName"));
+		return "";
+	}
+
+	/** Cobblemon's servers take box names up to this long (longer ones are refused). */
+	public static final int BOX_NAME_MAX = 19;
+
+	/**
+	 * Renames a box with Cobblemon's own packet (the one its PC's name field sends) and shows the new name at once, as
+	 * Cobblemon does; the server answers with the name it kept. An empty name gives the box its plain "Box n" back.
+	 */
+	public boolean renameBox(int box, String name) {
+		if (box < 0 || box >= boxes() || name == null) return false;
+		String n = name.strip();
+		if (n.length() > BOX_NAME_MAX) n = n.substring(0, BOX_NAME_MAX);
+		Object id = R.call(pc, "getUuid");
+		Object packet = id == null ? null : R.make(PKG + "pc.RequestRenamePCBoxPacket", id, box, n);
+		if (packet == null) return false;
+		R.call(packet, "sendToServer");
+		if (R.call(pc, "getBoxes") instanceof List<?> l)
+			R.call(l.get(box), "setName", n.isEmpty() ? null : net.minecraft.text.Text.literal(n).styled(s -> s.withBold(true)));
+		return true;
+	}
+
 	public int boxSize(int box) {
 		if (R.call(pc, "getBoxes") instanceof List<?> l && box >= 0 && box < l.size() && R.call(l.get(box), "getSlots") instanceof List<?> s)
 			return s.size();

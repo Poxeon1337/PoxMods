@@ -352,7 +352,7 @@ public final class RaidStratScreen extends Base {
 				SpeciesList.Entry e = SpeciesList.get(id);
 				boolean hover = at(mx, my) == i;
 				Gfx.fill(g, tx, ty, TW - 4, TH - 4, hover ? 0xFF3A1F22 : Theme.PANEL);
-				if (e != null && !Models.drawSpecies(g, e.species(), tx + 8, ty + 2, TW - 20, 1.1f))
+				if (e != null && !Models.drawSpecies(g, e.species(), tx + 8, ty + 2, TW - 20, 1.3f))
 					Gfx.textCentered(g, "?", tx + TW / 2 - 2, ty + 20, Theme.TEXT_MUTED);
 				g.getMatrices().push();
 				g.getMatrices().translate(0, 0, 150);

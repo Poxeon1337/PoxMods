@@ -43,8 +43,10 @@ public final class SortUi {
 		int cx = x + s / 2, muted = Theme.TEXT_DIM, acc = Theme.ACCENT_LIGHT;
 		var ms = g.getMatrices();
 		switch (k) {
-			case NAME, DEX, LEVEL -> {
-				String a = k == Sorter.Key.NAME ? "A" : k == Sorter.Key.DEX ? "#1" : "1", b = k == Sorter.Key.NAME ? "Z" : k == Sorter.Key.DEX ? "#1025" : "100";
+			case NAME, DEX, LEVEL, SKIN -> {
+				boolean az = k == Sorter.Key.NAME || k == Sorter.Key.SKIN;
+				String a = az ? "A" : k == Sorter.Key.DEX ? "#1" : "1", b = az ? "Z" : k == Sorter.Key.DEX ? "#1025" : "100";
+				int letters = k == Sorter.Key.SKIN ? 0xFFFF7AD9 : Theme.WHITE; // skins: the letters in a skin colour
 				if (down) {
 					String t = a;
 					a = b;
@@ -53,13 +55,13 @@ public final class SortUi {
 				ms.push();
 				ms.translate(cx, y + 2, 0);
 				ms.scale(0.75f, 0.75f, 1);
-				Gfx.textCentered(g, a, 0, 0, Theme.WHITE);
+				Gfx.textCentered(g, a, 0, 0, letters);
 				ms.pop();
 				arrow(g, cx, y + 9, s - 18, true, acc);
 				ms.push();
 				ms.translate(cx, y + s - 8, 0);
 				ms.scale(0.75f, 0.75f, 1);
-				Gfx.textCentered(g, b, 0, 0, Theme.WHITE);
+				Gfx.textCentered(g, b, 0, 0, letters);
 				ms.pop();
 			}
 			case IVS -> {
@@ -92,6 +94,28 @@ public final class SortUi {
 					Gfx.fill(g, x + 4 + i * (s - 8) / 3, y + 4, Math.max(2, (s - 8) / 3 - 2), s - 8, c);
 				}
 			}
+		}
+	}
+
+	/** What a direction means for an order ("A → Z", "radiant first" ...). */
+	static String dirText(Sorter.Key k, boolean down) {
+		return switch (k) {
+			case NAME, SKIN -> down ? "Z → A" : "A → Z";
+			case DEX -> down ? "#1025 → #1" : "#1 → #1025";
+			case LEVEL -> down ? "high first (100 → 1)" : "low first (1 → 100)";
+			case IVS -> down ? "best first" : "lowest first";
+			case SHINY -> down ? "the rest first" : "radiant, shiny first";
+			case TYPE -> down ? "last type first" : "Normal first";
+			case SIZE -> down ? "biggest first" : "smallest first";
+			case MARKS -> down ? "mark list from below" : "mark list from above";
+		};
+	}
+
+	/** A small solid triangle pointing up or down, 7 wide, 4 high. */
+	static void tri(DrawContext g, int cx, int y, boolean up, int col) {
+		for (int i = 0; i < 4; i++) {
+			int half = up ? i : 3 - i;
+			Gfx.fill(g, cx - half, y + i, half * 2 + 1, 1, col);
 		}
 	}
 
@@ -185,57 +209,28 @@ public final class SortUi {
 			int ky = ry + 20 + rows * 13 + 14 + 12;
 			// keys
 			Sorter.Key[] keys = Sorter.Key.values();
-			int tw = (lw - 4) / 2;
+			int tw = (lw - 4) / 2, keyRows = (keys.length + 1) / 2;
+			int kh = Math.max(16, Math.min(th, ((y + h - 8) - ky - 22) / keyRows - 3)); // tiles get lower when room is short
 			for (int i = 0; i < keys.length; i++) {
 				Sorter.Key k = keys[i];
-				add(new KeyTile(k)).bounds(lx + (i % 2) * (tw + 4), ky + (i / 2) * (th + 3), tw, th);
+				add(new KeyTile(k)).bounds(lx + (i % 2) * (tw + 4), ky + (i / 2) * (kh + 3), tw, kh);
 			}
-			int dy = ky + 4 * (th + 3) + 2;
-			add(new DirTile(false)).bounds(lx, dy, tw, 20);
-			add(new DirTile(true)).bounds(lx + tw + 4, dy, tw, 20);
 			// right: then by, options
 			int y2 = top + 12;
-			Button then = new TeamsUi.Drop(() -> s.thenOn ? s.then.label : "None", () -> {
-				if (!s.thenOn) {
-					s.thenOn = true;
-					s.then = Sorter.Key.values()[0];
-				} else {
-					int i = s.then.ordinal() + 1;
-					if (i >= Sorter.Key.values().length) s.thenOn = false;
-					else s.then = Sorter.Key.values()[i];
-				}
-				if (s.thenOn && s.then == s.key) {
-					int i = s.then.ordinal() + 1;
-					if (i >= Sorter.Key.values().length) s.thenOn = false;
-					else s.then = Sorter.Key.values()[i];
-				}
-				changed();
-			}).tip("Second order for Pokemon that are equal in the first\nClick: next");
-			add(then).bounds(rx + 44, y2, 96, 16);
-			add(new Button("", () -> {
-				s.thenDown = !s.thenDown;
-				changed();
-			}) {
-				@Override
-				public void render(DrawContext g, int mx, int my, float delta) {
-					label = s.thenDown ? "High first" : "Low first";
-					super.render(g, mx, my, delta);
-				}
-			}.enabledWhen(() -> s.thenOn)).bounds(rx + 144, y2, Math.min(80, rw - 144), 16);
 			add(new Toggle("Close gaps", "fill from the first box of the range", () -> s.closeGaps, v -> {
 				s.closeGaps = v;
 				changed();
-			})).bounds(rx, y2 + 20, rw, 14);
-			add(new Toggle("New box per group", "e.g. every type starts a new box", () -> s.groupBoxes, v -> {
+			})).bounds(rx, y2, rw, 14);
+			add(new Toggle("New box per group", "by number 1, e.g. every type starts a new box", () -> s.groupBoxes, v -> {
 				s.groupBoxes = v;
 				changed();
-			})).bounds(rx, y2 + 36, rw, 14);
+			})).bounds(rx, y2 + 16, rw, 14);
 			var cfg = dev.pox.poxmon.Config.get();
 			add(new TeamsUi.Drop(() -> "Speed: " + dev.pox.poxmon.Config.SORT_SPEED[Math.max(0, Math.min(3, cfg.sortSpeed))] + " (" + cfg.sortBatch()
 				+ (cfg.sortBatch() == 1 ? " at a time)" : " at once)"), () -> {
 				cfg.sortSpeed = (Math.max(0, cfg.sortSpeed) + 1) % dev.pox.poxmon.Config.SORT_BATCH.length;
 				cfg.save();
-			}).tip("How many moves are on the way at once (also in Settings › PC › Sort speed)\nLower it if the server is slow or kicks you for sending too much")).bounds(rx, y2 + 52, Math.min(rw, 180), 16);
+			}).tip("How many moves are on the way at once (also in Settings › PC › Sort speed)\nLower it if the server is slow or kicks you for sending too much")).bounds(rx, y2 + 34, Math.min(rw, 180), 16);
 			// buttons
 			int by = y + h - 24;
 			add(new Button("Cancel", this::close)).bounds(rx, by, 56, 18);
@@ -254,7 +249,7 @@ public final class SortUi {
 			Sorter.Plan p = plan = s.plan(pc);
 			if (p.moves == 0 || p.problem != null || pc.queueRunning()) return;
 			int a = Math.min(s.from, s.to) + 1, b = Math.max(s.from, s.to) + 1;
-			pc.startQueue(new MoveQueue("Sorting " + (a == b ? "box " + a : "boxes " + a + " – " + b) + " by " + s.key.label, p.target, pc.store));
+			pc.startQueue(new MoveQueue("Sorting " + (a == b ? "box " + a : "boxes " + a + " – " + b) + " by " + s.label(), p.target, pc.store));
 			close();
 		}
 
@@ -274,11 +269,19 @@ public final class SortUi {
 			Gfx.text(g, Gfx.trim("Click a box for the start, drag or Shift-click for the end", lw), lx, ry + 20 + rows * 13 + 2, Theme.TEXT_MUTED);
 			int ky = ry + 20 + rows * 13 + 14;
 			Gfx.header(g, "SORT BY", lx, ky, lw);
+			Gfx.textRight(g, "click to combine · 1 counts most", lx + lw, ky, Theme.TEXT_MUTED);
+			// under the tiles: the whole order in one line
+			int keyRows = (Sorter.Key.values().length + 1) / 2, kh = Math.max(16, Math.min(th, ((y + h - 8) - (ky + 12) - 22) / keyRows - 3));
+			int dy = ky + 12 + keyRows * (kh + 3) + 2;
+			StringBuilder order = new StringBuilder();
+			for (Sorter.Key k : s.keys)
+				order.append(order.length() == 0 ? "" : "  ›  ").append(s.rank(k)).append(' ').append(k.label);
+			Gfx.text(g, Gfx.trim(order.toString(), lw), lx, dy + 2, Theme.TEXT_DIM);
+			Gfx.text(g, Gfx.trim("Arrows: number up / down  ·  right box: direction", lw), lx, dy + 12, Theme.TEXT_MUTED);
 			// right column
 			int y2 = top;
-			Gfx.header(g, "THEN BY · OPTIONS", rx, y2, rw);
-			Gfx.text(g, "Then by", rx, y2 + 16, Theme.TEXT_DIM);
-			int sy = y2 + 12 + 36 + 14 + 8 + 20;
+			Gfx.header(g, "OPTIONS", rx, y2, rw);
+			int sy = y2 + 12 + 50 + 12;
 			Gfx.header(g, "SPACE · NOW → AFTER", rx, sy, rw);
 			Gfx.textRight(g, p.pokemon + " Pokemon", rx + rw, sy, Theme.TEXT_DIM);
 			int by = y + h - 24, cardsH = 22, listTop = sy + 12, listBottom = by - 6 - 10 - 4 - cardsH - 4;
@@ -418,6 +421,10 @@ public final class SortUi {
 			}
 		}
 
+		/**
+		 * One order. Click: use it (it gets the next number) or stop using it. While used: its number with arrows
+		 * (up = higher number, counts less; down = lower number, counts more) and its own direction (1.25.0).
+		 */
 		final class KeyTile extends Comp {
 			final Sorter.Key k;
 
@@ -425,70 +432,72 @@ public final class SortUi {
 				this.k = k;
 			}
 
+			/** 0 the tile, 1 number up, 2 number down, 3 direction. */
+			int zone(double mx, double my) {
+				if (s.rank(k) == 0) return 0;
+				int dx = x + w - 17, ax = dx - 11;
+				if (mx >= dx && mx < dx + 15) return 3;
+				if (mx >= ax && mx < ax + 10) return my < y + h / 2.0 ? 1 : 2;
+				return 0;
+			}
+
 			@Override
 			public void render(DrawContext g, int mx, int my, float delta) {
-				boolean on = s.key == k, o = over(mx, my);
-				Gfx.fill(g, x, y, w, h, on ? Theme.SELECTED : o ? Theme.ROW_HOVER : Theme.PANEL_LIGHT);
+				int rank = s.rank(k);
+				boolean on = rank > 0, o = over(mx, my);
+				int z = o ? zone(mx, my) : -1;
+				Gfx.fill(g, x, y, w, h, on ? Theme.SELECTED : o && z == 0 ? Theme.ROW_HOVER : Theme.PANEL_LIGHT);
 				Gfx.outline(g, x, y, w, h, on ? Theme.ACCENT : Theme.PANEL_BORDER);
 				int ps = h - 4;
-				picture(g, k, s.down, x + 2, y + 2, ps, on);
-				int tx = x + ps + 7;
-				Gfx.text(g, Gfx.trim(k.label, w - ps - 10), tx, y + (h >= 26 ? 4 : 3), on ? Theme.WHITE : Theme.TEXT);
+				picture(g, k, s.down(k), x + 2, y + 2, ps, on);
+				int tx = x + ps + 7, right = on ? 48 : 4;
+				Gfx.text(g, Gfx.trim(k.label, w - ps - 6 - right), tx, y + (h >= 26 ? 4 : 3), on ? Theme.WHITE : Theme.TEXT);
 				var ms = g.getMatrices();
 				ms.push();
 				ms.translate(tx, y + (h >= 26 ? 15 : 13), 0);
 				ms.scale(0.75f, 0.75f, 1);
-				Gfx.text(g, Gfx.trim(k.sub, (int) ((w - ps - 10) / 0.75f)), 0, 0, Theme.TEXT_DIM);
+				String sub = on ? dirText(k, s.down(k)) : k.sub;
+				Gfx.text(g, Gfx.trim(sub, (int) ((w - ps - 6 - right) / 0.75f)), 0, 0, on ? Theme.ACCENT_LIGHT : Theme.TEXT_DIM);
 				ms.pop();
+				if (!on) return;
+				// the number, its arrows, the direction
+				int dx = x + w - 17, ax = dx - 11, nx = ax - 15, cy = y + h / 2;
+				Gfx.fill(g, nx, y + 3, 14, h - 6, Theme.INPUT_BG);
+				Gfx.outline(g, nx, y + 3, 14, h - 6, Theme.ACCENT);
+				Gfx.textCentered(g, String.valueOf(rank), nx + 7, cy - 4, Theme.WHITE);
+				boolean canUp = rank < s.keys.size(), canDown = rank > 1;
+				if (z == 1 && canUp) Gfx.fill(g, ax, y + 2, 10, cy - y - 2, Theme.ROW_HOVER);
+				if (z == 2 && canDown) Gfx.fill(g, ax, cy, 10, y + h - 2 - cy, Theme.ROW_HOVER);
+				tri(g, ax + 5, cy - 6, true, canUp ? (z == 1 ? Theme.WHITE : Theme.TEXT) : Theme.LINE_A);
+				tri(g, ax + 5, cy + 3, false, canDown ? (z == 2 ? Theme.WHITE : Theme.TEXT) : Theme.LINE_A);
+				Gfx.fill(g, dx, y + 3, 14, h - 6, z == 3 ? Theme.ROW_HOVER : Theme.PANEL_LIGHT);
+				Gfx.outline(g, dx, y + 3, 14, h - 6, Theme.PANEL_BORDER);
+				int len = Math.max(6, h - 12);
+				arrow(g, dx + 7, cy - len / 2, len, !s.down(k), Theme.ACCENT_LIGHT);
 			}
 
 			@Override
-			public boolean click(double mx, double my, int button) {
-				if (button != 0) return false;
-				s.key = k;
-				if (s.then == k) s.thenOn = false;
-				changed();
-				return true;
-			}
-
-			@Override
-			public boolean interactive() {
-				return true;
-			}
-		}
-
-		final class DirTile extends Comp {
-			final boolean down;
-
-			DirTile(boolean down) {
-				this.down = down;
-			}
-
-			@Override
-			public void render(DrawContext g, int mx, int my, float delta) {
-				boolean on = s.down == down, o = over(mx, my);
-				Gfx.fill(g, x, y, w, h, on ? Theme.SELECTED : o ? Theme.ROW_HOVER : Theme.PANEL_LIGHT);
-				Gfx.outline(g, x, y, w, h, on ? Theme.ACCENT : Theme.PANEL_BORDER);
-				String a = switch (s.key) {
-					case NAME -> down ? "Z → A" : "A → Z";
-					case DEX -> down ? "1025 → 1" : "1 → 1025";
-					case LEVEL -> down ? "100 → 1" : "1 → 100";
-					case IVS -> down ? "best first" : "lowest first";
-					case SHINY -> down ? "the rest first" : "radiant first";
-					case TYPE -> down ? "last type first" : "Normal first";
-					case SIZE -> down ? "biggest first" : "smallest first";
-					case MARKS -> down ? "list from below" : "list from above";
+			public String tooltipAt(double mx, double my) {
+				int rank = s.rank(k);
+				return switch (zone(mx, my)) {
+					case 1 -> rank < s.keys.size() ? "Number up: counts less (" + rank + " → " + (rank + 1) + ")" : "Already the last number";
+					case 2 -> rank > 1 ? "Number down: counts more (" + rank + " → " + (rank - 1) + ")" : "Already number 1: counts most";
+					case 3 -> "Direction: " + dirText(k, s.down(k)) + "\nClick: " + dirText(k, !s.down(k));
+					default -> rank == 0 ? k.label + ": " + k.sub + "\nClick: use it too (it gets number " + (s.keys.size() + 1) + ")"
+						: s.keys.size() == 1 ? "The only order in use: click another one to add it" : "Click: stop using " + k.label;
 				};
-				String lab = down ? "Descending" : "Ascending";
-				arrow(g, x + 8, y + 5, 10, !down, Theme.ACCENT_LIGHT);
-				Gfx.text(g, lab, x + 16, y + 6, on ? Theme.WHITE : Theme.TEXT);
-				Gfx.textRight(g, Gfx.trim(a, w - 26 - Gfx.width(lab)), x + w - 4, y + 6, Theme.TEXT_DIM);
 			}
 
 			@Override
 			public boolean click(double mx, double my, int button) {
 				if (button != 0) return false;
-				s.down = down;
+				int rank = s.rank(k);
+				switch (zone(mx, my)) {
+					case 1 -> s.setRank(k, rank + 1);
+					case 2 -> s.setRank(k, rank - 1);
+					case 3 -> s.flip(k);
+					default -> s.toggle(k);
+				}
 				changed();
 				return true;
 			}

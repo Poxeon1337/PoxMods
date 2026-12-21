@@ -115,6 +115,11 @@ public final class Dialogs {
 
 	/** Asks for a line of text. */
 	public static Popup prompt(KScreen screen, String title, String label, String initial, String okLabel, Consumer<String> onOk) {
+		return prompt(screen, title, label, initial, okLabel, 256, onOk);
+	}
+
+	/** Asks for a line of text of at most {@code max} letters. */
+	public static Popup prompt(KScreen screen, String title, String label, String initial, String okLabel, int max, Consumer<String> onOk) {
 		Popup p = new Popup(title) {
 			TextBox box;
 
@@ -125,7 +130,7 @@ public final class Dialogs {
 				int cy = contentY() + 2;
 				add(new Label(label, w - 16)).bounds(x + 8, cy, w - 16, 10);
 				String keep = box != null ? box.text() : initial;
-				box = add(new TextBox(screen, keep, 256));
+				box = add(new TextBox(screen, keep, max));
 				box.bounds(x + 8, cy + 12, w - 16, 16);
 				box.onEnter = this::ok;
 				add(new Button("Cancel", this::close)).bounds(x + w - 8 - 60 - 4 - 60, y + h - 24, 60, 18);

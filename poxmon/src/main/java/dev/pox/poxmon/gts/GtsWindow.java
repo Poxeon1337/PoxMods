@@ -1007,7 +1007,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
 			super.render(g, mx, my, delta);
-			Models.drawAspects(g, l.mon().speciesId(), l.mon().aspects(), "price:" + l.id(), x + 8, contentY() + 2, 44, 1f, 0, false, 0);
+			Models.drawAspects(g, l.mon().speciesId(), l.mon().aspects(), "price:" + l.id(), x + 8, contentY() + 2, 44, 1.3f, 0, false, 0);
 			Gfx.text(g, Gfx.trim(l.mon().name() + "  Lv " + l.mon().level() + "  ·  listed " + Gts.money(l.price()), w - 70), x + 62, contentY() + 6, Theme.WHITE);
 			long p = price();
 			Gfx.text(g, p >= Gts.MIN_PRICE ? "= " + Gts.money(p) : draft.isEmpty() ? "k = thousand, m = million" : p < 0 ? "Not a price"
@@ -1045,7 +1045,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
 			super.render(g, mx, my, delta);
-			Models.drawAspects(g, l.mon().speciesId(), l.mon().aspects(), "buy:" + l.id(), x + 8, contentY() + 2, 46, 1f, 0, false, 0);
+			Models.drawAspects(g, l.mon().speciesId(), l.mon().aspects(), "buy:" + l.id(), x + 8, contentY() + 2, 46, 1.3f, 0, false, 0);
 			int tx = x + 62, ty = contentY() + 4;
 			Gfx.text(g, Gfx.trim(l.mon().name() + "  Lv " + l.mon().level(), w - 70), tx, ty, Theme.WHITE);
 			Draw.kv(g, "Price", Gts.money(l.price()), tx, ty + 13, w - 70, MONEY);
@@ -1084,7 +1084,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
 			super.render(g, mx, my, delta);
-			Models.drawAspects(g, p.mon().speciesId(), p.mon().aspects(), "list:" + p.id(), x + 8, contentY() + 2, 40, 1f, 0, false, 0);
+			Models.drawAspects(g, p.mon().speciesId(), p.mon().aspects(), "list:" + p.id(), x + 8, contentY() + 2, 40, 1.3f, 0, false, 0);
 			int tx = x + 56, ty = contentY() + 4;
 			Gfx.text(g, Gfx.trim(p.mon().name() + "  Lv " + p.mon().level(), w - 64), tx, ty, Theme.WHITE);
 			Draw.kv(g, "Price", Gts.money(pr), tx, ty + 13, w - 64, MONEY);
@@ -1394,7 +1394,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 					isSel ? Theme.ACCENT_LIGHT : rad ? 0xC0FF7AD9 : hover ? 0x60FFFFFF : 0x24FFFFFF);
 				int priceH = priceText != null ? 11 : 0;
 				int ms = Math.min(cellW - 6, cellH - 12 - priceH);
-				if (p != null) Models.drawAspects(g, p.speciesId(), p.aspects(), key, cx + (cellW - ms) / 2, cy + 9, ms, 1f, 0, false, 0);
+				if (p != null) Models.drawAspects(g, p.speciesId(), p.aspects(), key, cx + (cellW - ms) / 2, cy + 9, ms, 1.3f, 0, false, 0);
 				g.getMatrices().push();
 				g.getMatrices().translate(0, 0, 200);
 				if (p != null) {
