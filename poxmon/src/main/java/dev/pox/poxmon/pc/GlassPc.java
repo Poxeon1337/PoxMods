@@ -17,6 +17,8 @@ import dev.pox.poxmon.ui.ListView;
 import dev.pox.poxmon.ui.Popup;
 import dev.pox.poxmon.ui.TextBox;
 import dev.pox.poxmon.ui.Theme;
+import dev.pox.poxmon.look.LayoutEditor;
+import dev.pox.poxmon.look.Layouts;
 import dev.pox.poxmon.look.St;
 import dev.pox.poxmon.pc.PcLayout.Part;
 import net.minecraft.client.MinecraftClient;
@@ -44,7 +46,7 @@ import java.util.UUID;
  * Shift-click sends it straight to the party / the open box. Right click or Esc puts it back. All moves go through
  * {@link PcStore} (Cobblemon's own packets, one at a time).
  */
-public final class GlassPc extends KScreen {
+public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 	// owner 2026-12-01: darker places with frames (empty boxes were hard to read), every text on a dark backing
 	static final int SHELL = 0x400E0F12, GLASS = 0xB00E0F12, BACKING = 0xC80E0F12, CELL_EMPTY = 0x8C0E0F12, CELL_FULL = 0xB80E0F12,
 		CELL_HOVER = 0xC8272B32, CELL_TARGET = 0xC81B3A6F, FADE = 0xB80E0F12, FRAME = 0x30FFFFFF, BIN_BG = 0x709F2B2B;
@@ -150,11 +152,11 @@ public final class GlassPc extends KScreen {
 			mc.options.hudHidden = true;
 		}
 		EnumMap<Part, int[]> def = defaultRects();
-		EnumMap<Part, int[]> own = editor != null ? editor.rects : PcLayout.rects(width, height, def);
+		EnumMap<Part, int[]> own = editor != null ? editor.rects : Layouts.rects(PcLayout.KEY, Part.class, width, height, def);
 		rects = own != null ? own : def;
 		shownParts = EnumSet.noneOf(Part.class);
 		for (Part p : Part.values()) {
-			boolean on = editor != null ? !editor.hidden.contains(p) : PcLayout.shown(p, !defHidden.contains(p));
+			boolean on = editor != null ? !editor.hidden.contains(p) : Layouts.shown(PcLayout.KEY, p.name(), !defHidden.contains(p));
 			if (!p.canHide()) on = true;
 			if (p == Part.TEAMS && !Config.get().pcTeams) on = false;
 			if (on) shownParts.add(p);
@@ -163,7 +165,7 @@ public final class GlassPc extends KScreen {
 			int[] b = rects.get(Part.BOXES), t = rects.get(Part.TEAMS);
 			b[3] -= t[3] + 4;
 		}
-		valuesH = editor != null ? editor.valuesH : PcLayout.valuesHorizontal() || own == null && !ivBlock;
+		valuesH = editor != null ? editor.turned : PcLayout.valuesHorizontal() || own == null && !ivBlock;
 		derive();
 
 		// box row: < box > hits ... Sort Marks Team Layout; Cobblemon PC and Close on top of the box list when it is there
@@ -290,7 +292,7 @@ public final class GlassPc extends KScreen {
 	EnumSet<Part> defHidden = EnumSet.noneOf(Part.class);
 	boolean valuesH;
 	int gridX;
-	PcEditor editor;
+	LayoutEditor<Part> editor;
 
 	boolean shown(Part p) {
 		return shownParts.contains(p);
@@ -454,50 +456,110 @@ public final class GlassPc extends KScreen {
 	}
 
 	/** The parts of a group that touch, for one shape: per part its joined sides and how far to widen each side. */
-	private final EnumMap<Part, int[]> joins = new EnumMap<>(Part.class);
+	private EnumMap<Part, int[]> joins = new EnumMap<>(Part.class);
 
 	private void computeJoins() {
-		joins.clear();
-		boolean on = St.s().join;
-		int tol = St.s().gap + 2;
-		for (Part a : Part.values()) {
-			int mask = 0;
-			int[] ext = new int[4];
-			if (on && a.group != PcLayout.NONE && shown(a)) {
-				int[] r = rects.get(a);
-				for (Part b : Part.values()) {
-					if (b == a || b.group != a.group || !shown(b)) continue;
-					int[] q = rects.get(b);
-					int ov = Math.min(r[1] + r[3], q[1] + q[3]) - Math.max(r[1], q[1]); // vertical overlap
-					int oh = Math.min(r[0] + r[2], q[0] + q[2]) - Math.max(r[0], q[0]); // horizontal overlap
-					int dR = q[0] - (r[0] + r[2]), dL = r[0] - (q[0] + q[2]), dB = q[1] - (r[1] + r[3]), dT = r[1] - (q[1] + q[3]);
-					if (dR >= -1 && dR <= tol && ov >= Math.min(r[3], q[3]) * 0.6) {
-						mask |= St.R;
-						ext[2] = Math.max(ext[2], (Math.max(0, dR) + 1) / 2);
-					}
-					if (dL >= -1 && dL <= tol && ov >= Math.min(r[3], q[3]) * 0.6) {
-						mask |= St.L;
-						ext[0] = Math.max(ext[0], Math.max(0, dL) / 2);
-					}
-					if (dB >= -1 && dB <= tol && oh >= Math.min(r[2], q[2]) * 0.6) {
-						mask |= St.B;
-						ext[3] = Math.max(ext[3], (Math.max(0, dB) + 1) / 2);
-					}
-					if (dT >= -1 && dT <= tol && oh >= Math.min(r[2], q[2]) * 0.6) {
-						mask |= St.T;
-						ext[1] = Math.max(ext[1], Math.max(0, dT) / 2);
-					}
-				}
-			}
-			joins.put(a, new int[] {mask, ext[0], ext[1], ext[2], ext[3]});
-		}
+		joins = LayoutEditor.joins(Part.class, rects, this::shown);
 	}
 
 	/** A part's panel in the window style, joined to its neighbours. */
 	void panel(DrawContext g, Part p) {
-		int[] r = rects.get(p), j = joins.get(p);
-		if (j == null) j = new int[5];
-		St.panel(g, r[0], r[1], r[2], r[3], j[0], new int[] {j[1], j[2], j[3], j[4]}, width, height);
+		LayoutEditor.panel(g, rects.get(p), joins.get(p), width, height);
+	}
+
+	// ------------------------------------------------------------------ layout editor (LayoutEditor.Host)
+
+	@Override
+	public KScreen screen() {
+		return this;
+	}
+
+	@Override
+	public String title() {
+		return "LAYOUT · PC";
+	}
+
+	@Override
+	public EnumMap<Part, int[]> liveRects() {
+		return rects;
+	}
+
+	@Override
+	public boolean shownNow(Part p) {
+		return shown(p);
+	}
+
+	@Override
+	public EnumMap<Part, int[]> defaults() {
+		return defaultRects();
+	}
+
+	@Override
+	public EnumSet<Part> defaultHidden() {
+		return defHidden;
+	}
+
+	@Override
+	public void editorClosed(String note) {
+		editor = null;
+		rebuild();
+		say(note, false);
+	}
+
+	@Override
+	public void keep(EnumMap<Part, int[]> r, EnumSet<Part> hidden, boolean turned) {
+		Layouts.keep(PcLayout.KEY, r, hidden, turned, width, height);
+	}
+
+	@Override
+	public Part turnPart() {
+		return Part.VALUES;
+	}
+
+	@Override
+	public boolean turned() {
+		return valuesH;
+	}
+
+	@Override
+	public int[] turnedSize(int[] r, boolean turned) { // wide and low, or narrow and high
+		r[2] = turned ? Math.max(r[2], 200) : 118;
+		r[3] = turned ? 12 + 6 * 10 + 8 : Math.max(r[3], 3 * 65 + 10);
+		return r;
+	}
+
+	@Override
+	public List<LayoutEditor.Extra> extras(LayoutEditor<Part> e) {
+		return List.of(
+			new LayoutEditor.Extra(() -> "Values: " + (e.turned ? "horizontal" : "vertical") + "  [R]", e::turn,
+				"Turn the values: IVs / EVs / base one under the other,\nor one row per stat with IV and EV side by side"),
+			new LayoutEditor.Extra(() -> "Team list: " + (e.hidden.contains(Part.TEAMS) ? "dropdown" : "always show"), () -> e.toggle(Part.TEAMS),
+				"Dropdown: only the Team button (saves room)\nAlways show: the list as its own part you can move"));
+	}
+
+	@Override
+	public void afterToggle(LayoutEditor<Part> e, Part p, boolean nowShown) {
+		if (p != Part.TEAMS || !nowShown || e.hidden.contains(Part.BOXES)) return;
+		int[] t = e.rects.get(Part.TEAMS), b = e.rects.get(Part.BOXES); // shown again: make room under the box list
+		boolean overlap = t[0] < b[0] + b[2] && b[0] < t[0] + t[2] && t[1] < b[1] + b[3] && b[1] < t[1] + t[3];
+		if (overlap && b[3] - t[3] - 4 >= Part.BOXES.minH) {
+			b[3] = Math.max(Part.BOXES.minH, t[1] - 4 - b[1]);
+			t[0] = b[0];
+			t[2] = b[2];
+		}
+	}
+
+	/** A Pokemon to show while editing: the open box's first, else the party's first. */
+	Mon sampleMon() {
+		for (int i = 0; i < store.boxSize(box); i++) {
+			Mon m = monAt(new Pos(box, i));
+			if (m != null) return m;
+		}
+		for (int i = 0; i < store.partySize(); i++) {
+			Mon m = monAt(new Pos(PcStore.PARTY, i));
+			if (m != null) return m;
+		}
+		return null;
 	}
 
 	/** The Release part: drop a Pokemon here to release it (asks once). */
@@ -785,12 +847,13 @@ public final class GlassPc extends KScreen {
 	public void openEditor() {
 		cancel();
 		closeAllPopups();
-		editor = new PcEditor(this);
+		editor = new LayoutEditor<>(this, Part.class);
 		rebuild();
 	}
 
 	/** Builds the parts again without ending a drag (the layout editor moves parts while the mouse is held). */
-	void relayout() {
+	@Override
+	public void relayout() {
 		root.clear();
 		root.bounds(0, 0, width, height);
 		build();
@@ -852,7 +915,7 @@ public final class GlassPc extends KScreen {
 		Mon shown = hover != null ? monAt(hover) : null;
 		if (shown == null && held != null) shown = monAt(held);
 		if (shown == null) shown = monAt(selected);
-		if (shown == null && editor != null) shown = editor.sample(this); // the editor shows the parts with content
+		if (shown == null && editor != null) shown = sampleMon(); // the editor shows the parts with content
 		Object shownRaw = shown == null ? null : shown.raw;
 		// panels first (joined parts become one shape), then what is on them
 		for (Part p : new Part[] {Part.VALUES, Part.MODEL, Part.INFO, Part.MOVES, Part.MARKS, Part.PARTY, Part.BOXES, Part.TEAMS})
@@ -1409,7 +1472,7 @@ public final class GlassPc extends KScreen {
 		Mon target() {
 			Pos p = GlassPc.this.held != null ? GlassPc.this.held : selected;
 			Mon m = p == null ? null : monAt(p);
-			return m == null && editor != null ? editor.sample(GlassPc.this) : m;
+			return m == null && editor != null ? sampleMon() : m;
 		}
 
 		@Override
@@ -1567,7 +1630,7 @@ public final class GlassPc extends KScreen {
 	}
 
 	public boolean benchValuesH() {
-		return editor != null ? editor.valuesH : valuesH;
+		return editor != null ? editor.turned : valuesH;
 	}
 
 	public String benchHidden() {

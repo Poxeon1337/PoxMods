@@ -7,7 +7,10 @@ import dev.pox.poxmon.pc.Models;
 import dev.pox.poxmon.ui.Button;
 import dev.pox.poxmon.ui.Comp;
 import dev.pox.poxmon.ui.Dialogs;
+import dev.pox.poxmon.look.LayoutEditor;
+import dev.pox.poxmon.look.Layouts;
 import dev.pox.poxmon.look.St;
+import dev.pox.poxmon.gts.GtsLayout.Part;
 import dev.pox.poxmon.ui.Gfx;
 import dev.pox.poxmon.ui.Icon;
 import dev.pox.poxmon.ui.KScreen;
@@ -20,6 +23,8 @@ import net.minecraft.client.gui.screen.Screen;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Locale;
@@ -32,7 +37,7 @@ import java.util.UUID;
  * Browse, My listings, Sell (the server's PC candidates + a price) and Recent (sold / bought). Everything the server
  * sends, nothing made up; every text sits on a dark backing, also on an own background picture.
  */
-public final class GtsWindow extends KScreen {
+public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLayout.Part> {
 	static final int SHELL = 0x400E0F12, GLASS = 0xA80E0F12, DARK = 0xD00E0F12, CELL = 0xB80E0F12, CELL_HOVER = 0xD0272B32;
 	static final int MONEY = 0xFFF5B342, STAR = 0xFFF59E0B, RADIANT = 0xFFFF7AD9, MALE = 0xFF6AA8FF, FEMALE = 0xFFFF8FB8;
 	static final String[] STATS = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
@@ -179,23 +184,28 @@ public final class GtsWindow extends KScreen {
 		}
 		Gts.State s = st();
 		if (s != null && tab != TAB_SELL) tab = tabOf(s.view());
-		m = width >= 500 ? 10 : 6;
-		topY = m;
-		int bodyW = width - 2 * m;
-		leftX = m;
-		leftW = Math.max(220, Math.min(bodyW - 250, Math.round(bodyW * 0.47f)));
-		rightX = leftX + leftW + 8;
-		rightW = width - m - rightX;
-		// 1.19.1 (owner 2026-12-20: no IVs / EVs on smaller screens): a narrower column first, and below that the stage
-		// shows them instead of the model (button "Stats" in its title bar)
-		ivW = rightW >= 330 ? 104 : rightW >= 300 ? 84 : 0;
-		stageX = rightX + (ivW > 0 ? ivW + 6 : 0);
-		stageW = width - m - stageX;
-		bodyY = topY + 26;
-		bodyH = height - m - bodyY;
+		EnumMap<Part, int[]> def = defaultRects();
+		EnumMap<Part, int[]> own = editor != null ? editor.rects : Layouts.rects(GtsLayout.KEY, Part.class, width, height, def);
+		rects = own != null ? own : def;
+		shownParts = EnumSet.noneOf(Part.class);
+		for (Part p : Part.values()) {
+			boolean on = editor != null ? !editor.hidden.contains(p) : Layouts.shown(GtsLayout.KEY, p.name(), !defHidden.contains(p));
+			if (on || !p.canHide()) shownParts.add(p);
+		}
+		int[] tbr = rects.get(Part.TOPBAR), tlr = rects.get(Part.TOOLS), car = rects.get(Part.CARDS), pgr = rects.get(Part.PAGES);
+		int[] var = rects.get(Part.VALUES), mor = rects.get(Part.MODEL), prr = rects.get(Part.PRICE);
+		topY = tbr[1];
+		leftX = car[0];
+		leftW = car[2];
+		rightX = var[0];
+		ivW = shown(Part.VALUES) ? var[2] : 0;
+		stageX = mor[0];
+		stageW = mor[2];
+		bodyY = mor[1];
+		bodyH = prr[1] + prr[3] - mor[1];
 
-		// top bar: tabs, balance, close
-		int tx = m + 44;
+		// top bar: tabs, balance, Layout, close
+		int tx = tbr[0] + 44;
 		String[] names = {"Browse", "My listings", "Sell", "Recent"};
 		for (int i = 0; i < names.length; i++) {
 			int t = i;
@@ -204,11 +214,14 @@ public final class GtsWindow extends KScreen {
 			b.bounds(tx, topY + 2, bw, 16);
 			tx += bw + 3;
 		}
-		root.add(new Button(Icon.CLOSE, this::close).tip("Close  [Esc]")).bounds(width - m - 18, topY + 1, 18, 18);
+		root.add(new Button(Icon.CLOSE, this::close).tip("Close  [Esc]")).bounds(tbr[0] + tbr[2] - 18, topY + 1, 18, 18);
+		root.add(new Button(Icon.GRID, this::openEditor).tip("Layout: move, resize or hide the parts of this window,\nand the window style  [L]"))
+			.bounds(tbr[0] + tbr[2] - 18 - 4 - 18, topY + 1, 18, 18);
 
 		// tool row
-		int ry = bodyY + 4, rx = leftX + 4, rEnd = leftX + leftW - 4;
-		if (tab == TAB_SELL) {
+		int ry = tlr[1] + 4, rx = tlr[0] + 4, rEnd = tlr[0] + tlr[2] - 4;
+		if (!shown(Part.TOOLS)) {
+		} else if (tab == TAB_SELL) {
 			Gts.PcState pc = Gts.pcState();
 			int box = pc == null ? 0 : pc.box(), boxes = pc == null ? 1 : pc.boxCount();
 			root.add(new Button(Icon.ARROW_LEFT, () -> pcBox(box - 1)).enabledWhen(() -> box > 0).tip("Previous box")).bounds(rx, ry, 16, 16);
@@ -231,7 +244,7 @@ public final class GtsWindow extends KScreen {
 				bx += b.w + 4;
 			}
 		} else if (tab == TAB_BROWSE) {
-			int sw = Math.max(70, Math.min(130, leftW / 3));
+			int sw = Math.max(70, Math.min(130, tlr[2] / 3));
 			search = root.add(new TextBox(this, queryDraft, 40).placeholder("Search Pokemon"));
 			search.onChange(q -> queryDraft = q);
 			search.onEnter = this::sendQuery;
@@ -264,27 +277,27 @@ public final class GtsWindow extends KScreen {
 		}
 
 		// grid
-		gridY = ry + 22;
-		int footH = 22;
-		gridH = bodyY + bodyH - footH - gridY;
+		gridY = car[1] + 2;
+		gridH = car[3] - 2;
 		layoutGrid(30);
 		root.add(new Cards()).bounds(leftX + 4, gridY, leftW - 8, gridH);
 
 		// footer: pages, refresh
-		int fy = bodyY + bodyH - 19;
-		if (tab != TAB_SELL) {
-			int cx = leftX + leftW / 2;
+		int fy = pgr[1] + 3;
+		int fx = pgr[0], fw = pgr[2];
+		if (tab != TAB_SELL && shown(Part.PAGES)) {
+			int cx = fx + fw / 2;
 			// 1.19.0 (owner 2026-12-20): the page text opens a page field, and buttons go straight to the first or the
 			// last page
 			Button rf = root.add(new Button("Refresh", () -> act(Gts.REFRESH)).withIcon(Icon.RESET));
-			rf.bounds(leftX + leftW - 4 - rf.preferredWidth(), fy, rf.preferredWidth(), 16);
+			rf.bounds(fx + fw - 4 - rf.preferredWidth(), fy, rf.preferredWidth(), 16);
 			Gts.State s0 = st();
 			int pages = s0 == null ? 1 : Math.max(1, s0.pages());
 			int pw = Math.max(66, Gfx.width("Page " + pages + " / " + pages) + 10);
 			int c = Math.min(cx, rf.x - 4 - 18 - (pw - pw / 2)); // small windows: left of Refresh
-			if (c - pw / 2 - 18 < leftX + 4) { // still too small: a narrower page text (trimmed)
-				pw = Math.max(30, rf.x - 4 - 18 - (leftX + 4 + 18));
-				c = leftX + 4 + 18 + pw / 2;
+			if (c - pw / 2 - 18 < fx + 4) { // still too small: a narrower page text (trimmed)
+				pw = Math.max(30, rf.x - 4 - 18 - (fx + 4 + 18));
+				c = fx + 4 + 18 + pw / 2;
 			}
 			int half = pw / 2;
 			root.add(new Button(Icon.ARROW_LEFT, () -> page(-1)).enabledWhen(() -> st() != null && st().hasPrev()).tip("Previous page  [Left]"))
@@ -296,7 +309,7 @@ public final class GtsWindow extends KScreen {
 			Button last = new Button(String.valueOf(pages), () -> goPage(Integer.MAX_VALUE))
 				.enabledWhen(() -> st() != null && st().page() < st().pages()).tip("Last page  [End]");
 			int lw = Math.max(16, last.preferredWidth());
-			if (c + pw - half + 22 + lw + 4 <= rf.x && footLeft - 4 - lw >= leftX + 60) {
+			if (c + pw - half + 22 + lw + 4 <= rf.x && footLeft - 4 - lw >= fx + 60) {
 				root.add(new Button("1", () -> goPage(1)).enabledWhen(() -> st() != null && st().page() > 1).tip("First page  [Home]"))
 					.bounds(footLeft - 4 - lw, fy, lw, 16);
 				root.add(last).bounds(c + pw - half + 22, fy, lw, 16);
@@ -305,9 +318,9 @@ public final class GtsWindow extends KScreen {
 		}
 
 		// stage + its action
-		root.add(new Stage()).bounds(stageX, bodyY, stageW, bodyH - 30);
+		if (shown(Part.MODEL)) root.add(new Stage()).bounds(mor[0], mor[1], mor[2], mor[3]);
 		statsBtnW = 0;
-		if (ivW == 0) {
+		if (ivW == 0 && shown(Part.MODEL)) {
 			Button sb = root.add(new Button(statsView ? "Model" : "Stats", () -> {
 				statsView = !statsView;
 				rebuild();
@@ -316,20 +329,20 @@ public final class GtsWindow extends KScreen {
 			statsBtnW = Math.max(40, sb.preferredWidth() + 6);
 			sb.bounds(stageX + stageW - 3 - statsBtnW, bodyY + 2, statsBtnW, 16);
 		}
-		int by = bodyY + bodyH - 24;
+		int by = prr[1] + 4, px = prr[0], pww = prr[2];
 		if (tab == TAB_SELL) {
 			price = root.add(new TextBox(this, priceDraft, 14).placeholder("Price, e.g. 150k"));
 			price.onChange(p -> priceDraft = p);
 			price.onEnter = this::askList;
 			price.tip("k = thousand, m = million  ·  at least " + Gts.money(Gts.MIN_PRICE));
-			int pw = Math.min(96, stageW / 3);
-			price.bounds(stageX + 6, by + 2, pw, 16);
+			int pw = Math.min(96, pww / 3);
+			price.bounds(px + 6, by + 2, pw, 16);
 			Button list = root.add(new Button("List", this::askList).style(Button.Style.ACCENT)
 				.enabledWhen(() -> selPc() != null && Gts.parsePrice(priceDraft) >= Gts.MIN_PRICE && !pending()));
-			list.bounds(stageX + stageW - 6 - 70, by + 2, 70, 16);
+			list.bounds(px + pww - 6 - 70, by + 2, 70, 16);
 		} else {
 			// the actions of the listing view the server shows (right to left)
-			int bx = stageX + stageW - 6;
+			int bx = px + pww - 6;
 			int v = view();
 			List<Button> acts = new ArrayList<>();
 			if (v == Gts.VIEW_BROWSE) {
@@ -364,8 +377,116 @@ public final class GtsWindow extends KScreen {
 				root.add(b).bounds(bx, by + 2, bw, 16);
 				bx -= 4;
 			}
-			actionsW = stageX + stageW - 6 - bx;
+			actionsW = px + pww - 6 - bx;
 		}
+		if (editor != null) editor.attach(root);
+	}
+
+	// ------------------------------------------------------------------ parts (layout editor, 1.23.0)
+
+	EnumMap<Part, int[]> rects = new EnumMap<>(Part.class);
+	EnumSet<Part> shownParts = EnumSet.allOf(Part.class);
+	EnumSet<Part> defHidden = EnumSet.noneOf(Part.class);
+	private EnumMap<Part, int[]> joins = new EnumMap<>(Part.class);
+	LayoutEditor<Part> editor;
+
+	boolean shown(Part p) {
+		return shownParts.contains(p);
+	}
+
+	/**
+	 * The window's own layout for its size (1.13.0 - 1.22.0): the listings left (tool row, cards, pages), the values
+	 * column, the stage with its details and the price bar right; small windows leave the values column out (Stats
+	 * button on the stage, 1.19.1).
+	 */
+	EnumMap<Part, int[]> defaultRects() {
+		m = width >= 500 ? 10 : 6;
+		int top = m, bodyW = width - 2 * m;
+		int lx = m, lw = Math.max(220, Math.min(bodyW - 250, Math.round(bodyW * 0.47f)));
+		int rx = lx + lw + 8, rw = width - m - rx;
+		// 1.19.1 (owner 2026-12-20: no IVs / EVs on smaller screens): a narrower column first, and below that the stage
+		// shows them instead of the model (button "Stats" in its title bar)
+		int iw = rw >= 330 ? 104 : rw >= 300 ? 84 : 0;
+		int sx = rx + (iw > 0 ? iw + 6 : 0), sw = width - m - sx;
+		int by = top + 26, bh = height - m - by, info = 5 * 11 + 8;
+		EnumMap<Part, int[]> r = new EnumMap<>(Part.class);
+		r.put(Part.TOPBAR, new int[] {m, top, width - 2 * m, 20});
+		r.put(Part.TOOLS, new int[] {lx, by, lw, 24});
+		r.put(Part.CARDS, new int[] {lx, by + 24, lw, bh - 24 - 22});
+		r.put(Part.PAGES, new int[] {lx, by + bh - 22, lw, 22});
+		r.put(Part.VALUES, new int[] {rx, by, iw > 0 ? iw : 104, bh});
+		r.put(Part.MODEL, new int[] {sx, by, sw, bh - 30 - info});
+		r.put(Part.DETAILS, new int[] {sx, by + bh - 30 - info, sw, info});
+		r.put(Part.PRICE, new int[] {sx, by + bh - 28, sw, 28});
+		defHidden = EnumSet.noneOf(Part.class);
+		if (iw == 0) defHidden.add(Part.VALUES);
+		return r;
+	}
+
+	void panel(DrawContext g, Part p) {
+		LayoutEditor.panel(g, rects.get(p), joins.get(p), width, height);
+	}
+
+	public String benchEditor() {
+		return editor == null ? "closed" : "open, selected " + editor.sel + ", hidden " + editor.hidden;
+	}
+
+	public int[] benchRect(String part) {
+		return (editor != null ? editor.rects : rects).get(Part.valueOf(part)).clone();
+	}
+
+	public void openEditor() {
+		closeAllPopups();
+		editor = new LayoutEditor<>(this, Part.class);
+		rebuild();
+	}
+
+	@Override
+	public KScreen screen() {
+		return this;
+	}
+
+	@Override
+	public String title() {
+		return "LAYOUT · GTS";
+	}
+
+	@Override
+	public EnumMap<Part, int[]> liveRects() {
+		return rects;
+	}
+
+	@Override
+	public boolean shownNow(Part p) {
+		return shown(p);
+	}
+
+	@Override
+	public EnumMap<Part, int[]> defaults() {
+		return defaultRects();
+	}
+
+	@Override
+	public EnumSet<Part> defaultHidden() {
+		return defHidden;
+	}
+
+	@Override
+	public void relayout() {
+		root.clear();
+		root.bounds(0, 0, width, height);
+		build();
+	}
+
+	@Override
+	public void editorClosed(String note) {
+		editor = null;
+		rebuild();
+	}
+
+	@Override
+	public void keep(EnumMap<Part, int[]> r, EnumSet<Part> hidden, boolean turned) {
+		Layouts.keep(GtsLayout.KEY, r, hidden, turned, width, height);
 	}
 
 	void layoutGrid(int n) {
@@ -1421,7 +1542,7 @@ public final class GtsWindow extends KScreen {
 		}
 
 		int modelH() {
-			return Math.max(40, h - 22 - infoH() - 4);
+			return Math.max(30, h - 22 - 4);
 		}
 
 		int infoH() {
@@ -1431,8 +1552,7 @@ public final class GtsWindow extends KScreen {
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
 			Gts.Poke p = poke();
-			St.panel(g, x, y, w, h); // 1.22.0: the window style
-			Gfx.fill(g, x + 1, y + 1, w - 2, 19, DARK);
+			Gfx.fill(g, x + 1, y + 1, w - 2, 19, DARK); // the panel itself: renderContent (1.23.0: parts, joined)
 			if (p == null) {
 				Gfx.textCentered(g, tab == TAB_SELL ? "Pick a Pokemon to sell" : "Select a listing", x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
 				return;
@@ -1514,26 +1634,6 @@ public final class GtsWindow extends KScreen {
 				Gfx.fill(g, x + 4, modelTop() + modelH() - 12, Gfx.width(hint) + 6, 11, DARK);
 				Gfx.text(g, hint, x + 7, modelTop() + modelH() - 10, Theme.TEXT_MUTED);
 			}
-			// details
-			int iy = y + h - infoH();
-			Gfx.fill(g, x, iy, w, infoH(), DARK);
-			int cw = (w - 18) / 2, c1 = x + 6, c2 = x + 12 + cw, ry = iy + 5;
-			String nat = p.nature() + natMarks(p);
-			String[][] left, right;
-			Gts.Listing l = tab == TAB_SELL ? null : sel();
-			String who = l == null ? "" : tab == TAB_RECENT ? (l.buyer().isEmpty() ? l.seller() : l.buyer()) : l.seller();
-			String whoLabel = tab == TAB_RECENT && l != null && !l.buyer().isEmpty() ? "Buyer" : "Seller";
-			Gts.PcMon pm = tab == TAB_SELL ? selPc() : null;
-			left = new String[][] {{l == null ? "Place" : whoLabel, l != null ? who : pm != null ? "Box " + (pm.box() + 1) + ", slot " + (pm.slot() + 1) : "-"}, {"Nature", nat},
-				{"Ability", p.ability() + (p.hidden() ? " (HA)" : "")}, {"Size", String.format(Locale.ROOT, "%.2fx", p.size())},
-				{"Skin", skinName(p.skin())}};
-			right = new String[][] {{"Held item", p.heldItem().isEmpty() ? "None" : p.heldItem()}, {"Ball", cap(p.ball())},
-				{"Neutered", p.neutered() ? "Yes" : "No"}, {"Gender", p.gender().isEmpty() ? "-" : cap(p.gender())},
-				{"Labels", p.labels().isEmpty() ? "None" : String.join(", ", p.labels().stream().map(GtsWindow::skinName).toList())}};
-			for (int i = 0; i < 5; i++) {
-				Draw.kv(g, left[i][0], left[i][1], c1, ry + i * 11, cw, i == 2 && p.hidden() ? Theme.ACCENT_LIGHT : Theme.TEXT);
-				Draw.kv(g, right[i][0], right[i][1], c2, ry + i * 11, cw, Theme.TEXT);
-			}
 		}
 
 		String key() {
@@ -1581,6 +1681,31 @@ public final class GtsWindow extends KScreen {
 		}
 	}
 
+	/** The details part (1.23.0: its own part; before, the bottom of the stage). */
+	void details(DrawContext g, Gts.Poke p, int x, int iy, int w, int ih) {
+		{
+			Gfx.fill(g, x + 1, iy + 1, w - 2, ih - 2, DARK);
+			int cw = (w - 18) / 2, c1 = x + 6, c2 = x + 12 + cw, ry = iy + 5;
+			String nat = p.nature() + natMarks(p);
+			String[][] left, right;
+			Gts.Listing l = tab == TAB_SELL ? null : sel();
+			String who = l == null ? "" : tab == TAB_RECENT ? (l.buyer().isEmpty() ? l.seller() : l.buyer()) : l.seller();
+			String whoLabel = tab == TAB_RECENT && l != null && !l.buyer().isEmpty() ? "Buyer" : "Seller";
+			Gts.PcMon pm = tab == TAB_SELL ? selPc() : null;
+			left = new String[][] {{l == null ? "Place" : whoLabel, l != null ? who : pm != null ? "Box " + (pm.box() + 1) + ", slot " + (pm.slot() + 1) : "-"}, {"Nature", nat},
+				{"Ability", p.ability() + (p.hidden() ? " (HA)" : "")}, {"Size", String.format(Locale.ROOT, "%.2fx", p.size())},
+				{"Skin", skinName(p.skin())}};
+			right = new String[][] {{"Held item", p.heldItem().isEmpty() ? "None" : p.heldItem()}, {"Ball", cap(p.ball())},
+				{"Neutered", p.neutered() ? "Yes" : "No"}, {"Gender", p.gender().isEmpty() ? "-" : cap(p.gender())},
+				{"Labels", p.labels().isEmpty() ? "None" : String.join(", ", p.labels().stream().map(GtsWindow::skinName).toList())}};
+			for (int i = 0; i < 5; i++) {
+				if (ry + i * 11 + 8 > iy + ih - 2) break;
+				Draw.kv(g, left[i][0], left[i][1], c1, ry + i * 11, cw, i == 2 && p.hidden() ? Theme.ACCENT_LIGHT : Theme.TEXT);
+				Draw.kv(g, right[i][0], right[i][1], c2, ry + i * 11, cw, Theme.TEXT);
+			}
+		}
+	}
+
 	Gts.Poke poke() {
 		if (tab == TAB_SELL) {
 			Gts.PcMon p = selPc();
@@ -1625,48 +1750,61 @@ public final class GtsWindow extends KScreen {
 	@Override
 	protected void renderContent(DrawContext g, int mx, int my, float delta) {
 		Gts.State s = st();
+		joins = LayoutEditor.joins(Part.class, rects, this::shown);
+		int[] tbr = rects.get(Part.TOPBAR), tlr = rects.get(Part.TOOLS), pgr = rects.get(Part.PAGES), prr = rects.get(Part.PRICE);
+		// panels first (joined parts become one shape), then what is on them
+		for (Part p0 : new Part[] {Part.TOOLS, Part.CARDS, Part.PAGES, Part.VALUES, Part.MODEL, Part.DETAILS, Part.PRICE})
+			if (shown(p0)) panel(g, p0);
 		// top bar
-		Gfx.fill(g, m, topY, width - 2 * m, 20, DARK);
-		Gfx.text(g, "GTS", m + 8, topY + 6, Theme.WHITE);
+		Gfx.fill(g, tbr[0], tbr[1], tbr[2], tbr[3], DARK);
+		Gfx.text(g, "GTS", tbr[0] + 8, topY + 6, Theme.WHITE);
 		long bal = Gts.balance();
 		if (bal >= 0) {
 			String b = Gts.money(bal);
 			int bw = Gfx.width(b) + 10;
-			int bx = width - m - 22 - bw;
+			int bx = tbr[0] + tbr[2] - 44 - bw;
 			Gfx.box(g, bx, topY + 2, bw, 16, 0xE00E0F12, 0x80F59E0B);
 			Gfx.text(g, b, bx + 5, topY + 6, MONEY);
 		}
-		// left glass + tool row + footer backings
-		St.panel(g, leftX, bodyY, leftW, bodyH);
-		Gfx.fill(g, leftX, bodyY, leftW, 24, DARK);
-		Gfx.fill(g, leftX, bodyY + bodyH - 22, leftW, 22, DARK);
-		if (tab == TAB_SELL) {
-			Gts.PcState pc = Gts.pcState();
-			String bt = pc == null ? "PC" : "Box " + (pc.box() + 1) + " / " + pc.boxCount();
-			Gfx.textCentered(g, bt, leftX + 4 + 43, bodyY + 8, Theme.WHITE);
-			Gfx.text(g, Gfx.trim("Pokemon you can sell", leftW - 110), leftX + 96, bodyY + 8, Theme.TEXT_MUTED);
+		// tool row + footer backings
+		if (shown(Part.TOOLS)) {
+			Gfx.fill(g, tlr[0] + 1, tlr[1] + 1, tlr[2] - 2, tlr[3] - 1, DARK);
+			if (tab == TAB_SELL) {
+				Gts.PcState pc = Gts.pcState();
+				String bt = pc == null ? "PC" : "Box " + (pc.box() + 1) + " / " + pc.boxCount();
+				Gfx.textCentered(g, bt, tlr[0] + 4 + 43, tlr[1] + 8, Theme.WHITE);
+				Gfx.text(g, Gfx.trim("Pokemon you can sell", tlr[2] - 110), tlr[0] + 96, tlr[1] + 8, Theme.TEXT_MUTED);
+			}
+			if (tab == TAB_MINE && view() == Gts.VIEW_RECEIVED) { // title of the offers view
+				String name = !listings().isEmpty() ? listings().get(0).mon().name() : reviewName;
+				Gfx.text(g, Gfx.trim(name.isEmpty() ? "Offers on your listing" : "Offers on your " + name, tlr[0] + tlr[2] - 6 - offersLabelX),
+					offersLabelX, tlr[1] + 8, Theme.TEXT);
+			}
 		}
-		int fy = bodyY + bodyH - 15;
-		int leftRoom = footLeft - 4 - (leftX + 6);
-		if (tab == TAB_MINE && view() == Gts.VIEW_RECEIVED) { // title of the offers view
-			String name = !listings().isEmpty() ? listings().get(0).mon().name() : reviewName;
-			Gfx.text(g, Gfx.trim(name.isEmpty() ? "Offers on your listing" : "Offers on your " + name, leftX + leftW - 6 - offersLabelX),
-				offersLabelX, bodyY + 8, Theme.TEXT);
-		} // up to the page buttons (the page text is a component, PageLabel)
-		if (s != null && tab != TAB_SELL) Gfx.text(g, Gfx.trim(viewName(s.view()), leftRoom), leftX + 6, fy, Theme.TEXT_MUTED);
-		if (pending()) Gfx.text(g, Gfx.trim("Waiting for the server...", tab == TAB_SELL ? leftW - 12 : leftRoom), leftX + 6, fy, Theme.ACCENT_LIGHT);
-		else message(g, s, fy);
+		if (shown(Part.PAGES)) {
+			Gfx.fill(g, pgr[0] + 1, pgr[1], pgr[2] - 2, pgr[3] - 1, DARK);
+			int fy = pgr[1] + 7;
+			int leftRoom = (tab == TAB_SELL ? pgr[0] + pgr[2] - 6 : footLeft - 4) - (pgr[0] + 6);
+			// up to the page buttons (the page text is a component, PageLabel)
+			if (s != null && tab != TAB_SELL) Gfx.text(g, Gfx.trim(viewName(s.view()), leftRoom), pgr[0] + 6, fy, Theme.TEXT_MUTED);
+			if (pending()) Gfx.text(g, Gfx.trim("Waiting for the server...", leftRoom), pgr[0] + 6, fy, Theme.ACCENT_LIGHT);
+			else message(g, s, fy);
+		}
 
 		// IV / EV / moves column
 		Gts.Poke p = poke();
 		if (ivW > 0) {
-			St.panel(g, rightX, bodyY, ivW, bodyH);
-			if (p != null) statsPanel(g, p, rightX, bodyY, ivW, bodyH);
+			int[] v = rects.get(Part.VALUES);
+			if (p != null) statsPanel(g, p, v[0], v[1], v[2], v[3]);
 		}
-		// price bar under the stage
-		int by = bodyY + bodyH - 24;
-		Gfx.fill(g, stageX, by - 4, stageW, 28, DARK);
-		Gfx.fill(g, stageX, by - 4, stageW, 1, 0x80F59E0B);
+		if (shown(Part.DETAILS) && p != null && !(statsView && ivW == 0)) {
+			int[] d = rects.get(Part.DETAILS);
+			details(g, p, d[0], d[1], d[2], d[3]);
+		}
+		// price bar
+		int by = prr[1] + 4, stageX = prr[0], stageW = prr[2];
+		Gfx.fill(g, stageX + 1, by - 3, stageW - 2, prr[3] - 2, DARK);
+		Gfx.fill(g, stageX + 1, by - 4, stageW - 2, 1, 0x80F59E0B);
 		Gts.Listing l = tab == TAB_SELL ? null : sel();
 		if (tab == TAB_SELL) {
 			long pr = Gts.parsePrice(priceDraft);
@@ -1780,10 +1918,11 @@ public final class GtsWindow extends KScreen {
 			msgAt = System.currentTimeMillis();
 		}
 		if (System.currentTimeMillis() - msgAt > 6000) return;
-		String t = Gfx.trim(s.message(), leftW - 12);
+		int[] pg = rects.get(Part.PAGES);
+		String t = Gfx.trim(s.message(), pg[2] - 12);
 		int tw = Gfx.width(t) + 8;
-		Gfx.fill(g, leftX + 2, fy - 3, tw, 13, 0xF00E0F12);
-		Gfx.text(g, t, leftX + 6, fy, s.messageOk() ? Theme.GOOD : Theme.DANGER);
+		Gfx.fill(g, pg[0] + 2, fy - 3, tw, 13, 0xF00E0F12);
+		Gfx.text(g, t, pg[0] + 6, fy, s.messageOk() ? Theme.GOOD : Theme.DANGER);
 	}
 
 	static String viewName(int v) {
@@ -1892,7 +2031,12 @@ public final class GtsWindow extends KScreen {
 
 	@Override
 	protected boolean onKey(int key, int scan, int mods) {
+		if (editor != null) return editor.key(key, mods) || true;
 		boolean ctrl = (mods & GLFW.GLFW_MOD_CONTROL) != 0;
+		if (key == GLFW.GLFW_KEY_L && !ctrl) {
+			openEditor();
+			return true;
+		}
 		if (ctrl && key == GLFW.GLFW_KEY_F && search != null) {
 			search.focus();
 			return true;
