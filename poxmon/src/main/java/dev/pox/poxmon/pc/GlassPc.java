@@ -166,6 +166,8 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			b[3] -= t[3] + 4;
 		}
 		valuesH = editor != null ? editor.turned : PcLayout.valuesHorizontal() || own == null && !ivBlock;
+		nested = LayoutEditor.nested(Part.class, rects, this::shown);
+		content = LayoutEditor.content(Part.class, rects, nested);
 		derive();
 
 		// box row: < box > hits ... Sort Marks Team Layout; Cobblemon PC and Close on top of the box list when it is there
@@ -248,7 +250,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		}
 
 		// marks row + Copy (Showdown text, owner 2026-12-03)
-		int[] mk = rects.get(Part.MARKS);
+		int[] mk = area(Part.MARKS);
 		Button copy = new Button("Copy", () -> copyMon(selected)).withIcon(Icon.COPY);
 		copy.tip("Copy the selected Pokemon as Showdown text  [Ctrl+C]\n(paste it into PoxBattle's team builder or Showdown)");
 		copyButton = null;
@@ -259,7 +261,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			if (Config.get().pcMarks) add(new MarksRow()).bounds(mk[0] + 6, cy, Math.max(0, mk[2] - 12 - cpw - 6), 16);
 		}
 		if (shown(Part.PARTY)) {
-			int[] pr = rects.get(Part.PARTY);
+			int[] pr = area(Part.PARTY);
 			Button cparty = new Button(Icon.COPY, this::copyParty).tip("Copy the whole party as Showdown text");
 			add(cparty).bounds(pr[0] + pr[2] - 16, pr[1] + 2, 14, 12);
 		}
@@ -269,7 +271,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			.enabledWhen(() -> selected != null && store.canRelease(selected) && !queueRunning())
 			.tip("Release the selected Pokemon (asks once)  [Delete]\nOr drop a held Pokemon here")).bounds(relX, relY, relW, relH);
 		if (shown(Part.TEAMS)) {
-			int[] t = rects.get(Part.TEAMS);
+			int[] t = area(Part.TEAMS);
 			add(new TeamsUi.Pinned(this)).bounds(t[0], t[1], t[2], t[3]);
 		}
 		runPanel = null;
@@ -296,6 +298,16 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 
 	boolean shown(Part p) {
 		return shownParts.contains(p);
+	}
+
+	/** Parts lying in a bigger part of their group (drawn on its panel), and where each part draws its content. */
+	EnumMap<Part, Part> nested = new EnumMap<>(Part.class);
+	EnumMap<Part, int[]> content = new EnumMap<>(Part.class);
+
+	/** Where a part draws its content: its place, minus the parts lying in it (1.23.1). */
+	int[] area(Part p) {
+		int[] a = content.get(p);
+		return a != null ? a : rects.get(p);
 	}
 
 	int[] rect(Part p) {
@@ -423,7 +435,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		gridX = g[0];
 		gridY = g[1];
 		rightX = gridX;
-		int[] p = rects.get(Part.PARTY);
+		int[] p = area(Part.PARTY);
 		partyCol = p[3] >= p[2];
 		if (partyCol) {
 			partyX = p[0];
@@ -442,12 +454,12 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		relW = re[2];
 		relH = re[3];
 		list = shown(Part.BOXES);
-		int[] b = rects.get(Part.BOXES);
+		int[] b = area(Part.BOXES);
 		listX = b[0];
 		listY = b[1];
 		listW = b[2];
 		listH = b[3];
-		int[] mo = rects.get(Part.MODEL);
+		int[] mo = area(Part.MODEL);
 		stageX = mo[0];
 		stageY = mo[1];
 		stageW = mo[2];
@@ -464,6 +476,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 
 	/** A part's panel in the window style, joined to its neighbours. */
 	void panel(DrawContext g, Part p) {
+		if (nested.containsKey(p)) return; // lies in a bigger part: drawn on its panel, one shape
 		LayoutEditor.panel(g, rects.get(p), joins.get(p), width, height);
 	}
 
@@ -805,6 +818,8 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 
 	// ------------------------------------------------------------------ sorting, marks, teams
 
+	int lastQueueMoves;
+
 	public boolean queueRunning() {
 		return queue != null && queue.running();
 	}
@@ -822,6 +837,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		boolean was = queue.running();
 		queue.step(this);
 		if (was && !queue.running()) {
+			lastQueueMoves = queue.moves;
 			if (queue.stopped) say(queue.title + ": stopped after " + queue.moves + " moves, nothing lost", false);
 			queue = null;
 			rebuild();
@@ -938,7 +954,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		for (int i = 0; i < n && i < COLS * ROWS; i++) cell(g, new Pos(box, i), delta);
 		if (copyButton != null) copyButton.visible = selected != null && store.at(selected) != null && runPanel == null;
 		if (shown(Part.PARTY)) {
-			int[] pr = rects.get(Part.PARTY);
+			int[] pr = area(Part.PARTY);
 			Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), pr[0] + 4, pr[1] + 3, pr[2] - 8 - 16, St.dim());
 			for (int i = 0; i < store.partySize(); i++) cell(g, new Pos(PcStore.PARTY, i), delta);
 		}
@@ -979,6 +995,38 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 	public void render(DrawContext g, int mx, int my, float delta) {
 		super.render(g, mx, my, delta);
 		if (held != null && !popups.isEmpty()) ghost(g, mx, my, delta); // e.g. while choosing a team place
+	}
+
+	@Override
+	public boolean mouseClicked(double mx, double my, int button) {
+		// a team is open: a click on a Pokemon in the PC puts it into the team (the team stays open; 1.24.1)
+		if (button == 0 && held == null && !popups.isEmpty() && popups.get(popups.size() - 1) instanceof TeamsUi.TeamMenu tm
+			&& tm.benchOpenTeam() != null && !tm.over(mx, my)) {
+			Pos p = placeAt(mx, my);
+			if (p != null && store.at(p) != null) {
+				tm.addFromPc(p);
+				return true;
+			}
+			int row = listRowAt(mx, my); // other boxes: the box list ...
+			if (row >= 0) {
+				setBox(row);
+				return true;
+			}
+		}
+		return super.mouseClicked(mx, my, button);
+	}
+
+	@Override
+	public boolean mouseScrolled(double mx, double my, double horizontal, double vertical) {
+		// ... or scrolling over the grid, while the team stays open
+		if (!popups.isEmpty() && popups.get(popups.size() - 1) instanceof TeamsUi.TeamMenu tm && !tm.over(mx, my)) {
+			int[] g = rects.get(Part.GRID);
+			if (mx >= g[0] && mx < g[0] + g[2] && my >= g[1] && my < g[1] + g[3]) {
+				setBox(box + (vertical < 0 ? 1 : -1));
+				return true;
+			}
+		}
+		return super.mouseScrolled(mx, my, horizontal, vertical);
 	}
 
 	@Override
@@ -1213,34 +1261,43 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		ms.pop();
 	}
 
-	/** The model part: big model, name, level, types (and the clean-up hint). */
+	/**
+	 * The model part: big model, name, level, types (and the clean-up hint). With a part lying in it (e.g. the values)
+	 * the model stands in the free room beside it; the name line runs across the whole part when nothing lies in its
+	 * bottom (1.23.1).
+	 */
 	private void model(DrawContext g, Mon m, Object raw, float delta) {
-		int[] r = rects.get(Part.MODEL);
-		int x = r[0] + 8, w = r[2] - 16, top = r[1] + 8;
+		int[] full = rects.get(Part.MODEL), r = area(Part.MODEL);
 		if (m == null) {
 			Gfx.textCentered(g, "Point at a Pokemon", r[0] + r[2] / 2, r[1] + r[3] / 2 - 4, St.muted());
 			return;
 		}
 		Mon better = PcSearch.betterCopy(m);
-		int bottom = r[1] + r[3] - 6 - 24 - (better != null ? 11 : 0);
-		int ms = Math.max(0, Math.min(w, bottom - top - 2));
+		int lineH = 22 + (better != null ? 11 : 0) + 6;
+		boolean wide = full != r;
+		for (var e : nested.entrySet()) if (e.getValue() == Part.MODEL && LayoutEditor.overlapsArea(rects.get(e.getKey()), full[0], full[1] + full[3] - lineH - 4, full[2], lineH + 4)) wide = false;
+		int[] line = wide ? full : r; // where the name line goes
+		int x = line[0] + 8, w = line[2] - 16;
+		int bottom = Math.min(r[1] + r[3], line[1] + line[3] - lineH) - 2;
+		int mw = r[2] - 16, top = r[1] + 8;
+		int ms = Math.max(0, Math.min(mw, bottom - top));
 		var mx = g.getMatrices();
-		if (ms >= 24 && raw != null) Models.draw(g, raw, x + (w - ms) / 2, top, ms, delta, true, 0, 1f);
+		if (ms >= 24 && raw != null) Models.draw(g, raw, r[0] + 8 + (mw - ms) / 2, top, ms, delta, true, 0, 1f);
 		mx.push();
 		mx.translate(0, 0, 120);
-		int y = r[1] + r[3] - 6 - 22 - (better != null ? 11 : 0);
+		int y = line[1] + line[3] - 6 - 22 - (better != null ? 11 : 0);
 		Gfx.text(g, Gfx.trim(m.name + " " + m.genderMark(), w - 44), x, y, m.shiny ? Theme.CONFLICT : Theme.WHITE);
 		Gfx.textRight(g, "Lv. " + m.level, x + w, y, St.dim());
 		int cx = x;
 		for (String t : m.types) cx += Draw.chip(g, t, cx, y + 11) + 2;
 		if (!m.tera.isEmpty()) Gfx.text(g, Gfx.trim("Tera " + m.tera, x + w - cx - 2), cx + 2, y + 12, St.muted());
-		if (better != null) Gfx.text(g, Gfx.trim("Clean-up: better copy in " + better.where(), w), x, r[1] + r[3] - 6 - 9, Theme.CONFLICT);
+		if (better != null) Gfx.text(g, Gfx.trim("Clean-up: better copy in " + better.where(), w), x, line[1] + line[3] - 6 - 9, Theme.CONFLICT);
 		mx.pop();
 	}
 
 	/** The info rows: size, skin, nature, ability, item ... in one or two columns. */
 	private void info(DrawContext g, Mon m) {
-		int[] r = rects.get(Part.INFO);
+		int[] r = area(Part.INFO);
 		if (m == null) return;
 		int x = r[0] + 8, w = r[2] - 16, y = r[1] + 6;
 		int cols = w >= 230 ? 2 : 1;
@@ -1283,7 +1340,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 
 	/** The moves part. */
 	private void moves(DrawContext g, Mon m) {
-		int[] r = rects.get(Part.MOVES);
+		int[] r = area(Part.MOVES);
 		int x = r[0] + 8, w = r[2] - 16, y = r[1] + 6;
 		var mx = g.getMatrices();
 		mx.push();
@@ -1325,7 +1382,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 	 * 2026-12-21): one row per stat with the IV and EV bars side by side.
 	 */
 	private void values(DrawContext g, Mon m) {
-		int[] r = rects.get(Part.VALUES);
+		int[] r = area(Part.VALUES);
 		int x = r[0] + 8, w = r[2] - 16, y = r[1] + 6, bottom = r[1] + r[3] - 4;
 		g.getMatrices().push();
 		g.getMatrices().translate(0, 0, 120);
@@ -1387,7 +1444,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			if (overBin(mx, my)) return false; // the Release button
 			int[] g = rects.get(Part.GRID);
 			if (mx >= g[0] && mx < g[0] + g[2] && my >= g[1] && my < g[1] + g[3]) return true;
-			int[] p = rects.get(Part.PARTY);
+			int[] p = area(Part.PARTY);
 			return shown(Part.PARTY) && mx >= p[0] && mx < p[0] + p[2] && my >= p[1] + 14 && my < p[1] + p[3];
 		}
 
@@ -1639,6 +1696,10 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 
 	public void benchToggle(String part) {
 		if (editor != null) editor.toggle(Part.valueOf(part));
+	}
+
+	public int benchQueueMoves() {
+		return lastQueueMoves;
 	}
 
 	/** Bench: picks a Pokemon up (as a click would). */

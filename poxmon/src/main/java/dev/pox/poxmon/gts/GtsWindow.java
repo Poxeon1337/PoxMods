@@ -192,8 +192,10 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 			boolean on = editor != null ? !editor.hidden.contains(p) : Layouts.shown(GtsLayout.KEY, p.name(), !defHidden.contains(p));
 			if (on || !p.canHide()) shownParts.add(p);
 		}
-		int[] tbr = rects.get(Part.TOPBAR), tlr = rects.get(Part.TOOLS), car = rects.get(Part.CARDS), pgr = rects.get(Part.PAGES);
-		int[] var = rects.get(Part.VALUES), mor = rects.get(Part.MODEL), prr = rects.get(Part.PRICE);
+		nested = LayoutEditor.nested(Part.class, rects, this::shown);
+		content = LayoutEditor.content(Part.class, rects, nested);
+		int[] tbr = area(Part.TOPBAR), tlr = area(Part.TOOLS), car = area(Part.CARDS), pgr = area(Part.PAGES);
+		int[] var = area(Part.VALUES), mor = area(Part.MODEL), prr = area(Part.PRICE);
 		topY = tbr[1];
 		leftX = car[0];
 		leftW = car[2];
@@ -394,6 +396,15 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 		return shownParts.contains(p);
 	}
 
+	/** Parts lying in a bigger part of their group (drawn on its panel), and where each part draws its content (1.23.1). */
+	EnumMap<Part, Part> nested = new EnumMap<>(Part.class);
+	EnumMap<Part, int[]> content = new EnumMap<>(Part.class);
+
+	int[] area(Part p) {
+		int[] a = content.get(p);
+		return a != null ? a : rects.get(p);
+	}
+
 	/**
 	 * The window's own layout for its size (1.13.0 - 1.22.0): the listings left (tool row, cards, pages), the values
 	 * column, the stage with its details and the price bar right; small windows leave the values column out (Stats
@@ -424,6 +435,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 	}
 
 	void panel(DrawContext g, Part p) {
+		if (nested.containsKey(p)) return; // lies in a bigger part: drawn on its panel, one shape
 		LayoutEditor.panel(g, rects.get(p), joins.get(p), width, height);
 	}
 
@@ -1751,7 +1763,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 	protected void renderContent(DrawContext g, int mx, int my, float delta) {
 		Gts.State s = st();
 		joins = LayoutEditor.joins(Part.class, rects, this::shown);
-		int[] tbr = rects.get(Part.TOPBAR), tlr = rects.get(Part.TOOLS), pgr = rects.get(Part.PAGES), prr = rects.get(Part.PRICE);
+		int[] tbr = area(Part.TOPBAR), tlr = area(Part.TOOLS), pgr = area(Part.PAGES), prr = area(Part.PRICE);
 		// panels first (joined parts become one shape), then what is on them
 		for (Part p0 : new Part[] {Part.TOOLS, Part.CARDS, Part.PAGES, Part.VALUES, Part.MODEL, Part.DETAILS, Part.PRICE})
 			if (shown(p0)) panel(g, p0);
@@ -1794,11 +1806,11 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 		// IV / EV / moves column
 		Gts.Poke p = poke();
 		if (ivW > 0) {
-			int[] v = rects.get(Part.VALUES);
+			int[] v = area(Part.VALUES);
 			if (p != null) statsPanel(g, p, v[0], v[1], v[2], v[3]);
 		}
 		if (shown(Part.DETAILS) && p != null && !(statsView && ivW == 0)) {
-			int[] d = rects.get(Part.DETAILS);
+			int[] d = area(Part.DETAILS);
 			details(g, p, d[0], d[1], d[2], d[3]);
 		}
 		// price bar
@@ -1918,7 +1930,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 			msgAt = System.currentTimeMillis();
 		}
 		if (System.currentTimeMillis() - msgAt > 6000) return;
-		int[] pg = rects.get(Part.PAGES);
+		int[] pg = area(Part.PAGES);
 		String t = Gfx.trim(s.message(), pg[2] - 12);
 		int tw = Gfx.width(t) + 8;
 		Gfx.fill(g, pg[0] + 2, fy - 3, tw, 13, 0xF00E0F12);

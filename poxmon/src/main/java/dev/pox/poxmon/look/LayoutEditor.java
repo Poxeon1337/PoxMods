@@ -256,6 +256,26 @@ public final class LayoutEditor<P extends Enum<P> & LayoutEditor.Spec> {
 		return e;
 	}
 
+	/**
+	 * A part let go mostly (60 % or more) on a bigger part of its group goes fully into it (a little gap from its edge),
+	 * so it becomes part of that shape and the bigger one makes room for it.
+	 */
+	void settleInside(P c) {
+		int[] r = rects.get(c);
+		for (P p : parts) {
+			if (p == c || p.group() != c.group() || hidden.contains(p)) continue;
+			int[] q = rects.get(p);
+			if (area(q) <= area(r) || overlap(r, q) < area(r) * 0.6) continue;
+			int pad = 0;
+			r[2] = Math.min(r[2], q[2] - 2 * pad);
+			r[3] = Math.min(r[3], q[3] - 2 * pad);
+			r[0] = Math.max(q[0] + pad, Math.min(q[0] + q[2] - pad - r[2], r[0]));
+			r[1] = Math.max(q[1] + pad, Math.min(q[1] + q[3] - pad - r[3], r[1]));
+			host.relayout();
+			return;
+		}
+	}
+
 	/** Whether two parts touch (up to the joining gap + 2 px) along a side. */
 	boolean touch(int[] a, int[] b) {
 		int tol = WinStyle.get().gap + 2;
@@ -468,6 +488,7 @@ public final class LayoutEditor<P extends Enum<P> & LayoutEditor.Spec> {
 
 		@Override
 		public void release(double mx, double my, int button) {
+			if (mode == 1 && sel != null && sel.group() != 0 && linked.isEmpty()) settleInside(sel);
 			mode = 0;
 			guideX = -1;
 			guideY = -1;
@@ -633,13 +654,82 @@ public final class LayoutEditor<P extends Enum<P> & LayoutEditor.Spec> {
 		}
 	}
 
+	// ------------------------------------------------------------------ parts in parts
+
+	/** Whether a part's place reaches into the area x, y, w, h. */
+	public static boolean overlapsArea(int[] r, int x, int y, int w, int h) {
+		return overlap(r, new int[] {x, y, w, h}) > 0;
+	}
+
+	static long area(int[] r) {
+		return Math.max(0, (long) r[2]) * Math.max(0, r[3]);
+	}
+
+	static long overlap(int[] a, int[] b) {
+		long w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]), h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+		return w <= 0 || h <= 0 ? 0 : w * h;
+	}
+
+	/**
+	 * Parts that lie (90 % or more) inside a bigger shown part of their group, with that part (owner 2026-12-21: "the
+	 * windows adapt to how things lie in each other"; e.g. the values put into the model): they are drawn on its panel,
+	 * as one shape, and it keeps its own content out of their way ({@link #content}).
+	 */
+	public static <P extends Enum<P> & Spec> EnumMap<P, P> nested(Class<P> type, EnumMap<P, int[]> rects, java.util.function.Predicate<P> shown) {
+		EnumMap<P, P> out = new EnumMap<>(type);
+		P[] ps = type.getEnumConstants();
+		for (P c : ps) {
+			if (c.group() == 0 || !shown.test(c)) continue;
+			int[] r = rects.get(c);
+			P best = null;
+			for (P p : ps) {
+				if (p == c || p.group() != c.group() || !shown.test(p)) continue;
+				int[] q = rects.get(p);
+				if (area(q) <= area(r) || overlap(r, q) < area(r) * 0.9) continue;
+				if (best == null || area(q) < area(rects.get(best))) best = p; // the smallest one around it
+			}
+			if (best != null) out.put(c, best);
+		}
+		return out;
+	}
+
+	/**
+	 * Where each part draws its content: its place, minus the parts nested in it and the gap around them (the biggest
+	 * rectangle that is left: beside, above or below them).
+	 */
+	public static <P extends Enum<P> & Spec> EnumMap<P, int[]> content(Class<P> type, EnumMap<P, int[]> rects, EnumMap<P, P> nested) {
+		EnumMap<P, int[]> out = new EnumMap<>(type);
+		int gap = Math.max(2, St.s().gap);
+		for (P p : type.getEnumConstants()) {
+			int[] free = rects.get(p).clone();
+			for (var e : nested.entrySet()) {
+				if (e.getValue() != p) continue;
+				int[] c = e.getKey() == p ? null : rects.get(e.getKey());
+				if (c == null || overlap(free, c) == 0) continue;
+				int fx = free[0], fy = free[1], fr = free[0] + free[2], fb = free[1] + free[3];
+				int[][] cand = {
+					{fx, fy, c[0] - gap - fx, free[3]}, // left of it
+					{c[0] + c[2] + gap, fy, fr - (c[0] + c[2] + gap), free[3]}, // right of it
+					{fx, fy, free[2], c[1] - gap - fy}, // above
+					{fx, c[1] + c[3] + gap, free[2], fb - (c[1] + c[3] + gap)}}; // below
+				int[] best = null;
+				for (int[] k : cand) if (k[2] > 0 && k[3] > 0 && (best == null || area(k) > area(best))) best = k;
+				free = best != null ? best : new int[] {fx, fy, 0, 0};
+			}
+			out.put(p, free);
+		}
+		return out;
+	}
+
 	// ------------------------------------------------------------------ joined parts
 
 	/**
 	 * For each shown part of a group: the sides that touch another shown part of the same group (up to the gap + 2 px,
 	 * along at least 60 % of the shorter side) and how far to widen each side to fill the gap: {mask, l, t, r, b}.
 	 */
-	public static <P extends Enum<P> & Spec> EnumMap<P, int[]> joins(Class<P> type, EnumMap<P, int[]> rects, java.util.function.Predicate<P> shown) {
+	public static <P extends Enum<P> & Spec> EnumMap<P, int[]> joins(Class<P> type, EnumMap<P, int[]> rects, java.util.function.Predicate<P> shown0) {
+		EnumMap<P, P> in = nested(type, rects, shown0);
+		java.util.function.Predicate<P> shown = p -> shown0.test(p) && !in.containsKey(p); // parts inside others join through them
 		EnumMap<P, int[]> out = new EnumMap<>(type);
 		boolean on = St.s().join;
 		int tol = St.s().gap + 2;
@@ -673,14 +763,40 @@ public final class LayoutEditor<P extends Enum<P> & LayoutEditor.Spec> {
 					}
 				}
 			}
-			out.put(a, new int[] {mask, ext[0], ext[1], ext[2], ext[3]});
+			out.put(a, new int[] {mask, ext[0], ext[1], ext[2], ext[3], Integer.MIN_VALUE, 0});
+		}
+		// one gradient over each joined shape: its top and bottom (the parts linked by joined sides)
+		for (P a : ps) {
+			if (!shown.test(a) || out.get(a)[0] == 0) continue;
+			java.util.List<P> shape = new java.util.ArrayList<>(java.util.List.of(a));
+			for (int i = 0; i < shape.size(); i++) {
+				P q = shape.get(i);
+				int[] rq = rects.get(q);
+				for (P b : ps) {
+					if (shape.contains(b) || !shown.test(b) || b.group() != a.group() || out.get(b)[0] == 0) continue;
+					int[] rb = rects.get(b);
+					long ox = Math.min(rq[0] + rq[2], rb[0] + rb[2]) - Math.max(rq[0], rb[0]), oy = Math.min(rq[1] + rq[3], rb[1] + rb[3]) - Math.max(rq[1], rb[1]);
+					boolean side = oy > 0 && (Math.abs(rb[0] - (rq[0] + rq[2])) <= tol || Math.abs(rq[0] - (rb[0] + rb[2])) <= tol);
+					boolean tb = ox > 0 && (Math.abs(rb[1] - (rq[1] + rq[3])) <= tol || Math.abs(rq[1] - (rb[1] + rb[3])) <= tol);
+					if (side || tb) shape.add(b);
+				}
+			}
+			int top = Integer.MAX_VALUE, lowest = Integer.MIN_VALUE;
+			for (P q : shape) {
+				int[] rq = rects.get(q), j = out.get(q);
+				top = Math.min(top, rq[1] - j[2]);
+				lowest = Math.max(lowest, rq[1] + rq[3] + j[4]);
+			}
+			int[] j = out.get(a);
+			j[5] = top;
+			j[6] = lowest;
 		}
 		return out;
 	}
 
 	/** A part's panel in the window style, joined to its neighbours. */
 	public static void panel(DrawContext g, int[] r, int[] join, int sw, int sh) {
-		int[] j = join == null ? new int[5] : join;
-		St.panel(g, r[0], r[1], r[2], r[3], j[0], new int[] {j[1], j[2], j[3], j[4]}, sw, sh);
+		int[] j = join == null ? new int[] {0, 0, 0, 0, 0, Integer.MIN_VALUE, 0} : join;
+		St.panel(g, r[0], r[1], r[2], r[3], j[0], new int[] {j[1], j[2], j[3], j[4]}, sw, sh, j[5], j[6]);
 	}
 }

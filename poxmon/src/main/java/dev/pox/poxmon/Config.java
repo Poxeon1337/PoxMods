@@ -47,6 +47,15 @@ public final class Config {
 	public boolean pcSort = true;
 	/** Teams in PoxMon's PC (1.21.0). */
 	public boolean pcTeams = true;
+	/** Sorting and team swaps: how many moves may be on the way at once (1.24.1, owner: "faster, or a setting"). */
+	public int sortSpeed = 1;
+	public static final int[] SORT_BATCH = {1, 4, 8, 16};
+	public static final String[] SORT_SPEED = {"Safe", "Fast", "Very fast", "Fastest"};
+
+	/** Moves sent at once while sorting. */
+	public int sortBatch() {
+		return SORT_BATCH[Math.max(0, Math.min(SORT_BATCH.length - 1, sortSpeed))];
+	}
 	/**
 	 * Own places of PoxMon's buttons on Cobblemon's PC (owner 2026-12-11, "Move buttons in PC"): key = filter name or
 	 * "search", value = {dx, dy} from the PC's top left corner. Missing = the normal place.

@@ -71,6 +71,14 @@ public final class St {
 	 * the neighbour so the gap between two joined parts is filled. sw / sh: screen size (for the picture fill).
 	 */
 	public static void panel(DrawContext g, int x, int y, int w, int h, int joined, int[] ext, int sw, int sh) {
+		panel(g, x, y, w, h, joined, ext, sw, sh, Integer.MIN_VALUE, 0);
+	}
+
+	/**
+	 * The same; a gradient runs from {@code gy0} to {@code gy1} (the whole joined shape, 1.23.1: parts that touch had a
+	 * gradient each, so the shape showed bands), or over the panel itself when gy0 is MIN_VALUE.
+	 */
+	public static void panel(DrawContext g, int x, int y, int w, int h, int joined, int[] ext, int sw, int sh, int gy0, int gy1) {
 		WinStyle st = s();
 		if (ext != null) {
 			x -= ext[0];
@@ -86,9 +94,10 @@ public final class St {
 			g.enableScissor(x, y, x + w, y + h);
 			boolean any = dev.pox.poxmon.gts.Backgrounds.drawWith(g, sw, sh, st.opacity / 100f);
 			g.disableScissor();
-			if (!any) rows(g, st, x, y, w, h, r, tl, tr, bl, br, st.color1, st.color1);
+			if (!any) rows(g, st, x, y, w, h, r, tl, tr, bl, br, st.color1, st.color1, y, y + h);
 		} else if (st.fill != WinStyle.FILL_NONE)
-			rows(g, st, x, y, w, h, r, tl, tr, bl, br, st.color1, st.fill == WinStyle.FILL_GRADIENT ? st.color2 : st.color1);
+			rows(g, st, x, y, w, h, r, tl, tr, bl, br, st.color1, st.fill == WinStyle.FILL_GRADIENT ? st.color2 : st.color1,
+				gy0 == Integer.MIN_VALUE ? y : gy0, gy0 == Integer.MIN_VALUE ? y + h : gy1);
 		// frame
 		if (st.frame == WinStyle.FRAME_NONE) return;
 		int c = st.frameColor;
@@ -111,12 +120,13 @@ public final class St {
 	}
 
 	private static void rows(DrawContext g, WinStyle st, int x, int y, int w, int h, int r, boolean tl, boolean tr, boolean bl, boolean br,
-		int c1, int c2) {
+		int c1, int c2, int gy0, int gy1) {
+		float span = Math.max(1, gy1 - gy0 - 1);
 		for (int i = 0; i < h; i++) {
 			int top = i, below = h - 1 - i;
 			int li = Math.max(tl ? inset(st.corners, r, top) : 0, bl ? inset(st.corners, r, below) : 0);
 			int ri = Math.max(tr ? inset(st.corners, r, top) : 0, br ? inset(st.corners, r, below) : 0);
-			int col = alpha(c1 == c2 ? c1 : lerp(c1, c2, h <= 1 ? 0 : i / (float) (h - 1)), st.opacity);
+			int col = alpha(c1 == c2 ? c1 : lerp(c1, c2, Math.max(0, Math.min(1, (y + i - gy0) / span))), st.opacity);
 			// whole bands of equal rows in one fill
 			int j = i + 1;
 			while (j < h && c1 == c2) {

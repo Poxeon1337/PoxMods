@@ -135,22 +135,39 @@ public final class PcStore {
 		Object a = at(from), b = at(to);
 		if (a == null || blockReason(from, to) != null) return false;
 		UUID ua = uuid(a), ub = uuid(b);
-		if (ua == null) return false;
+		if (ua == null || b != null && ub == null) return false;
+		return send(packet(from, to, ua, ub), ua, to, false);
+	}
+
+	/**
+	 * Sends a move without waiting for the last one (1.24.1: sorting with several moves on the way). ua is the Pokemon
+	 * at {@code from}, ub the one at {@code to} (null: empty) as the caller expects them after its earlier moves; the
+	 * server checks both ids, so a move built on a wrong guess is refused, never done to another Pokemon.
+	 */
+	public boolean sendMove(Pos from, Pos to, UUID ua, UUID ub) {
+		if (from == null || to == null || from.equals(to) || ua == null) return false;
+		Object packet = packet(from, to, ua, ub);
+		if (packet == null) return false;
+		R.call(packet, "sendToServer");
+		sent++;
+		return true;
+	}
+
+	private static Object packet(Pos from, Pos to, UUID ua, UUID ub) {
 		Object pa = pos(from), pb = pos(to);
 		Object packet;
-		if (b == null) {
+		if (ub == null) {
 			if (!from.party() && !to.party()) packet = R.make(PKG + "pc.MovePCPokemonPacket", ua, pa, pb);
 			else if (!from.party()) packet = R.make(PKG + "pc.MovePCPokemonToPartyPacket", ua, pa, pb);
 			else if (!to.party()) packet = R.make(PKG + "pc.MovePartyPokemonToPCPacket", ua, pa, pb);
 			else packet = R.make(PKG + "party.MovePartyPokemonPacket", ua, pa, pb);
 		} else {
-			if (ub == null) return false;
 			if (!from.party() && !to.party()) packet = R.make(PKG + "pc.SwapPCPokemonPacket", ub, pb, ua, pa);
 			else if (from.party() && to.party()) packet = R.make(PKG + "party.SwapPartyPokemonPacket", ub, pb, ua, pa);
 			else if (from.party()) packet = R.make(PKG + "SwapPCPartyPokemonPacket", ua, pa, ub, pb);
 			else packet = R.make(PKG + "SwapPCPartyPokemonPacket", ub, pb, ua, pa);
 		}
-		return send(packet, ua, to, false);
+		return packet;
 	}
 
 	/** First empty party place, or null. */
@@ -169,20 +186,31 @@ public final class PcStore {
 		return null;
 	}
 
+	/** How many Pokemon the last {@link #where()} saw in two places (the client half way through the server's answer). */
+	public int whereDoubles;
+
 	/** Where every Pokemon is right now (PC and party), read in one pass (1.21.0: sorting and team swaps check it often). */
 	public java.util.Map<UUID, Pos> where() {
 		java.util.Map<UUID, Pos> m = new java.util.HashMap<>();
+		int places = 0;
 		if (R.call(pc, "getBoxes") instanceof List<?> boxes) for (int b = 0; b < boxes.size(); b++) {
 			if (!(R.call(boxes.get(b), "getSlots") instanceof List<?> s)) continue;
 			for (int i = 0; i < s.size(); i++) {
 				UUID u = uuid(s.get(i));
-				if (u != null) m.put(u, new Pos(b, i));
+				if (u != null) {
+					m.put(u, new Pos(b, i));
+					places++;
+				}
 			}
 		}
 		if (R.call(party, "getSlots") instanceof List<?> l) for (int i = 0; i < l.size(); i++) {
 			UUID u = uuid(l.get(i));
-			if (u != null) m.put(u, new Pos(PARTY, i));
+			if (u != null) {
+				m.put(u, new Pos(PARTY, i));
+				places++;
+			}
 		}
+		whereDoubles = places - m.size();
 		return m;
 	}
 

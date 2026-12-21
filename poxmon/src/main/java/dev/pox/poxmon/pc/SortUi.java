@@ -230,6 +230,12 @@ public final class SortUi {
 				s.groupBoxes = v;
 				changed();
 			})).bounds(rx, y2 + 36, rw, 14);
+			var cfg = dev.pox.poxmon.Config.get();
+			add(new TeamsUi.Drop(() -> "Speed: " + dev.pox.poxmon.Config.SORT_SPEED[Math.max(0, Math.min(3, cfg.sortSpeed))] + " (" + cfg.sortBatch()
+				+ (cfg.sortBatch() == 1 ? " at a time)" : " at once)"), () -> {
+				cfg.sortSpeed = (Math.max(0, cfg.sortSpeed) + 1) % dev.pox.poxmon.Config.SORT_BATCH.length;
+				cfg.save();
+			}).tip("How many moves are on the way at once (also in Settings › PC › Sort speed)\nLower it if the server is slow or kicks you for sending too much")).bounds(rx, y2 + 52, Math.min(rw, 180), 16);
 			// buttons
 			int by = y + h - 24;
 			add(new Button("Cancel", this::close)).bounds(rx, by, 56, 18);
@@ -272,7 +278,7 @@ public final class SortUi {
 			int y2 = top;
 			Gfx.header(g, "THEN BY · OPTIONS", rx, y2, rw);
 			Gfx.text(g, "Then by", rx, y2 + 16, Theme.TEXT_DIM);
-			int sy = y2 + 12 + 36 + 14 + 8;
+			int sy = y2 + 12 + 36 + 14 + 8 + 20;
 			Gfx.header(g, "SPACE · NOW → AFTER", rx, sy, rw);
 			Gfx.textRight(g, p.pokemon + " Pokemon", rx + rw, sy, Theme.TEXT_DIM);
 			int by = y + h - 24, cardsH = 22, listTop = sy + 12, listBottom = by - 6 - 10 - 4 - cardsH - 4;
@@ -315,8 +321,10 @@ public final class SortUi {
 			card(g, rx + cw + 4, cy, cw, "AFTER", emptyAfter + (emptyAfter == 1 ? " empty box" : " empty boxes"), emptyAfter > emptyNow ? Theme.GOOD : Theme.PANEL_BORDER,
 				emptyAfter > emptyNow ? Theme.GOOD : Theme.TEXT_DIM);
 			card(g, rx + 2 * (cw + 4), cy, rw - 2 * (cw + 4), "FREE PLACES", String.valueOf(p.places0 - p.pokemon), Theme.PANEL_BORDER, Theme.TEXT_DIM);
+			int batch = dev.pox.poxmon.Config.get().sortBatch();
 			String est = p.problem != null ? p.problem : p.moves == 0 ? "Already in this order: nothing to move."
-				: "About " + p.moves + " moves, roughly " + Math.max(1, Math.round(p.moves * 0.2)) + " s: one at a time, each waits for the server.";
+				: "About " + p.moves + " moves, roughly " + Math.max(1, Math.round((p.moves + batch - 1) / batch * 0.2)) + " s ("
+					+ dev.pox.poxmon.Config.SORT_SPEED[Math.max(0, Math.min(3, dev.pox.poxmon.Config.get().sortSpeed))] + ", Settings › Sort speed).";
 			Gfx.text(g, Gfx.trim(est, rw), rx, by - 6 - 10, p.problem != null ? Theme.CONFLICT : Theme.TEXT_MUTED);
 		}
 

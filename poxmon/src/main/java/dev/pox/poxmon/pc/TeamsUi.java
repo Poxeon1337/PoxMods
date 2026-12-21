@@ -146,23 +146,39 @@ public final class TeamsUi {
 				pw = 0;
 				return;
 			}
-			// the open team: left of the list, else right of it, else below
+			// the open team: beside the PC's grid (1.24.1, owner: Pokemon in the PC must stay clickable to add them),
+			// else left of the list, right of it, below it
 			cols = 3;
-			pw = Math.min(330, lx - 8);
-			if (pw >= 230) px = lx - 4 - pw;
-			else if (sw - (lx + lw + 4) - 4 >= 230) {
-				pw = Math.min(330, sw - (lx + lw + 4) - 4);
-				px = lx + lw + 4;
+			int[] grid = pc.rects.get(PcLayout.Part.GRID);
+			int gl = grid[0], gr = grid[0] + grid[2];
+			int rowsN0 = 2;
+			ph = 20 + rowsN0 * (34 + 4) + 22 + 4;
+			py = by;
+			if (gl - 8 >= 230) { // left of the grid (over the stage)
+				pw = Math.min(330, gl - 8);
+				px = gl - 4 - pw;
+				py = grid[1];
+			} else if (sw - gr - 8 >= 230 && sw - gr - 8 >= lx + lw - gr) { // right of the grid
+				pw = Math.min(330, sw - gr - 8);
+				px = gr + 4;
+				py = by + lh + 4;
 			} else {
-				pw = Math.min(330, sw - 8);
-				px = Math.max(4, Math.min(lx, sw - pw - 4));
+				pw = Math.min(330, lx - 8);
+				if (pw >= 230) px = lx - 4 - pw;
+				else if (sw - (lx + lw + 4) - 4 >= 230) {
+					pw = Math.min(330, sw - (lx + lw + 4) - 4);
+					px = lx + lw + 4;
+				} else {
+					pw = Math.min(330, sw - 8);
+					px = Math.max(4, Math.min(lx, sw - pw - 4));
+					py = by + lh + 4;
+				}
 			}
 			if (pw < 290) cols = 2;
 			slotW = (pw - 16 - (cols - 1) * 4) / cols;
 			slotH = 34;
 			int rowsN = (Teams.SIZE + cols - 1) / cols;
 			ph = 20 + rowsN * (slotH + 4) + 22 + 4;
-			py = px == lx ? by + lh + 4 : by;
 			if (py + ph > sh - 2) py = Math.max(2, sh - ph - 2);
 			add(new SlotArea()).bounds(px + 8, py + 20, pw - 16, rowsN * (slotH + 4));
 			Teams.Team t = preview;
@@ -230,6 +246,8 @@ public final class TeamsUi {
 			}
 			if (row >= 0 && now - hoverSince >= HOVER_MS && preview != teams().get(row)) setPreview(teams().get(row), false);
 			boolean inside = over(mx, my);
+			// pointing at the open team keeps it open (also when the mouse goes on into the PC to pick Pokemon)
+			if (pw > 0 && mx >= px && my >= py && mx < px + pw && my < py + ph) pinned = true;
 			if (inside) outsideSince = now;
 			else if (preview != null && !pinned && now - outsideSince > 600) setPreview(null, false);
 
@@ -375,6 +393,34 @@ public final class TeamsUi {
 		}
 
 		/** Puts the held Pokemon into a place (nothing moves; it goes back to where it was). */
+		/**
+		 * A click on a Pokemon in the PC while a team is open (owner 2026-12-21: the window closed when he clicked a
+		 * Pokemon to add it): it goes into the team's first free place, nothing moves, the team stays open.
+		 */
+		public void addFromPc(Pos p) {
+			if (preview == null) return;
+			UUID u = PcStore.uuid(pc.store.at(p));
+			Mon m = pc.monAt(p);
+			String name = m == null ? "It" : m.name;
+			if (u == null) return;
+			if (preview.members.contains(u.toString())) {
+				pc.say(name + " is already in " + preview.name, true);
+				return;
+			}
+			int slot = Teams.freeSlot(preview);
+			if (slot < 0) {
+				pc.say(preview.name + " is full: right click a place to take one out", true);
+				return;
+			}
+			Teams.put(preview, slot, u);
+			pinned = true;
+			pc.say(name + " is now in " + preview.name + " (place " + (slot + 1) + ")", false);
+		}
+
+		public Teams.Team benchOpenTeam() {
+			return preview;
+		}
+
 		public boolean dropHeld(double mx, double my) {
 			for (Comp c : children) if (c instanceof SlotArea sa) {
 				int i = sa.slotAt(mx, my);
@@ -454,7 +500,7 @@ public final class TeamsUi {
 					int ms0 = slotH - 4, tx = sx + ms0 + 6, tw = slotW - ms0 - 9;
 					var mm = g.getMatrices();
 					if (m.id == null) {
-						Gfx.text(g, Gfx.trim(pc.held != null ? "Click: put it here" : "Empty", slotW - 10), sx + 6, sy + slotH / 2 - 4,
+						Gfx.text(g, Gfx.trim(pc.held != null ? "Click: put it here" : "Empty: click one in the PC", slotW - 10), sx + 6, sy + slotH / 2 - 4,
 							pc.held != null ? Theme.ACCENT_LIGHT : Theme.TEXT_MUTED);
 						continue;
 					}
