@@ -21,7 +21,7 @@ public final class Config {
 	// style: index into PoxHud.STYLE_IDS (saved as id: poxui, minimal, royal, cyber ...); symbol: 0 Heart, 1 Globe, 2 Ring, 3 Custom; hpColour: 0 green, 1 red
 	public static int style = defaultStyle();
 
-	private static int defaultStyle() {
+	static int defaultStyle() {
 		return styleIndex("cyber");
 	}
 

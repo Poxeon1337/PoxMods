@@ -213,7 +213,7 @@ public abstract class SettingsView extends KScreen {
 		int right = wx + ww - 4;
 		root.add(new Mini(this, "x", null, () -> onEscape()).tip("Close  [Esc]")).bounds(right - 16, wy + 3, 16, 16);
 		right -= 20;
-		root.add(new Mini(this, null, Icon.SLIDERS, this::lookMenu).tip("Look of this window\nStage or Pause menu, for this mod or like all mods (PoxCore)"))
+		root.add(new Mini(this, null, Icon.SLIDERS, this::lookMenu).tip("Look of this window\nStage or Pause menu, for this mod or like all mods (PoxHub settings)"))
 			.bounds(right - 16, wy + 3, 16, 16);
 		right -= 22;
 		int segA = Gfx.width("Advanced") + 12, segS = Gfx.width("Simple") + 12;
@@ -296,7 +296,7 @@ public abstract class SettingsView extends KScreen {
 			ry += 15;
 		}
 		ry += 4;
-		root.add(new RailItem(this, "Look...", false, this::lookMenu).tip("Look of this window\nStage or Pause menu, for this mod or like all mods (PoxCore)"))
+		root.add(new RailItem(this, "Look...", false, this::lookMenu).tip("Look of this window\nStage or Pause menu, for this mod or like all mods (PoxHub settings)"))
 			.bounds(8, ry, railW - 16, 16);
 		ry += 18;
 		for (Action a : actions()) {

@@ -122,6 +122,82 @@ public final class PoxUi {
 		return moonlight;
 	}
 
+	// ------------------------------------------------------------------ settings look (API 38, 2026-12)
+
+	/** Settings windows: "Stage" (window with a preview stage, the default) or "Pause menu" (full screen, pause-menu style). */
+	public static final int LOOK_STAGE = 0, LOOK_PAUSE = 1;
+	public static final String[] LOOK_NAMES = {"Stage", "Pause menu"};
+
+	/** The look all mods' settings windows use unless a mod has its own (the Design setting). */
+	public static int settingsLookAll() {
+		UiPrefs.refreshLooks();
+		return Math.floorMod(UiPrefs.uiSettingsLook, LOOK_NAMES.length);
+	}
+
+	public static void setSettingsLookAll(int look) {
+		UiPrefs.refreshLooks();
+		UiPrefs.uiSettingsLook = Math.floorMod(look, LOOK_NAMES.length);
+		UiPrefs.save();
+	}
+
+	/** The look this mod chose for itself, or -1 if it follows {@link #settingsLookAll()}. */
+	public static int settingsLookOwn(String modId) {
+		UiPrefs.refreshLooks();
+		if (modId == null || UiPrefs.uiSettingsLooks == null) return -1;
+		for (String part : UiPrefs.uiSettingsLooks.split(",")) {
+			int eq = part.indexOf('=');
+			if (eq > 0 && part.substring(0, eq).trim().equals(modId)) {
+				try {
+					int v = Integer.parseInt(part.substring(eq + 1).trim());
+					return v >= 0 && v < LOOK_NAMES.length ? v : -1;
+				} catch (NumberFormatException e) {
+					return -1;
+				}
+			}
+		}
+		return -1;
+	}
+
+	/** Sets this mod's own look; -1 = like all mods. */
+	public static void setSettingsLook(String modId, int look) {
+		if (modId == null || modId.isBlank()) return;
+		UiPrefs.refreshLooks();
+		StringBuilder b = new StringBuilder();
+		if (UiPrefs.uiSettingsLooks != null) for (String part : UiPrefs.uiSettingsLooks.split(",")) {
+			int eq = part.indexOf('=');
+			if (eq <= 0 || part.substring(0, eq).trim().equals(modId)) continue;
+			if (b.length() > 0) b.append(',');
+			b.append(part.trim());
+		}
+		if (look >= 0 && look < LOOK_NAMES.length) {
+			if (b.length() > 0) b.append(',');
+			b.append(modId).append('=').append(look);
+		}
+		UiPrefs.uiSettingsLooks = b.toString();
+		UiPrefs.save();
+	}
+
+	/** The look a mod's settings window uses: its own choice, else the one for all mods. */
+	public static int settingsLook(String modId) {
+		int own = settingsLookOwn(modId);
+		return own >= 0 ? own : settingsLookAll();
+	}
+
+	/** Every mod's own choice is dropped: all follow {@link #settingsLookAll()}. */
+	public static void clearSettingsLooks() {
+		UiPrefs.uiSettingsLooks = "";
+		UiPrefs.save();
+	}
+
+	/** How many mods chose their own look. */
+	public static int settingsLookOwnCount() {
+		UiPrefs.refreshLooks();
+		if (UiPrefs.uiSettingsLooks == null || UiPrefs.uiSettingsLooks.isBlank()) return 0;
+		int n = 0;
+		for (String part : UiPrefs.uiSettingsLooks.split(",")) if (part.indexOf('=') > 0) n++;
+		return n;
+	}
+
 	/** A little higher or lower each time: base * (1 +- range). */
 	public static float vary(float base, float range) {
 		return base * (1 - range + RND.nextFloat() * range * 2);

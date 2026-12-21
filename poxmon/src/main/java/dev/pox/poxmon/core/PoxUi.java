@@ -128,18 +128,21 @@ public final class PoxUi {
 	public static final int LOOK_STAGE = 0, LOOK_PAUSE = 1;
 	public static final String[] LOOK_NAMES = {"Stage", "Pause menu"};
 
-	/** The look all mods' settings windows use unless a mod has its own. */
+	/** The look all mods' settings windows use unless a mod has its own (the Design setting). */
 	public static int settingsLookAll() {
+		UiPrefs.refreshLooks();
 		return Math.floorMod(UiPrefs.uiSettingsLook, LOOK_NAMES.length);
 	}
 
 	public static void setSettingsLookAll(int look) {
+		UiPrefs.refreshLooks();
 		UiPrefs.uiSettingsLook = Math.floorMod(look, LOOK_NAMES.length);
 		UiPrefs.save();
 	}
 
 	/** The look this mod chose for itself, or -1 if it follows {@link #settingsLookAll()}. */
 	public static int settingsLookOwn(String modId) {
+		UiPrefs.refreshLooks();
 		if (modId == null || UiPrefs.uiSettingsLooks == null) return -1;
 		for (String part : UiPrefs.uiSettingsLooks.split(",")) {
 			int eq = part.indexOf('=');
@@ -158,6 +161,7 @@ public final class PoxUi {
 	/** Sets this mod's own look; -1 = like all mods. */
 	public static void setSettingsLook(String modId, int look) {
 		if (modId == null || modId.isBlank()) return;
+		UiPrefs.refreshLooks();
 		StringBuilder b = new StringBuilder();
 		if (UiPrefs.uiSettingsLooks != null) for (String part : UiPrefs.uiSettingsLooks.split(",")) {
 			int eq = part.indexOf('=');
@@ -187,6 +191,7 @@ public final class PoxUi {
 
 	/** How many mods chose their own look. */
 	public static int settingsLookOwnCount() {
+		UiPrefs.refreshLooks();
 		if (UiPrefs.uiSettingsLooks == null || UiPrefs.uiSettingsLooks.isBlank()) return 0;
 		int n = 0;
 		for (String part : UiPrefs.uiSettingsLooks.split(",")) if (part.indexOf('=') > 0) n++;
