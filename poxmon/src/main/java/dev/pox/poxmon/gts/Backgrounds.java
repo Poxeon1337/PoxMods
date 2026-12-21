@@ -149,6 +149,11 @@ public final class Backgrounds {
 
 	/** Draws the chosen picture over the whole screen; false when there is none. */
 	public static boolean draw(DrawContext g, int w, int h) {
+		return drawWith(g, w, h, Math.max(0, Math.min(100, Config.get().gtsBackgroundOpacity)) / 100f);
+	}
+
+	/** The same with an own opacity (1.22.0: the window style's picture fill, drawn clipped to a panel). */
+	public static boolean drawWith(DrawContext g, int w, int h, float a) {
 		String name = Config.get().gtsBackground;
 		if (name == null || name.isEmpty() || !load(name)) return false;
 		if (frames != null && frames.size() > 1) {
@@ -172,7 +177,6 @@ public final class Backgrounds {
 			rh = Math.round(texW / sa);
 			v = (texH - rh) / 2;
 		}
-		float a = Math.max(0, Math.min(100, Config.get().gtsBackgroundOpacity)) / 100f;
 		if (a <= 0.001f) return true;
 		com.mojang.blaze3d.systems.RenderSystem.enableBlend();
 		g.setShaderColor(1f, 1f, 1f, a);

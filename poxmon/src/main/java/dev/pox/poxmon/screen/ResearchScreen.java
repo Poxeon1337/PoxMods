@@ -5,6 +5,7 @@ import dev.pox.poxmon.cobble.Research;
 import dev.pox.poxmon.pc.Models;
 import dev.pox.poxmon.ui.Button;
 import dev.pox.poxmon.ui.Comp;
+import dev.pox.poxmon.look.St;
 import dev.pox.poxmon.ui.Gfx;
 import dev.pox.poxmon.ui.Icon;
 import dev.pox.poxmon.ui.TextBox;
@@ -378,7 +379,7 @@ public final class ResearchScreen extends Base {
 
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
-			Gfx.box(g, x, y, w, h, Theme.PANEL, Theme.ACCENT);
+			St.panel(g, x, y, w, h); // 1.22.0: the window style
 			if (selected == null) {
 				Gfx.textCentered(g, "Pick a Pokemon", x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
 				return;
@@ -463,7 +464,7 @@ public final class ResearchScreen extends Base {
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
 			List<String> pins = Config.get().researchPinned;
-			Gfx.box(g, x, y, w, h, Theme.PANEL, Theme.PANEL_BORDER);
+			St.panel(g, x, y, w, h);
 			Gfx.header(g, "PINNED ON THE HUD", x + 6, y + 5, w - 12);
 			if (pins.isEmpty()) {
 				Gfx.text(g, Gfx.trim("Right click a Pokemon to pin it", w - 12), x + 6, y + 20, Theme.TEXT_MUTED);

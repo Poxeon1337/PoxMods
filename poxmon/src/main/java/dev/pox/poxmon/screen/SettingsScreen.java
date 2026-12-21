@@ -53,6 +53,11 @@ public final class SettingsScreen extends Base {
 		}).withIcon(Icon.MOVE).tip("Place the filter buttons and the search field on Cobblemon's PC yourself\n(each one on its own; Reset in the PC puts them back)"))
 			.bounds(s.x + 8, s.cy + 2, 140, 16);
 		s.cy += 22;
+		root.add(new Button("Window style", () -> openPopup(new dev.pox.poxmon.look.StyleWindow(this))).withIcon(Icon.BRUSH)
+			.tip("Background, frame, corners, colours of every PoxMon window\n(PC layout: the Layout button in the PC, or L)")).bounds(s.x + 8, s.cy + 2, 100, 16);
+		root.add(new Button("Reset PC layout", () -> dev.pox.poxmon.pc.PcLayout.benchReset())
+			.tip("The PC lays itself out for the window again")).bounds(s.x + 8 + 104, s.cy + 2, 100, 16);
+		s.cy += 22;
 		s.end();
 
 		s = new Section("Battle", left, colW, cols, ys, col);

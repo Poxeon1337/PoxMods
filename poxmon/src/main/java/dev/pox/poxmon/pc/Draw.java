@@ -32,10 +32,11 @@ public final class Draw {
 	}
 
 	public static void header(DrawContext g, String label, String right, int x, int y, int w, int rc) {
-		Gfx.text(g, label, x, y, Theme.TEXT_MUTED);
-		int lx = x + Gfx.width(label) + 4;
-		int rw = right == null ? 0 : Gfx.width(right) + 4;
-		Gfx.fill(g, lx, y + 4, Math.max(0, w - (lx - x) - rw), 1, Theme.PANEL_BORDER);
+		int lw = Gfx.width(label), rw = right == null ? 0 : Gfx.width(right) + 4, avail = w - rw;
+		int lx = dev.pox.poxmon.look.St.titleX(x, avail, lw); // 1.22.0: title alignment of the window style
+		Gfx.text(g, label, lx, y, dev.pox.poxmon.look.St.muted());
+		if (lx - 4 > x) Gfx.fill(g, x, y + 4, lx - 4 - x, 1, Theme.PANEL_BORDER);
+		if (x + avail > lx + lw + 4) Gfx.fill(g, lx + lw + 4, y + 4, x + avail - (lx + lw + 4), 1, Theme.PANEL_BORDER);
 		if (right != null) Gfx.textRight(g, right, x + w, y, rc);
 	}
 

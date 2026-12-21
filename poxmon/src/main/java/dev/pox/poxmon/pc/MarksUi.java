@@ -121,11 +121,11 @@ public final class MarksUi {
 		}
 	}
 
-	static String hex(int argb) {
+	public static String hex(int argb) {
 		return String.format(Locale.ROOT, "#%06X", argb & 0xFFFFFF);
 	}
 
-	static int parseHex(String s) {
+	public static int parseHex(String s) {
 		String t = s.trim().replace("#", "");
 		if (!t.matches("[0-9a-fA-F]{6}")) return 0;
 		return 0xFF000000 | Integer.parseInt(t, 16);

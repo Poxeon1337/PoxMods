@@ -7,6 +7,7 @@ import dev.pox.poxmon.pc.Models;
 import dev.pox.poxmon.ui.Button;
 import dev.pox.poxmon.ui.Comp;
 import dev.pox.poxmon.ui.Dialogs;
+import dev.pox.poxmon.look.St;
 import dev.pox.poxmon.ui.Gfx;
 import dev.pox.poxmon.ui.Icon;
 import dev.pox.poxmon.ui.KScreen;
@@ -1430,8 +1431,8 @@ public final class GtsWindow extends KScreen {
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {
 			Gts.Poke p = poke();
-			Gfx.fill(g, x, y, w, h, GLASS);
-			Gfx.fill(g, x, y, w, 20, DARK);
+			St.panel(g, x, y, w, h); // 1.22.0: the window style
+			Gfx.fill(g, x + 1, y + 1, w - 2, 19, DARK);
 			if (p == null) {
 				Gfx.textCentered(g, tab == TAB_SELL ? "Pick a Pokemon to sell" : "Select a listing", x + w / 2, y + h / 2 - 4, Theme.TEXT_MUTED);
 				return;
@@ -1636,7 +1637,7 @@ public final class GtsWindow extends KScreen {
 			Gfx.text(g, b, bx + 5, topY + 6, MONEY);
 		}
 		// left glass + tool row + footer backings
-		Gfx.fill(g, leftX, bodyY, leftW, bodyH, GLASS);
+		St.panel(g, leftX, bodyY, leftW, bodyH);
 		Gfx.fill(g, leftX, bodyY, leftW, 24, DARK);
 		Gfx.fill(g, leftX, bodyY + bodyH - 22, leftW, 22, DARK);
 		if (tab == TAB_SELL) {
@@ -1659,7 +1660,7 @@ public final class GtsWindow extends KScreen {
 		// IV / EV / moves column
 		Gts.Poke p = poke();
 		if (ivW > 0) {
-			Gfx.fill(g, rightX, bodyY, ivW, bodyH, DARK);
+			St.panel(g, rightX, bodyY, ivW, bodyH);
 			if (p != null) statsPanel(g, p, rightX, bodyY, ivW, bodyH);
 		}
 		// price bar under the stage

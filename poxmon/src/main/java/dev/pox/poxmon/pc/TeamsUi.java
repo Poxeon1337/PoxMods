@@ -102,6 +102,14 @@ public final class TeamsUi {
 		Map<UUID, Pos> where = Map.of();
 		long whereAt;
 
+		/** Where the list opens: under the Team button, or over the pinned team list. */
+		Comp anchor;
+
+		public TeamMenu(GlassPc pc, Teams.Team open, Comp anchor) {
+			this(pc, open);
+			this.anchor = anchor;
+		}
+
 		public TeamMenu(GlassPc pc, Teams.Team open) {
 			super(null);
 			this.pc = pc;
@@ -123,10 +131,10 @@ public final class TeamsUi {
 
 		@Override
 		protected void build(int sw, int sh) {
-			Comp b = pc.teamButton;
-			int bx = b == null ? sw / 2 : b.x, by = b == null ? 30 : b.y + b.h + 2, bw = b == null ? 120 : b.w;
-			int lw = Math.max(bw, 150);
-			for (Teams.Team t : teams()) lw = Math.max(lw, Math.min(220, Gfx.width(t.name) + 46));
+			Comp b = anchor != null ? anchor : pc.teamButton;
+			int bx = b == null ? sw / 2 : b.x, by = b == null ? 30 : anchor != null ? b.y + 12 : b.y + b.h + 2, bw = b == null ? 120 : b.w;
+			int lw = Math.max(bw, anchor != null ? 60 : 150);
+			if (anchor == null) for (Teams.Team t : teams()) lw = Math.max(lw, Math.min(220, Gfx.width(t.name) + 46));
 			int lx = Math.max(4, Math.min(bx + bw - lw, sw - lw - 4));
 			y = by;
 			int rows = visibleRows(sh);
@@ -511,6 +519,89 @@ public final class TeamsUi {
 				if (m.missing()) return missingWhy(m);
 				return "Click: show it in the PC  ·  Right click: take it out of the team\nKept by its id: a new item or level changes nothing";
 			}
+		}
+	}
+
+	/**
+	 * The team list as its own part (layout editor: "Team list: always show", owner 2026-12-21): names only, pointing at
+	 * one for half a second (or holding a Pokemon over it) opens it next to the list, like the Team button's list.
+	 */
+	public static final class Pinned extends Comp {
+		final GlassPc pc;
+		int hoverRow = -2;
+		long hoverSince;
+
+		public Pinned(GlassPc pc) {
+			this.pc = pc;
+		}
+
+		int rowAt(double mx, double my) {
+			if (mx < x || mx >= x + w) return -2;
+			int ry = (int) (my - y - 16);
+			int n = Math.min(Teams.all().size(), Math.max(0, (h - 16 - ROW - 4) / ROW));
+			if (ry >= 0 && ry < n * ROW) return ry / ROW;
+			int ny = y + h - 2 - ROW;
+			return my >= ny && my < ny + ROW ? -1 : -2;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			dev.pox.poxmon.pc.Draw.header(g, "TEAMS", String.valueOf(Teams.all().size()), x + 4, y + 3, w - 8, Theme.TEXT_DIM);
+			int row = rowAt(mx, my);
+			long now = System.currentTimeMillis();
+			if (row != hoverRow) {
+				hoverRow = row;
+				hoverSince = now;
+			}
+			if (row >= 0 && now - hoverSince >= (pc.held != null ? 350 : HOVER_MS) && pc.benchTop() == null) {
+				hoverSince = now + 100000;
+				pc.openPopup(new TeamMenu(pc, Teams.all().get(row), this));
+			}
+			List<Teams.Team> ts = Teams.all();
+			int n = Math.min(ts.size(), Math.max(0, (h - 16 - ROW - 4) / ROW));
+			Teams.Team cur = Teams.current();
+			for (int i = 0; i < n; i++) {
+				Teams.Team t = ts.get(i);
+				int ry = y + 16 + i * ROW;
+				if (row == i) Gfx.fill(g, x + 2, ry, w - 4, ROW - 1, Theme.ROW_HOVER);
+				Gfx.fill(g, x + 4, ry + 2, 2, ROW - 5, t.color);
+				String cnt = t.filled() + "/6";
+				Gfx.text(g, Gfx.trim(t.name, w - 24 - Gfx.width(cnt)), x + 10, ry + 3, t == cur ? Theme.WHITE : Theme.TEXT);
+				Gfx.textRight(g, cnt, x + w - 5, ry + 3, Theme.TEXT_DIM);
+				if (row == i) Gfx.fill(g, x + 4, ry + ROW - 2, (int) Math.min(w - 8, Math.max(0, now - hoverSince) * (w - 8) / HOVER_MS), 1, 0x803B82F6);
+			}
+			if (ts.size() > n) small(g, "+" + (ts.size() - n) + " more", x + 6, y + 16 + n * ROW + 2, Theme.TEXT_MUTED, w - 12);
+			int ny = y + h - 2 - ROW;
+			if (row == -1) Gfx.fill(g, x + 2, ny, w - 4, ROW - 1, Theme.ROW_HOVER);
+			Gfx.icon(g, Icon.PLUS, x + 5, ny + 2, 10, Theme.ACCENT_LIGHT, Theme.ACCENT);
+			Gfx.text(g, Gfx.trim("New team ...", w - 22), x + 18, ny + 3, Theme.ACCENT_LIGHT);
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			int r = rowAt(mx, my);
+			if (r == -1) {
+				pc.openPopup(new NewTeamWindow(pc));
+				return true;
+			}
+			if (r >= 0) {
+				Teams.Team t = Teams.all().get(r);
+				Teams.select(t);
+				pc.openPopup(new TeamMenu(pc, t, this));
+				return true;
+			}
+			return false;
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+
+		@Override
+		public String tooltipAt(double mx, double my) {
+			int r = rowAt(mx, my);
+			return r >= 0 ? "Point to see the team, click to pick it" : r == -1 ? "Add a team" : null;
 		}
 	}
 
