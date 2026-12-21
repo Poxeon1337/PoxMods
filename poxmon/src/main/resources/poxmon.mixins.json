@@ -4,7 +4,7 @@
   "package": "dev.pox.poxmon.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "ImmediateMixin"
+    "BufferBuilderStorageMixin"
   ],
   "injectors": {
     "defaultRequire": 1

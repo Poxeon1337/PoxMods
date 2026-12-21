@@ -43,10 +43,10 @@ public final class SortUi {
 		int cx = x + s / 2, muted = Theme.TEXT_DIM, acc = Theme.ACCENT_LIGHT;
 		var ms = g.getMatrices();
 		switch (k) {
-			case NAME, DEX, LEVEL, SKIN -> {
-				boolean az = k == Sorter.Key.NAME || k == Sorter.Key.SKIN;
+			case NAME, DEX, LEVEL, SKIN, FORM -> {
+				boolean az = k == Sorter.Key.NAME || k == Sorter.Key.SKIN || k == Sorter.Key.FORM;
 				String a = az ? "A" : k == Sorter.Key.DEX ? "#1" : "1", b = az ? "Z" : k == Sorter.Key.DEX ? "#1025" : "100";
-				int letters = k == Sorter.Key.SKIN ? 0xFFFF7AD9 : Theme.WHITE; // skins: the letters in a skin colour
+				int letters = k == Sorter.Key.SKIN ? 0xFFFF7AD9 : k == Sorter.Key.FORM ? Theme.ACCENT_LIGHT : Theme.WHITE; // skins pink, forms blue
 				if (down) {
 					String t = a;
 					a = b;
@@ -100,7 +100,7 @@ public final class SortUi {
 	/** What a direction means for an order ("A → Z", "radiant first" ...). */
 	static String dirText(Sorter.Key k, boolean down) {
 		return switch (k) {
-			case NAME, SKIN -> down ? "Z → A" : "A → Z";
+			case NAME, SKIN, FORM -> down ? "Z → A" : "A → Z";
 			case DEX -> down ? "#1025 → #1" : "#1 → #1025";
 			case LEVEL -> down ? "high first (100 → 1)" : "low first (1 → 100)";
 			case IVS -> down ? "best first" : "lowest first";

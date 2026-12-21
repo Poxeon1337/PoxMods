@@ -1348,6 +1348,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		String eggs = info == null ? "unknown" : String.join(", ", info.eggGroups().stream().map(SpeciesData::eggLabel).toList());
 		String[][] rows = {
 			{"Size", String.format(Locale.ROOT, "%.2f", m.scale)},
+			{"Form", m.form().shown()},
 			{"Skin", skins.isEmpty() ? "None" : String.join(", ", skins)},
 			{"Nature", m.effectiveNature() + (nat[0] >= 0 ? " +" + Dex.STATS[nat[0]] + " -" + Dex.STATS[nat[1]] : "")},
 			{"Minted", m.mintedNature.isEmpty() ? "No" : "Yes (was " + m.nature + ")"},
@@ -1367,12 +1368,18 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			int c = i / ((rows.length + cols - 1) / cols), rr = i % ((rows.length + cols - 1) / cols);
 			if (rr >= infoRows || c >= cols) continue;
 			int vc = St.text();
-			if (i == 1 && !skins.isEmpty() || i == 4 && m.hiddenAbility) vc = Theme.CONFLICT;
-			if (i == 0 && (m.scale >= 1.2f || m.scale <= 0.8f)) vc = Theme.CONFLICT;
-			if (i == 3 && m.mintedNature.isEmpty() || i == 8) vc = St.muted();
-			if (i == 9) {
-				List<Marks.Tag> mk = Marks.of(m.uuid);
-				vc = mk.isEmpty() ? St.muted() : mk.get(0).color;
+			switch (rows[i][0]) { // by label (1.25.1: the Form row moved the others down)
+				case "Size" -> { if (m.scale >= 1.2f || m.scale <= 0.8f) vc = Theme.CONFLICT; }
+				case "Form" -> { if (!m.form().plain()) vc = Theme.ACCENT_LIGHT; }
+				case "Skin" -> { if (!skins.isEmpty()) vc = Theme.CONFLICT; }
+				case "Ability" -> { if (m.hiddenAbility) vc = Theme.CONFLICT; }
+				case "Minted" -> { if (m.mintedNature.isEmpty()) vc = St.muted(); }
+				case "Where" -> vc = St.muted();
+				case "Mark" -> {
+					List<Marks.Tag> mk = Marks.of(m.uuid);
+					vc = mk.isEmpty() ? St.muted() : mk.get(0).color;
+				}
+				default -> {}
 			}
 			Draw.kv(g, rows[i][0], rows[i][1], x + c * (colW + 10), y + rr * 10, colW, vc);
 		}

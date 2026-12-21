@@ -53,9 +53,12 @@ public final class PoxMon implements ClientModInitializer {
 		net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.resource.ResourceType.CLIENT_RESOURCES).registerReloadListener(
 			new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
 				@Override public net.minecraft.util.Identifier getFabricId() { return net.minecraft.util.Identifier.of(MOD_ID, "models"); }
-				@Override public void reload(net.minecraft.resource.ResourceManager manager) { dev.pox.poxmon.pc.Models.measureAgain(); }
+				@Override public void reload(net.minecraft.resource.ResourceManager manager) { dev.pox.poxmon.pc.Models.measureAgain(); dev.pox.poxmon.cobble.Forms.clear(); }
 			});
-		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((h, sender, mc) -> dev.pox.poxmon.pc.Models.measureAgain());
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((h, sender, mc) -> {
+			dev.pox.poxmon.pc.Models.measureAgain();
+			dev.pox.poxmon.cobble.Forms.clear();
+		});
 		// battle messages straight from Cobblemon's packets (after every mod has set up its receivers)
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(mc -> dev.pox.poxmon.battle.MessageHook.install());
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {

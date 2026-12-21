@@ -28,6 +28,7 @@ public final class Sorter {
 		IVS("IV total", "0 to 186, perfect ones together"),
 		SHINY("Shiny & Radiant", "Radiant, shiny, then the rest"),
 		SKIN("Skin", "A to Z by skin name, no skin last"),
+		FORM("Form", "A to Z: Delta, Omega ..., plain forms last"),
 		TYPE("Type", "By first type, in the type chart's order"),
 		SIZE("Size", "Smallest to biggest"),
 		MARKS("Marks", "In the order of your mark list");
@@ -48,6 +49,7 @@ public final class Sorter {
 				case IVS -> Comparator.comparingInt(Mon::ivTotal);
 				case SHINY -> Comparator.comparingInt(Sorter::shinyRank); // ascending = radiant first
 				case SKIN -> Comparator.comparing(Sorter::skin);
+				case FORM -> Comparator.comparing(Sorter::form);
 				case TYPE -> Comparator.comparingInt(m -> m.types.isEmpty() ? 99 : Math.max(0, Dex.typeIndex(m.types.get(0))));
 				case SIZE -> Comparator.comparingDouble(m -> m.scale);
 				case MARKS -> Comparator.comparingInt(m -> Marks.rank(m.uuid));
@@ -60,6 +62,7 @@ public final class Sorter {
 				case NAME -> m.name.isEmpty() ? "" : m.name.substring(0, 1).toUpperCase(Locale.ROOT);
 				case SHINY -> String.valueOf(shinyRank(m));
 				case SKIN -> skin(m);
+				case FORM -> form(m);
 				case TYPE -> m.types.isEmpty() ? "" : m.types.get(0);
 				case MARKS -> String.valueOf(Marks.rank(m.uuid));
 				default -> null;
@@ -67,7 +70,7 @@ public final class Sorter {
 		}
 
 		public boolean groups() {
-			return this == NAME || this == SHINY || this == SKIN || this == TYPE || this == MARKS;
+			return this == NAME || this == SHINY || this == SKIN || this == FORM || this == TYPE || this == MARKS;
 		}
 	}
 
@@ -87,11 +90,17 @@ public final class Sorter {
 		return best;
 	}
 
-	/** {@code k} up or down; by skin, Pokemon without one stay at the end both ways. */
+	/** The form a Pokemon is sorted by (lower case), "" for the plain form (1.25.1). */
+	public static String form(Mon m) {
+		return m.form().name().toLowerCase(Locale.ROOT);
+	}
+
+	/** {@code k} up or down; by skin or form, Pokemon without one stay at the end both ways. */
 	private static Comparator<Mon> ordered(Key k, boolean down) {
 		Comparator<Mon> c = k.order();
 		if (down) c = c.reversed();
 		if (k == Key.SKIN) c = Comparator.<Mon>comparingInt(m -> skin(m).isEmpty() ? 1 : 0).thenComparing(c);
+		if (k == Key.FORM) c = Comparator.<Mon>comparingInt(m -> form(m).isEmpty() ? 1 : 0).thenComparing(c);
 		return c;
 	}
 

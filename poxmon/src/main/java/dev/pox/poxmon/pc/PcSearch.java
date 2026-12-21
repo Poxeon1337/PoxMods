@@ -55,6 +55,7 @@ public final class PcSearch {
 		for (String t : m.types) hay.append(Dex.typeLabel(t)).append(' ');
 		for (Mon.MoveInfo mv : m.moves) hay.append(mv.name()).append(' ');
 		for (String s : m.skins()) hay.append(s).append(' ');
+		hay.append(m.form().name()).append(' ');
 		if (m.hiddenAbility) hay.append("hidden ");
 		if (m.shiny) hay.append("shiny ");
 		if (dev.pox.poxmon.Config.get().pcMarks) hay.append(Marks.searchText(m.uuid)).append(' ');

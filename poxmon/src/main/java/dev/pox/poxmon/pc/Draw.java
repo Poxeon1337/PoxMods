@@ -93,7 +93,7 @@ public final class Draw {
 
 	/** Height of {@link #details}. */
 	public static int detailsHeight() {
-		return 24 + 9 * 10 + 4 + 10 + 54 + 4 + 10 + 54;
+		return 24 + 10 * 10 + 4 + 10 + 54 + 4 + 10 + 54; // 10 rows since 1.25.1 (Form)
 	}
 
 	/** The full detail block of one Pokemon. */
@@ -107,6 +107,8 @@ public final class Draw {
 		y += 24;
 		SpeciesData.Info info = m.info();
 		kv(g, "Size", String.format(java.util.Locale.ROOT, "%.2f", m.scale), x, y, w, Theme.TEXT);
+		y += 10;
+		kv(g, "Form", m.form().shown(), x, y, w, m.form().plain() ? Theme.TEXT : Theme.ACCENT_LIGHT);
 		y += 10;
 		List<String> skins = m.skins();
 		kv(g, "Skin / variant", skins.isEmpty() ? "None" : String.join(", ", skins), x, y, w, skins.isEmpty() ? Theme.TEXT : Theme.CONFLICT);

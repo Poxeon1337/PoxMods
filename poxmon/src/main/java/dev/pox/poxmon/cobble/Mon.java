@@ -77,15 +77,25 @@ public final class Mon {
 		return mintedNature.isEmpty() ? nature : mintedNature;
 	}
 
-	/** Skins / variants: the aspects that are not plain gender / shiny markers. */
+	/** Skins / variants: the aspects that are not gender / shiny markers and not part of the form (1.25.1). */
 	public List<String> skins() {
 		List<String> l = new ArrayList<>();
+		Set<String> formAspects = form().aspects();
 		for (String a : aspects) {
 			String s = a.toLowerCase(Locale.ROOT);
 			if (s.equals("male") || s.equals("female") || s.equals("shiny") || s.equals("genderless")) continue;
+			if (formAspects.contains(s)) continue;
 			l.add(a);
 		}
 		return l;
+	}
+
+	private Forms.Form form;
+
+	/** The form (Delta, Alola ...; {@link Forms.Form#plain()} for the plain one), see {@link Forms}. */
+	public Forms.Form form() {
+		if (form == null) form = Forms.of(speciesId, aspects);
+		return form;
 	}
 
 	/** Neutered on servers that mark it as an aspect (no such state in plain Cobblemon). */

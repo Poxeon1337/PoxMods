@@ -16,7 +16,7 @@ import java.util.UUID;
  * <p>
  * Whole and in the middle (1.25.0): Cobblemon places every species by hand-set numbers made for its small PC slots, so
  * big Pokemon and many forms stuck out of the square or sat off to one side. Now each model is measured once (its
- * real corners, the same drawing call with the vertices counted instead of drawn, see {@code ImmediateMixin}) and then
+ * real corners, the same drawing call with the vertices counted instead of drawn, see {@code BufferBuilderStorageMixin}) and then
  * scaled and moved so its whole body fills the square and sits in its middle.
  */
 public final class Models {
@@ -131,9 +131,34 @@ public final class Models {
 	private static final Corners CORNERS = new Corners();
 	private static boolean measuring;
 
-	/** While a model is measured: where its vertices go (for {@code ImmediateMixin}); else null. */
-	public static net.minecraft.client.render.VertexConsumer measuring() {
-		return measuring ? CORNERS : null;
+	private static Probe probe;
+
+	/** While a model is measured: the buffer source Cobblemon gets (for {@code BufferBuilderStorageMixin}); else null. */
+	public static net.minecraft.client.render.VertexConsumerProvider.Immediate measuring() {
+		if (!measuring) return null;
+		if (probe == null) probe = new Probe();
+		return probe;
+	}
+
+	/** A buffer source that hands out the corner counter for every layer and draws nothing. */
+	private static final class Probe extends net.minecraft.client.render.VertexConsumerProvider.Immediate {
+		Probe() {
+			super(new net.minecraft.client.util.BufferAllocator(256), new java.util.LinkedHashMap<>());
+		}
+
+		@Override
+		public net.minecraft.client.render.VertexConsumer getBuffer(net.minecraft.client.render.RenderLayer layer) {
+			return CORNERS;
+		}
+
+		@Override
+		public void drawCurrentLayer() {}
+
+		@Override
+		public void draw() {}
+
+		@Override
+		public void draw(net.minecraft.client.render.RenderLayer layer) {}
 	}
 
 	/** Takes the vertices of a model while it is measured: keeps only the smallest and largest x, y, z. */

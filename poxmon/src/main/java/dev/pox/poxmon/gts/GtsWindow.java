@@ -419,7 +419,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 		// shows them instead of the model (button "Stats" in its title bar)
 		int iw = rw >= 330 ? 104 : rw >= 300 ? 84 : 0;
 		int sx = rx + (iw > 0 ? iw + 6 : 0), sw = width - m - sx;
-		int by = top + 26, bh = height - m - by, info = 5 * 11 + 8;
+		int by = top + 26, bh = height - m - by, info = 6 * 11 + 8;
 		EnumMap<Part, int[]> r = new EnumMap<>(Part.class);
 		r.put(Part.TOPBAR, new int[] {m, top, width - 2 * m, 20});
 		r.put(Part.TOOLS, new int[] {lx, by, lw, 24});
@@ -1707,13 +1707,16 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 			left = new String[][] {{l == null ? "Place" : whoLabel, l != null ? who : pm != null ? "Box " + (pm.box() + 1) + ", slot " + (pm.slot() + 1) : "-"}, {"Nature", nat},
 				{"Ability", p.ability() + (p.hidden() ? " (HA)" : "")}, {"Size", String.format(Locale.ROOT, "%.2fx", p.size())},
 				{"Skin", skinName(p.skin())}};
+			dev.pox.poxmon.cobble.Forms.Form form = dev.pox.poxmon.cobble.Forms.of(p.speciesId(), p.aspects());
 			right = new String[][] {{"Held item", p.heldItem().isEmpty() ? "None" : p.heldItem()}, {"Ball", cap(p.ball())},
 				{"Neutered", p.neutered() ? "Yes" : "No"}, {"Gender", p.gender().isEmpty() ? "-" : cap(p.gender())},
+				{"Form", form.shown()}, // 1.25.1 (owner: Delta, Omega, Ultra, Gamma are forms, not skins)
 				{"Labels", p.labels().isEmpty() ? "None" : String.join(", ", p.labels().stream().map(GtsWindow::skinName).toList())}};
-			for (int i = 0; i < 5; i++) {
+			for (int i = 0; i < right.length; i++) {
 				if (ry + i * 11 + 8 > iy + ih - 2) break;
-				Draw.kv(g, left[i][0], left[i][1], c1, ry + i * 11, cw, i == 2 && p.hidden() ? Theme.ACCENT_LIGHT : Theme.TEXT);
-				Draw.kv(g, right[i][0], right[i][1], c2, ry + i * 11, cw, Theme.TEXT);
+				if (i < left.length)
+					Draw.kv(g, left[i][0], left[i][1], c1, ry + i * 11, cw, i == 2 && p.hidden() ? Theme.ACCENT_LIGHT : Theme.TEXT);
+				Draw.kv(g, right[i][0], right[i][1], c2, ry + i * 11, cw, i == 4 && !form.plain() ? Theme.ACCENT_LIGHT : Theme.TEXT);
 			}
 		}
 	}
