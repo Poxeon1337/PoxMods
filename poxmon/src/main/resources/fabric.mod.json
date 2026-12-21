@@ -3,7 +3,7 @@
 	"id": "poxmon",
 	"version": "${version}",
 	"name": "PoxMon",
-	"description": "Everything for Cobblemon in one client mod: its own big PC (glass look, big models and slots), more info in the PC (size, skin, nature, ability, IVs / EVs), a breeding planner for your boxes, checks for the server's daycare pens, and battle helpers (move tooltips, catch rate, opponent and stat panels, damage calculator). Cobblemon is optional: without it PoxMon only shows a hint.",
+	"description": "Everything for Cobblemon in one client mod: its own big PC (glass look, big models and slots), more info in the PC (size, skin, nature, ability, IVs / EVs), sorting, marks and teams for your boxes, and battle helpers (move tooltips, catch rate, opponent and stat panels, damage calculator). Cobblemon is optional: without it PoxMon only shows a hint.",
 	"authors": [
 		"Poxeon"
 	],

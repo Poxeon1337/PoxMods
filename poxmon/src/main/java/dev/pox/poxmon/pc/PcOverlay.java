@@ -2,7 +2,6 @@ package dev.pox.poxmon.pc;
 
 import dev.pox.poxmon.Config;
 import dev.pox.poxmon.PoxMon;
-import dev.pox.poxmon.breed.Breeding;
 import dev.pox.poxmon.cobble.Mon;
 import dev.pox.poxmon.cobble.R;
 import dev.pox.poxmon.ui.Gfx;
@@ -38,7 +37,6 @@ public final class PcOverlay {
 	enum Filter {
 		PERFECT("6 IVs", "All six IVs are 31"),
 		HIDDEN("Hidden ability", "Has its hidden ability"),
-		TARGET("Fits target", "Can be a parent for the breeding planner's target"),
 		BIG("Size 1.2+", "Size 1.20 or bigger"),
 		SMALL("Size 0.8-", "Size 0.80 or smaller"),
 		SKIN("Skin", "Has a skin / variant aspect"),
@@ -55,7 +53,6 @@ public final class PcOverlay {
 			return switch (this) {
 				case PERFECT -> m.perfectCount() == 6;
 				case HIDDEN -> m.hiddenAbility;
-				case TARGET -> Breeding.fitsTarget(m);
 				case BIG -> m.scale >= 1.2f - 1e-4f;
 				case SMALL -> m.scale <= 0.8f + 1e-4f;
 				case SKIN -> !m.skins().isEmpty();
@@ -273,7 +270,6 @@ public final class PcOverlay {
 		int dy = Math.max(2, y0 - 16);
 		int dx = x0;
 		for (Filter f : Filter.values()) {
-			if (f == Filter.TARGET && Config.get().target.species.isEmpty()) continue;
 			int w = Gfx.width(f.label) + 10;
 			int[] p = at(f.name(), dx, dy, w, 14, sw, sh);
 			int x = p[0], y = p[1];

@@ -4,7 +4,6 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import dev.pox.poxmon.Config;
 import dev.pox.poxmon.PoxMon;
-import dev.pox.poxmon.breed.RankedSets;
 import dev.pox.poxmon.cobble.Cobble;
 import dev.pox.poxmon.cobble.Dex;
 import dev.pox.poxmon.cobble.Mon;

@@ -59,6 +59,13 @@ public final class GlassPc extends KScreen {
 	int cell, gap, pcell, stageX, stageY, stageW, stageH, rightX, gridY, gridW, gridH, partyY, ivX, ivW, topY, rightEnd, binX, binW;
 	/** ivBlock: the stats column left of the stage (owner's pick 2026-12-01, draft 13); list: the box list right of the grid. */
 	boolean ivBlock, list;
+	/** partyCol: the party as a column right of the grid with Release under it (1.21.0); else a row under the grid with the bin. */
+	boolean partyCol;
+	int partyX, partyW, partyRowH, relX, relY, relW, relH;
+	/** Sorting or a team swap that is running (real moves, one at a time), or null. */
+	MoveQueue queue;
+	Button teamButton;
+	SortUi.RunPanel runPanel;
 	int listX, listY, listW, listH, listScroll;
 	static final int ROW = 15, HINT = 12;
 
@@ -138,72 +145,133 @@ public final class GlassPc extends KScreen {
 			hudWas = mc.options.hudHidden;
 			mc.options.hudHidden = true;
 		}
-		int m = 10;
+		// 1.21.0 (owner 2026-12-21, design "Main"): the party is a column right of the grid with Release under it, the
+		// box list runs the full height on the right; Sort, Marks and Team sit in the box row. Small windows fall back
+		// step by step: no box list, no values column, finally the party as a row under the grid with the bin.
+		int m = 8;
 		int availH = height - 2 * m, availW = width - 2 * m;
-		int fixedV = 18 + 6 + 16 + 8 + 10 + 16 + 6 + HINT;
 		ivW = 118;
 		listW = 124;
 		cell = 0;
-		for (int pass = 0; pass < 3 && cell == 0; pass++) {
+		for (int pass = 0; pass < 4 && cell == 0; pass++) {
 			list = pass == 0;
 			ivBlock = pass < 2;
+			partyCol = pass < 3;
+			int fixedV = 18 + 6 + 16 + 6 + 4 + HINT + (partyCol ? 0 : 10 + 16);
 			for (int c = 72; c >= 20; c--) {
 				int g = Math.max(3, c / 12), p = Math.round(c * 0.8f);
 				int gh = ROWS * c + (ROWS - 1) * g;
-				if (fixedV + gh + p > availH) continue;
+				if (fixedV + gh + (partyCol ? 0 : p) > availH) continue;
+				if (partyCol && (gh - 22 - 14) / 6 < 18) continue;
 				int sw = Math.max(170, Math.min(280, Math.round(c * 4.0f)));
 				int gw = COLS * c + (COLS - 1) * g;
-				int total = (ivBlock ? ivW : 0) + sw + 14 + gw + (list ? 10 + listW : 0);
+				int pw = partyCol ? Math.max(86, Math.min(150, Math.round(c * 1.8f))) : 0;
+				int total = (ivBlock ? ivW : 0) + sw + 8 + gw + (partyCol ? 8 + pw : 0) + (list ? 8 + listW : 0);
 				if (total > availW) continue;
 				cell = c;
 				gap = g;
 				pcell = p;
 				stageW = sw;
+				partyW = pw;
 				break;
 			}
 		}
 		if (cell == 0) { // very small window: smallest layout, may be cut
 			ivBlock = false;
 			list = false;
+			partyCol = false;
 			cell = 20;
 			gap = 3;
 			pcell = 16;
 			stageW = 150;
+			partyW = 0;
 		}
 		gridW = COLS * cell + (COLS - 1) * gap;
 		gridH = ROWS * cell + (ROWS - 1) * gap;
-		int totalW = (ivBlock ? ivW : 0) + stageW + 14 + gridW + (list ? 10 + listW : 0);
-		int totalH = fixedV + gridH + pcell;
+		int fixedV = 18 + 6 + 16 + 6 + 4 + HINT + (partyCol ? 0 : 10 + 16);
+		int totalW = (ivBlock ? ivW : 0) + stageW + 8 + gridW + (partyCol ? 8 + partyW : 0) + (list ? 8 + listW : 0);
+		int totalH = fixedV + gridH + (partyCol ? 0 : pcell);
 		ivX = Math.max(m, (width - totalW) / 2);
 		stageX = ivX + (ivBlock ? ivW : 0);
 		topY = Math.max(m / 2, (height - totalH) / 2);
 		stageY = topY;
 		stageH = totalH;
-		rightX = stageX + stageW + 14;
-		gridY = topY + 18 + 6 + 16 + 8;
-		partyY = gridY + gridH + 10 + 16;
-		listX = rightX + gridW + 10;
-		listY = gridY;
-		listH = partyY + pcell + HINT + 6 - gridY;
-		rightEnd = list ? listX + listW : rightX + gridW;
+		rightX = stageX + stageW + 8;
+		gridY = topY + 18 + 6 + 16 + 6;
+		partyX = rightX + gridW + 8;
+		int areaEnd = partyCol ? partyX + partyW : rightX + gridW; // toolbar, search and status span the grid (+ party)
+		if (partyCol) {
+			partyY = gridY + 14;
+			partyRowH = (gridH - 22 - 14) / 6;
+			relX = partyX;
+			relW = partyW;
+			relH = 18;
+			relY = gridY + gridH - 18;
+		} else {
+			partyY = gridY + gridH + 10 + 16;
+			partyRowH = pcell;
+		}
+		listX = areaEnd + 8;
+		listY = topY;
+		listH = totalH;
+		rightEnd = list ? listX + listW : areaEnd;
 		if (!list) listW = 0;
 
-		// box row
+		// box row: < box > hits ... Sort Marks Team ; Cobblemon PC and Close go on top of the box list when it is there
 		add(new Button(Icon.ARROW_LEFT, () -> setBox(box - 1)).tip("Previous box  [Left]")).bounds(rightX, topY, 18, 18);
 		add(new Button(Icon.ARROW_RIGHT, () -> setBox(box + 1)).tip("Next box  [Right]")).bounds(rightX + 120, topY, 18, 18);
-		add(new Button(Icon.CLOSE, this::close).tip("Close  [Esc]")).bounds(rightEnd - 18, topY, 18, 18);
+		int tr = areaEnd; // right end of the box row
+		Button close = new Button(Icon.CLOSE, this::close).tip("Close  [Esc]");
 		Button classic = new Button("Cobblemon PC", this::openClassic).withIcon(Icon.EXTERNAL);
 		classic.tip("Cobblemon's own PC screen  [C]");
-		int cw = classic.preferredWidth();
-		add(classic).bounds(rightEnd - 18 - 4 - cw, topY, cw, 18);
-		add(new HitStrip()).bounds(rightX + 144, topY, Math.max(0, rightEnd - 18 - 8 - cw - (rightX + 144)), 18);
+		if (list) {
+			add(close).bounds(listX + listW - 18, topY, 18, 18);
+			int cw = Math.min(classic.preferredWidth(), listW - 22);
+			add(classic).bounds(listX + listW - 18 - 4 - cw, topY, cw, 18);
+		} else {
+			add(close).bounds(tr - 18, topY, 18, 18);
+			Button cl = new Button(Icon.EXTERNAL, this::openClassic).tip("Cobblemon's own PC screen  [C]");
+			add(cl).bounds(tr - 18 - 4 - 18, topY, 18, 18);
+			tr -= 44;
+		}
+		teamButton = new TeamsUi.Drop(TeamsUi::buttonLabel, this::openTeams).tip("Your teams: point at one to see it, Swap with party, New team ...\nHold a Pokemon over it to put it into a team");
+		int tw = Math.max(60, Math.min(124, teamButton.preferredWidth()));
+		Button sort = new Button("Sort", this::openSort).withIcon(Icon.LIST).enabledWhen(() -> !queueRunning());
+		sort.tip("Sort boxes: name, National Dex, level, IVs, type ...\nThe Pokemon really move");
+		Button marks = new Button("Marks", () -> openMarks()).withIcon(Icon.BRUSH);
+		marks.tip("Your marks: names, colours, order");
+		boolean small = tr - (rightX + 144) - (sort.preferredWidth() + 4 + marks.preferredWidth() + 4 + tw) < 70;
+		if (small) {
+			sort = new Button(Icon.LIST, this::openSort).enabledWhen(() -> !queueRunning()).tip("Sort boxes  (the Pokemon really move)");
+			marks = new Button(Icon.BRUSH, () -> openMarks()).tip("Marks: names, colours, order");
+		}
+		boolean showSort = Config.get().pcSort, showMarks = Config.get().pcMarks, showTeams = Config.get().pcTeams;
+		int sw0 = !showSort ? 0 : small ? 18 : sort.preferredWidth(), mw0 = !showMarks ? 0 : small ? 18 : marks.preferredWidth();
+		tw = !showTeams ? 0 : Math.max(54, Math.min(tw, tr - (rightX + 144) - sw0 - mw0 - 8 - 40));
+		int bx = tr;
+		if (showTeams) {
+			bx -= tw;
+			add(teamButton).bounds(bx, topY, tw, 18);
+			bx -= 4;
+		} else teamButton = null;
+		if (showMarks) {
+			bx -= mw0;
+			add(marks).bounds(bx, topY, mw0, 18);
+			bx -= 4;
+		}
+		if (showSort) {
+			bx -= sw0;
+			add(sort).bounds(bx, topY, sw0, 18);
+			bx -= 4;
+		}
+		add(new HitStrip()).bounds(rightX + 144, topY, Math.max(0, bx - (rightX + 144)), 18);
 
 		// search + filters
 		int sy = topY + 24;
-		int fw = Math.min(170, Math.max(90, (rightEnd - rightX) / 3));
-		search = new TextBox(this, PcSearch.query, 30).placeholder("Search: name, nature, ability, move ...");
+		int fw = Math.min(170, Math.max(90, (areaEnd - rightX) / 3));
+		search = new TextBox(this, PcSearch.query, 30).placeholder("Search: name, mark, nature, move ...");
 		search.onChange(s -> PcSearch.query = s);
-		search.tip("Every word must match: name, species, nature, ability,\nmove, held item, type, skin, \"shiny\", \"hidden\"  [Ctrl+F]");
+		search.tip("Every word must match: name, species, mark, nature, ability,\nmove, held item, type, skin, \"shiny\", \"hidden\"  [Ctrl+F]");
 		add(search).bounds(rightX, sy, fw, 16);
 		int fx = rightX + fw + 6;
 		for (PcOverlay.Filter f : PcOverlay.Filter.values()) {
@@ -211,34 +279,55 @@ public final class GlassPc extends KScreen {
 			Button b = new Button(f.label, () -> PcOverlay.active = PcOverlay.active == f ? null : f).activeWhen(() -> PcOverlay.active == f);
 			b.tip(f.tip);
 			int bw = b.preferredWidth();
-			if (fx + bw > rightEnd) break;
+			if (fx + bw > areaEnd) break;
 			add(b).bounds(fx, sy, bw, 16);
 			fx += bw + 4;
 		}
 
-		// grid + party (one component: clicks, drags, scrolling)
-		binX = rightX + 6 * (pcell + gap);
 		// Showdown text (owner 2026-12-03): the selected Pokemon and the whole party
 		Button copy = new Button("Copy", () -> copyMon(selected)).withIcon(Icon.COPY);
 		copy.tip("Copy the selected Pokemon as Showdown text  [Ctrl+C]\n(paste it into PoxBattle's team builder or Showdown)");
 		int cpw = copy.preferredWidth();
 		add(copy).bounds(stageX + stageW - 8 - cpw, stageY + stageH - 8 - 16, cpw, 16);
 		copyButton = copy;
-		Button cparty = new Button("Copy party", this::copyParty).withIcon(Icon.COPY);
+		if (Config.get().pcMarks) add(new MarksRow()).bounds(stageX + 8, stageY + stageH - 8 - 16, Math.max(0, stageW - 16 - cpw - 6), 16);
+		Button cparty = new Button(partyCol ? "" : "Copy party", this::copyParty).withIcon(Icon.COPY);
 		cparty.tip("Copy the whole party as Showdown text");
-		int cpp = cparty.preferredWidth();
-		add(cparty).bounds(rightX + gridW - cpp, partyY - 15, cpp, 12);
-		binW = Math.max(20, Math.min(Math.round(pcell * 1.25f), rightX + gridW - binX));
-		add(new Board()).bounds(rightX, gridY, rightEnd - rightX, partyY + pcell + HINT + 6 - gridY);
+		if (partyCol) add(cparty).bounds(partyX + partyW - 14, gridY, 14, 12);
+		else {
+			int cpp = cparty.preferredWidth();
+			add(cparty).bounds(rightX + gridW - cpp, partyY - 15, cpp, 12);
+		}
+		if (!partyCol) {
+			binX = rightX + 6 * (pcell + gap);
+			binW = Math.max(20, Math.min(Math.round(pcell * 1.25f), rightX + gridW - binX));
+		} else {
+			binX = relX;
+			binW = relW;
+		}
+		// grid + party + box list (one component: clicks, drags, scrolling)
+		add(new Board()).bounds(rightX, topY + 18 + 6 + 16 + 6, rightEnd - rightX, stageY + stageH - (topY + 18 + 6 + 16 + 6));
+		if (partyCol) add(new Button("Release", this::askRelease).withIcon(Icon.TRASH).style(Button.Style.DANGER)
+			.enabledWhen(() -> selected != null && store.canRelease(selected) && !queueRunning())
+			.tip("Release the selected Pokemon (asks once)  [Delete]\nOr drop a held Pokemon here")).bounds(relX, relY, relW, relH);
+		runPanel = null;
+		if (queue != null && queue.running()) {
+			int rw = stageX + stageW - ivX;
+			runPanel = add(new SortUi.RunPanel(this));
+			runPanel.bounds(ivX, stageY + stageH - 42, rw, 42);
+			runPanel.build();
+		}
 	}
 
-	/** The bin right of the party: drop a Pokemon here to release it (asks once). */
+	/** The bin right of the party row, or the Release button under the party column: drop a Pokemon here to release it (asks once). */
 	boolean overBin(double mx, double my) {
+		if (partyCol) return mx >= relX && mx < relX + relW && my >= relY && my < relY + relH;
 		return mx >= binX && mx < binX + binW && my >= partyY && my < partyY + pcell;
 	}
 
 	/** Middle of the bin (for the bench). */
 	public double[] binCenter() {
+		if (partyCol) return new double[] {relX + relW / 2.0, relY + relH / 2.0};
 		return new double[] {binX + binW / 2.0, partyY + pcell / 2.0};
 	}
 
@@ -277,11 +366,15 @@ public final class GlassPc extends KScreen {
 
 	// ------------------------------------------------------------------ places
 
-	/** Top-left of a place on screen. */
+	/** A place on screen: x, y, the model square's size, and the width / height it reacts to (a party row is wider). */
 	public int[] place(Pos p) {
-		if (p.party()) return new int[] {rightX + p.slot() * (pcell + gap), partyY, pcell};
+		if (p.party() && partyCol) {
+			int y = partyY + p.slot() * partyRowH, s = partyRowH - 2;
+			return new int[] {partyX + 4, y, s, partyW - 8, partyRowH - 2};
+		}
+		if (p.party()) return new int[] {rightX + p.slot() * (pcell + gap), partyY, pcell, pcell, pcell};
 		int c = p.slot() % COLS, r = p.slot() / COLS;
-		return new int[] {rightX + c * (cell + gap), gridY + r * (cell + gap), cell};
+		return new int[] {rightX + c * (cell + gap), gridY + r * (cell + gap), cell, cell, cell};
 	}
 
 	/** The place under the mouse (open box or party), or null. */
@@ -289,11 +382,11 @@ public final class GlassPc extends KScreen {
 		int n = store.boxSize(box);
 		for (int i = 0; i < n && i < COLS * ROWS; i++) {
 			int[] q = place(new Pos(box, i));
-			if (mx >= q[0] && mx < q[0] + q[2] && my >= q[1] && my < q[1] + q[2]) return new Pos(box, i);
+			if (mx >= q[0] && mx < q[0] + q[3] && my >= q[1] && my < q[1] + q[4]) return new Pos(box, i);
 		}
 		for (int i = 0; i < store.partySize(); i++) {
 			int[] q = place(new Pos(PcStore.PARTY, i));
-			if (mx >= q[0] && mx < q[0] + q[2] && my >= q[1] && my < q[1] + q[2]) return new Pos(PcStore.PARTY, i);
+			if (mx >= q[0] && mx < q[0] + q[3] && my >= q[1] && my < q[1] + q[4]) return new Pos(PcStore.PARTY, i);
 		}
 		return null;
 	}
@@ -320,6 +413,11 @@ public final class GlassPc extends KScreen {
 	void drop(Pos to) {
 		Pos from = held;
 		if (from == null) return;
+		if (queueRunning()) {
+			say("Wait until the sorting is done (or stop it)", true);
+			cancel();
+			return;
+		}
 		if (to.equals(from)) {
 			cancel();
 			return;
@@ -354,6 +452,10 @@ public final class GlassPc extends KScreen {
 	/** Shift-click: PC to the party, party to the open box. */
 	public void quick(Pos p) {
 		if (store.at(p) == null) return;
+		if (queueRunning()) {
+			say("Wait until the sorting is done (or stop it)", true);
+			return;
+		}
 		Pos to = p.party() ? store.freeIn(box) : store.freeParty();
 		if (to == null) {
 			say(p.party() ? "This box is full" : "The party is full", true);
@@ -378,6 +480,10 @@ public final class GlassPc extends KScreen {
 		Pos p = selected;
 		Mon m = monAt(p);
 		if (p == null || m == null || !store.canRelease(p)) return;
+		if (queueRunning()) {
+			say("Wait until the sorting is done (or stop it)", true);
+			return;
+		}
 		cancel();
 		openPopup(Dialogs.confirm("Release " + m.name, "This cannot be undone.",
 			m.name + " (Lv. " + m.level + ", " + m.where() + ") leaves for good.", "Release", () -> {
@@ -444,7 +550,61 @@ public final class GlassPc extends KScreen {
 			if (o == null || !heldId.equals(PcStore.uuid(o))) cancel(); // the server moved it (e.g. another screen)
 		}
 		if (selected != null && store.at(selected) == null) selected = null;
+		stepQueue();
+		long now = System.currentTimeMillis();
+		if (now - teamsSeenAt > 3000 && !Teams.all().isEmpty()) { // last-seen details of team members (shown when one goes missing)
+			teamsSeenAt = now;
+			Teams.remember(store.where(), this::monAt);
+		}
 		store.busy();
+	}
+
+	private long teamsSeenAt;
+
+	// ------------------------------------------------------------------ sorting, marks, teams
+
+	public boolean queueRunning() {
+		return queue != null && queue.running();
+	}
+
+	/** Starts real moves (sorting, a team swap); the bar with Pause / Stop shows until they are done. */
+	public void startQueue(MoveQueue q) {
+		if (queueRunning()) return;
+		cancel();
+		queue = q;
+		rebuild();
+	}
+
+	void stepQueue() {
+		if (queue == null) return;
+		boolean was = queue.running();
+		queue.step(this);
+		if (was && !queue.running()) {
+			if (queue.stopped) say(queue.title + ": stopped after " + queue.moves + " moves, nothing lost", false);
+			queue = null;
+			rebuild();
+		}
+	}
+
+	public void openSort() {
+		if (queueRunning()) return;
+		cancel();
+		openPopup(new SortUi.SortPopup(this));
+	}
+
+	public void openMarks() {
+		Mon m = selected == null ? null : monAt(selected);
+		openPopup(new MarksUi.MarksWindow(this, m == null ? null : m.uuid, m == null ? null : m.name, null, false));
+	}
+
+	public void openTeams() {
+		openPopup(new TeamsUi.TeamMenu(this, null));
+	}
+
+	/** The Team button's label changed (other team picked): the toolbar is laid out again. */
+	void teamLabelChanged() {
+		int keep = popups.size();
+		if (keep == 0) rebuild();
 	}
 
 	@Override
@@ -495,31 +655,53 @@ public final class GlassPc extends KScreen {
 		// box label (on a dark backing, like every text here)
 		Gfx.fill(g, rightX + 20, topY, 98, 18, BACKING);
 		String label = store.boxName(box);
-		Gfx.textCentered(g, Gfx.trim(label, 92), rightX + 69, topY + 2, Theme.WHITE);
+		Gfx.textCentered(g, Gfx.trim(label, 92), rightX + 69, topY + 1, Theme.WHITE);
 		int filled = 0, n = store.boxSize(box);
 		for (int i = 0; i < n; i++) if (store.at(new Pos(box, i)) != null) filled++;
-		Gfx.textCentered(g, (box + 1) + " / " + store.boxes() + "  ·  " + filled + "/" + n, rightX + 69, topY + 11, Theme.TEXT_MUTED);
+		TeamsUi.small(g, (box + 1) + " / " + store.boxes() + "  ·  " + filled + "/" + n + " · " + Math.round(100f * filled / Math.max(1, n)) + " %",
+			rightX + 69 - (int) (Gfx.width((box + 1) + " / " + store.boxes() + "  ·  " + filled + "/" + n + " · " + Math.round(100f * filled / Math.max(1, n)) + " %") * 0.375f),
+			topY + 11, Theme.TEXT_DIM, 96);
 
 		// cells
 		for (int i = 0; i < n && i < COLS * ROWS; i++) cell(g, new Pos(box, i), delta);
-		// the party on its own dark panel
-		Gfx.fill(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, BACKING);
-		Gfx.outline(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, FRAME);
-		Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), rightX, partyY - 12, 6 * pcell + 5 * gap - 70, Theme.TEXT_DIM);
-		if (copyButton != null) copyButton.visible = selected != null && store.at(selected) != null;
-		bin(g, held != null && overBin(mx, my));
-		for (int i = 0; i < store.partySize(); i++) cell(g, new Pos(PcStore.PARTY, i), delta);
+		if (copyButton != null) copyButton.visible = selected != null && store.at(selected) != null && runPanel == null;
+		int nx = rightX, nw = gridW, ny;
+		if (partyCol) { // the party as a column on its own dark panel, Release under it
+			int ph = relY - 4 - gridY;
+			Gfx.fill(g, partyX, gridY, partyW, ph, BACKING);
+			Gfx.outline(g, partyX, gridY, partyW, ph, FRAME);
+			Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), partyX + 4, gridY + 2, partyW - 8 - 16, Theme.TEXT_DIM);
+			if (held != null && overBin(mx, my)) Gfx.outline(g, relX - 1, relY - 1, relW + 2, relH + 2, Theme.WHITE);
+			for (int i = 0; i < store.partySize(); i++) cell(g, new Pos(PcStore.PARTY, i), delta);
+			nw = partyX + partyW - rightX;
+			ny = gridY + gridH + 4;
+		} else { // the party as a row on its own dark panel
+			Gfx.fill(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, BACKING);
+			Gfx.outline(g, rightX - 6, partyY - 16, gridW + 12, pcell + 22 + HINT, FRAME);
+			Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), rightX, partyY - 12, 6 * pcell + 5 * gap - 70, Theme.TEXT_DIM);
+			bin(g, held != null && overBin(mx, my));
+			for (int i = 0; i < store.partySize(); i++) cell(g, new Pos(PcStore.PARTY, i), delta);
+			ny = partyY + pcell + 3;
+		}
+		stepQueue();
+		// holding a Pokemon over the Team button opens the team list (then point at a team, click a place)
+		if (held != null && teamButton != null && popups.isEmpty() && teamButton.over(mx, my)) {
+			if (teamHoverSince == 0) teamHoverSince = System.currentTimeMillis();
+			else if (System.currentTimeMillis() - teamHoverSince > 350) {
+				teamHoverSince = 0;
+				openTeams();
+			}
+		} else teamHoverSince = 0;
 
-		// one line under the party: what is going on, or what the mouse does
-		int nx = rightX, nw = gridW, ny = partyY + pcell + 3;
+		// one line under the grid: what is going on, or what the mouse does
 		long age = System.currentTimeMillis() - noteAt;
 		if (store.busy()) Gfx.text(g, "Moving ...", nx, ny, Theme.TEXT_DIM);
 		else if (!note.isEmpty() && age < 3500) {
 			int a = age > 3000 ? (int) (255 * (3500 - age) / 500f) : 255;
 			int col = (noteWarn ? Theme.CONFLICT : Theme.TEXT_DIM) & 0xFFFFFF | (Math.max(8, a) << 24);
 			Gfx.text(g, Gfx.trim(note, nw), nx, ny, col);
-		} else Gfx.text(g, Gfx.trim(held != null ? "Click a place, a box in the list or the bin  ·  Esc: put back"
-			: "Click: pick up  ·  Shift-click: send  ·  Scroll: change box", nw), nx, ny, Theme.TEXT_MUTED);
+		} else Gfx.text(g, Gfx.trim(held != null ? "Click a place, a box in the list, the Team button or Release  ·  Esc: put back"
+			: "Click: pick up  ·  Shift-click: send  ·  Right click: marks  ·  Scroll: change box", nw), nx, ny, Theme.TEXT_MUTED);
 
 		Mon shown = hover != null ? monAt(hover) : null;
 		if (shown == null && held != null) shown = monAt(held);
@@ -529,8 +711,31 @@ public final class GlassPc extends KScreen {
 		if (ivBlock) values(g, shown);
 	}
 
+	private long teamHoverSince;
+
+	@Override
+	public void render(DrawContext g, int mx, int my, float delta) {
+		super.render(g, mx, my, delta);
+		if (held != null && !popups.isEmpty()) ghost(g, mx, my, delta); // e.g. while choosing a team place
+	}
+
+	@Override
+	public boolean mouseReleased(double mx, double my, int button) {
+		if (button == 0 && held != null && pressAt != null && dragged && !popups.isEmpty()
+			&& popups.get(popups.size() - 1) instanceof TeamsUi.TeamMenu tm) { // dragged onto the Team button, let go over a place
+			pressAt = null;
+			if (!tm.dropHeld(mx, my) && !tm.over(mx, my)) cancel();
+			return true;
+		}
+		return super.mouseReleased(mx, my, button);
+	}
+
 	@Override
 	protected void renderOverlay(DrawContext g, int mx, int my, float delta) {
+		ghost(g, mx, my, delta);
+	}
+
+	private void ghost(DrawContext g, int mx, int my, float delta) {
 		if (held == null) return;
 		Object o = store.at(held);
 		if (o == null) return;
@@ -550,6 +755,19 @@ public final class GlassPc extends KScreen {
 		boolean over = hover != null && hover.equals(p);
 		int bg = o == null ? CELL_EMPTY : CELL_FULL;
 		if (over) bg = held != null && !isHeld ? CELL_TARGET : CELL_HOVER;
+		if (q[3] > s) { // a party row: name and level right of the model
+			if (over || selected != null && selected.equals(p)) Gfx.fill(g, x - 2, y, q[3] + 4, q[4], over ? bg : 0x401B3A6F);
+			Mon pm = o == null ? null : monAt(p);
+			int tx = x + s + 4, tw = q[3] - s - 4;
+			if (pm != null) {
+				var mm = g.getMatrices();
+				mm.push();
+				mm.translate(0, 0, 120);
+				Gfx.text(g, Gfx.trim(pm.name, tw), tx, y + Math.max(1, s / 2 - 9), pm.shiny ? Theme.CONFLICT : Theme.TEXT);
+				TeamsUi.small(g, "Lv " + pm.level + (pm.heldItem.isEmpty() ? "" : " · " + pm.heldItem), tx, y + Math.max(10, s / 2 + 1), Theme.TEXT_DIM, tw);
+				mm.pop();
+			} else TeamsUi.small(g, "empty", tx, y + s / 2 - 3, Theme.TEXT_MUTED, tw);
+		}
 		Gfx.fill(g, x, y, s, s, bg);
 		Gfx.outline(g, x, y, s, s, FRAME);
 		if (o == null) return;
@@ -560,11 +778,13 @@ public final class GlassPc extends KScreen {
 		ms.translate(0, 0, 120);
 		if (isHeld) Gfx.fill(g, x, y, s, s, 0x60000000);
 		else if (faded(m)) Gfx.fill(g, x, y, s, s, FADE);
-		else if (Config.get().pcBadges && m != null) badges(g, m, x, y, s);
-		Marks.Mark mk = Config.get().pcMarks && m != null ? Marks.get(m.uuid) : null;
-		if (mk != null && Marks.color(mk) != 0) Gfx.fill(g, x + 1, y + 1, Math.max(2, s / 20), s - 2, Marks.color(mk));
+		else if (Config.get().pcBadges && m != null && q[3] == s) badges(g, m, x, y, s); // not in the party column (name and level stand beside it)
+		if (Config.get().pcMarks) MarksUi.stripes(g, m, x, y, s);
+		// a search naming a mark lights its Pokemon in the mark's colour (1.21.0)
+		int sc = m != null && PcSearch.active() && Config.get().pcMarks ? Marks.searchColor(m.uuid, PcSearch.query) : 0;
+		if (sc != 0 && !faded(m)) Gfx.fill(g, x + 1, y + 1, s - 2, s - 2, sc & 0xFFFFFF | 0x30000000);
 		if (selected != null && selected.equals(p) && !isHeld) Gfx.outline(g, x, y, s, s, Theme.ACCENT_LIGHT);
-		else if (m != null && PcSearch.active() && PcSearch.matches(m)) Gfx.outline(g, x, y, s, s, Theme.CONFLICT);
+		else if (m != null && PcSearch.active() && PcSearch.matches(m)) Gfx.outline(g, x, y, s, s, sc != 0 ? sc : Theme.CONFLICT);
 		ms.pop();
 	}
 
@@ -595,71 +815,11 @@ public final class GlassPc extends KScreen {
 	}
 
 	static String markText(Mon m) {
-		Marks.Mark mk = Marks.get(m.uuid);
-		if (mk == null) return "None (right click)";
-		String c = mk.color >= 0 && mk.color < Marks.NAMES.length ? Marks.NAMES[mk.color] : "";
-		String n = mk.note == null ? "" : mk.note;
-		return c.isEmpty() ? n : n.isEmpty() ? c : c + " · " + n;
-	}
-
-	/** Right click on a Pokemon: a colour and a short note for it. */
-	final class MarkPopup extends dev.pox.poxmon.ui.Popup {
-		final Pos pos;
-		final java.util.UUID id;
-		int color;
-		TextBox note;
-
-		MarkPopup(Pos p) {
-			super("Mark " + monAt(p).name);
-			pos = p;
-			id = PcStore.uuid(store.at(p));
-			Marks.Mark mk = Marks.get(id);
-			color = mk == null ? -1 : mk.color;
-			closeOnOutside = true;
-			titleIcon = Icon.EDIT;
-			onEnter = this::done;
-		}
-
-		@Override
-		protected void build(int sw, int sh) {
-			int w = 236, h = 110;
-			center(sw, sh, w, h);
-			int cy = contentY() + 4, bx = x + 8;
-			for (int i = -1; i < Marks.NAMES.length; i++) {
-				final int c = i;
-				String lab = i < 0 ? "None" : Marks.NAMES[i].substring(0, 1);
-				Button b = new Button(lab, () -> color = c).activeWhen(() -> color == c);
-				b.tip(i < 0 ? "No colour" : Marks.NAMES[i]);
-				int bw = i < 0 ? 36 : 22;
-				add(b).bounds(bx, cy, bw, 16);
-				bx += bw + 4;
-			}
-			Marks.Mark mk = Marks.get(id);
-			note = add(new TextBox(GlassPc.this, mk == null ? "" : mk.note, 40).placeholder("Note, e.g. sell / breeding / raid"));
-			note.onEnter = this::done;
-			note.bounds(x + 8, cy + 22, w - 16, 16);
-			add(new Button("Clear", () -> {
-				Marks.set(id, -1, "");
-				close();
-			})).bounds(x + 8, y + h - 24, 50, 18);
-			add(new Button("Done", this::done).withIcon(Icon.CHECK)).bounds(x + w - 8 - 60, y + h - 24, 60, 18);
-			GlassPc.this.focusText(note);
-		}
-
-		@Override
-		public void render(DrawContext g, int mx, int my, float delta) {
-			super.render(g, mx, my, delta);
-			int cy = contentY() + 4, bx = x + 8 + 40;
-			for (int i = 0; i < Marks.COLORS.length; i++) {
-				Gfx.fill(g, bx + 2, cy + 13, 18, 2, Marks.COLORS[i]);
-				bx += 26;
-			}
-		}
-
-		void done() {
-			Marks.set(id, color, note.text());
-			close();
-		}
+		List<Marks.Tag> l = Marks.of(m.uuid);
+		if (l.isEmpty()) return "None (right click)";
+		StringBuilder b = new StringBuilder();
+		for (Marks.Tag t : l) b.append(b.length() == 0 ? "" : ", ").append(t.name);
+		return b.toString();
 	}
 
 	// ------------------------------------------------------------------ box list
@@ -683,12 +843,17 @@ public final class GlassPc extends KScreen {
 		}
 	}
 
+	/** The list starts under Cobblemon PC / Close (1.21.0: the list runs the full height). */
+	private int listHeadY() {
+		return listY + 22;
+	}
+
 	private int rowsTop() {
-		return listY + 16;
+		return listHeadY() + 16;
 	}
 
 	private int rowsH() {
-		return listH - 16 - 4;
+		return listY + listH - 4 - rowsTop();
 	}
 
 	/** The box under the mouse in the list, or -1. */
@@ -714,9 +879,15 @@ public final class GlassPc extends KScreen {
 
 	private void boxList(DrawContext g, int mx, int my) {
 		refreshFills();
-		Gfx.fill(g, listX, listY, listW, listH, BACKING);
-		Gfx.outline(g, listX, listY, listW, listH, FRAME);
-		Draw.header(g, "BOXES", String.valueOf(store.boxes()), listX + 6, listY + 4, listW - 12, Theme.TEXT_DIM);
+		int hy = listHeadY();
+		Gfx.fill(g, listX, hy, listW, listY + listH - hy, BACKING);
+		Gfx.outline(g, listX, hy, listW, listY + listH - hy, FRAME);
+		int all = 0, places = 0;
+		for (int b = 0; b < fills.length; b++) {
+			all += fills[b];
+			places += store.boxSize(b);
+		}
+		Draw.header(g, "BOXES " + store.boxes(), (places == 0 ? 0 : Math.round(100f * all / places)) + " % full", listX + 6, hy + 4, listW - 12, Theme.TEXT_DIM);
 		int top = rowsTop(), h = rowsH(), n = store.boxes();
 		if (shownBox != box) { // keep the open box in view (only when it changes, so the wheel stays free)
 			shownBox = box;
@@ -747,8 +918,8 @@ public final class GlassPc extends KScreen {
 			int nx = x + 2 + Gfx.width(String.valueOf(n)) + 5;
 			Gfx.text(g, Gfx.trim(names[b], right - 4 - nx), nx, y + 2, b == box ? Theme.WHITE : Theme.TEXT);
 			int size = Math.max(1, store.boxSize(b));
-			Gfx.fill(g, x + 2, y + ROW - 3, w - 4, 1, 0x18FFFFFF);
-			Gfx.fill(g, x + 2, y + ROW - 3, (w - 4) * fills[b] / size, 1, fills[b] >= size ? Theme.GOOD : Theme.ACCENT);
+			Gfx.fill(g, x + 2, y + ROW - 4, w - 4, 2, 0x18FFFFFF);
+			Gfx.fill(g, x + 2, y + ROW - 4, (w - 4) * fills[b] / size, 2, fills[b] >= size ? Theme.GOOD : fills[b] * 5 >= size * 4 ? Theme.ACCENT : Theme.LINE_A);
 		}
 		g.disableScissor();
 	}
@@ -793,7 +964,8 @@ public final class GlassPc extends KScreen {
 
 	/** The stage: big model, name, types, details, moves (and IVs / EVs when the side block has no room). */
 	private void stage(DrawContext g, Mon m, Object raw, float delta) {
-		int x = stageX + 8, w = stageW - 16, top = stageY + 8, bottom = stageY + stageH - 8 - 20;
+		Mon better = m == null ? null : PcSearch.betterCopy(m);
+		int x = stageX + 8, w = stageW - 16, top = stageY + 8, bottom = stageY + stageH - 8 - 20 - (better != null ? 12 : 0);
 		if (m == null) {
 			Gfx.textCentered(g, "Point at a Pokemon", stageX + stageW / 2, stageY + stageH / 2 - 4, Theme.TEXT_MUTED);
 			return;
@@ -843,8 +1015,8 @@ public final class GlassPc extends KScreen {
 			if (i == 0 && (m.scale >= 1.2f || m.scale <= 0.8f)) vc = Theme.CONFLICT;
 			if (i == 3 && m.mintedNature.isEmpty() || i == 8) vc = Theme.TEXT_MUTED;
 			if (i == 9) {
-				Marks.Mark mk = Marks.get(m.uuid);
-				vc = mk == null ? Theme.TEXT_MUTED : Marks.color(mk) != 0 ? Marks.color(mk) : Theme.TEXT;
+				List<Marks.Tag> mk = Marks.of(m.uuid);
+				vc = mk.isEmpty() ? Theme.TEXT_MUTED : mk.get(0).color;
 			}
 			Draw.kv(g, rows[i][0], rows[i][1], x + c * (colW + 10), y + r * 10, colW, vc);
 		}
@@ -866,8 +1038,7 @@ public final class GlassPc extends KScreen {
 				move(g, mv, bx, by, mw);
 			}
 		}
-		Mon better = PcSearch.betterCopy(m);
-		if (better != null) Gfx.text(g, Gfx.trim("Clean-up: better copy in " + better.where(), w - 70), x, stageY + stageH - 8 - 12, Theme.CONFLICT);
+		if (better != null) Gfx.text(g, Gfx.trim("Clean-up: better copy in " + better.where(), w), x, stageY + stageH - 8 - 16 - 12, Theme.CONFLICT);
 		mx.pop();
 	}
 
@@ -917,6 +1088,15 @@ public final class GlassPc extends KScreen {
 		@Override
 		public void render(DrawContext g, int mx, int my, float delta) {}
 
+		/** Grid, party, bin and the box list's rows; not the search row above the grid. */
+		@Override
+		public boolean over(double mx, double my) {
+			if (!visible) return false;
+			if (listRowAt(mx, my) >= 0 || list && mx >= listX && mx < listX + listW && my >= rowsTop() && my < listY + listH) return true;
+			if (partyCol && overBin(mx, my)) return false; // the Release button
+			return mx >= rightX && mx < (list ? listX : rightEnd) && my >= gridY && my < stageY + stageH;
+		}
+
 		@Override
 		public boolean click(double mx, double my, int button) {
 			Pos p = placeAt(mx, my);
@@ -932,7 +1112,7 @@ public final class GlassPc extends KScreen {
 			}
 			if (button == 1) {
 				if (GlassPc.this.held != null) cancel();
-				else if (p != null && store.at(p) != null && Config.get().pcMarks) openPopup(new MarkPopup(p));
+				else if (p != null && store.at(p) != null && Config.get().pcMarks) openPopup(new MarksUi.MarkPopup(GlassPc.this, PcStore.uuid(store.at(p)), monAt(p).name));
 				return true;
 			}
 			if (button != 0) return false;
@@ -988,6 +1168,78 @@ public final class GlassPc extends KScreen {
 			}
 			setBox(box + (amount < 0 ? 1 : -1));
 			return true;
+		}
+	}
+
+	/** The selected Pokemon's marks as chips under the stage, and "+ Mark" (1.21.0). */
+	final class MarksRow extends Comp {
+		private final java.util.List<int[]> chips = new java.util.ArrayList<>();
+
+		Mon target() {
+			Pos p = GlassPc.this.held != null ? GlassPc.this.held : selected;
+			return p == null ? null : monAt(p);
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			chips.clear();
+			Mon m = target();
+			if (m == null || m.uuid == null || runPanel != null) return; // the bar of a running sort lies over it
+			var mm = g.getMatrices();
+			mm.push();
+			mm.translate(0, 0, 130);
+			int cx = x;
+			java.util.List<Marks.Tag> tags = Marks.of(m.uuid);
+			int aw = Gfx.width("+ Mark") + 8;
+			for (int i = 0; i < tags.size(); i++) {
+				Marks.Tag t = tags.get(i);
+				int cw = Gfx.width(t.name) + 12;
+				int rest = tags.size() - i - 1, moreW = rest > 0 ? Gfx.width("+" + rest) + 8 + 3 : 0;
+				if (cx + cw + moreW > x + w - aw - 3) { // the rest as "+N" (all names stand in the Mark row above)
+					String more = "+" + (tags.size() - i);
+					int mw = Gfx.width(more) + 8;
+					Gfx.fill(g, cx, y, mw, h, BACKING);
+					Gfx.outline(g, cx, y, mw, h, FRAME);
+					Gfx.text(g, more, cx + 4, y + 4, Theme.TEXT_DIM);
+					chips.add(new int[] {cx, mw});
+					cx += mw + 3;
+					break;
+				}
+				boolean ov = mx >= cx && mx < cx + cw && my >= y && my < y + h;
+				Gfx.fill(g, cx, y, cw, h, ov ? 0xE0272B32 : BACKING);
+				Gfx.outline(g, cx, y, cw, h, t.color);
+				Gfx.fill(g, cx + 3, y + 5, 4, 6, t.color);
+				Gfx.text(g, t.name, cx + 9, y + 4, Theme.TEXT);
+				chips.add(new int[] {cx, cw});
+				cx += cw + 3;
+			}
+			boolean ov = mx >= cx && mx < cx + aw && my >= y && my < y + h;
+			Gfx.fill(g, cx, y, aw, h, ov ? 0xE0272B32 : BACKING);
+			Gfx.outline(g, cx, y, aw, h, ov ? Theme.ACCENT : FRAME);
+			Gfx.text(g, "+ Mark", cx + 4, y + 4, ov ? Theme.WHITE : Theme.TEXT_DIM);
+			chips.add(new int[] {cx, aw});
+			mm.pop();
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			Mon m = target();
+			if (m == null || m.uuid == null) return false;
+			for (int[] c : chips) if (mx >= c[0] && mx < c[0] + c[1]) {
+				openPopup(new MarksUi.MarkPopup(GlassPc.this, m.uuid, m.name));
+				return true;
+			}
+			return false;
+		}
+
+		@Override
+		public boolean interactive() {
+			return !chips.isEmpty();
+		}
+
+		@Override
+		public String tooltipAt(double mx, double my) {
+			return chips.isEmpty() ? null : "Marks of the selected Pokemon: click to change  (also: right click a Pokemon)";
 		}
 	}
 
@@ -1067,6 +1319,17 @@ public final class GlassPc extends KScreen {
 	}
 
 	public static int benchStripW = -1;
+
+	/** Bench: the popup on top, or null. */
+	public Popup benchTop() {
+		return popups.isEmpty() ? null : popups.get(popups.size() - 1);
+	}
+
+	/** Bench: picks a Pokemon up (as a click would). */
+	public void benchHold(Pos p) {
+		cancel();
+		pick(p);
+	}
 
 	/** Bench: what the hit strip shows; opens the drop-down when there is one. */
 	public String benchHits(boolean open) {

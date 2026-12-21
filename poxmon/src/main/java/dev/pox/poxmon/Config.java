@@ -22,13 +22,7 @@ public final class Config {
 	public boolean pcHighlightBar = true;
 	public boolean pcMoves = true;
 
-	// breeding
-	public boolean leaveOutNeutered = true;
-	/** The planner's target, kept between sessions. */
-	public Target target = new Target();
-
-	// daycare
-	public boolean daycarePanel = true;
+	// (1.21.0: breeding planner, its target and the daycare panel are gone - owner 2026-12-21)
 
 	// battle
 	public boolean moveTooltips = true;
@@ -47,8 +41,12 @@ public final class Config {
 	public boolean spawnAlertSound = true;
 	/** Species ids for the spawn alert. */
 	public java.util.List<String> watchList = new java.util.ArrayList<>();
-	/** Marks in the PC (colour + note per Pokemon) shown and searchable. */
+	/** Marks in the PC (own names and colours, several per Pokemon) shown and searchable. */
 	public boolean pcMarks = true;
+	/** Sort button in PoxMon's PC (1.21.0). */
+	public boolean pcSort = true;
+	/** Teams in PoxMon's PC (1.21.0). */
+	public boolean pcTeams = true;
 	/**
 	 * Own places of PoxMon's buttons on Cobblemon's PC (owner 2026-12-11, "Move buttons in PC"): key = filter name or
 	 * "search", value = {dx, dy} from the PC's top left corner. Missing = the normal place.
@@ -97,15 +95,6 @@ public final class Config {
 	public boolean uiSounds = true;
 	public boolean hoverSounds = true;
 
-	/** Breeding target. species: Cobblemon id like "cobblemon:eevee"; empty fields mean "any". */
-	public static final class Target {
-		public String species = "";
-		public String nature = "";
-		public boolean hiddenAbility = false;
-		/** Per stat (HP, Atk, Def, SpA, SpD, Spe): true = wants 31. */
-		public boolean[] perfect = {true, true, true, true, true, true};
-	}
-
 	public static Config get() {
 		return instance;
 	}
@@ -122,8 +111,6 @@ public final class Config {
 			PoxMon.LOG.warn("PoxMon: could not read {}: {}", f, e.toString());
 		}
 		if (instance == null) instance = new Config();
-		if (instance.target == null) instance.target = new Target();
-		if (instance.target.perfect == null || instance.target.perfect.length != 6) instance.target.perfect = new boolean[] {true, true, true, true, true, true};
 	}
 
 	public void save() {

@@ -13,7 +13,7 @@ import java.util.List;
 
 /** Shown instead of everything else when Cobblemon is not installed. */
 public final class HintScreen extends Base {
-	private static final String TEXT = "PoxMon adds PC info, a breeding planner, daycare checks and battle helpers for Cobblemon. "
+	private static final String TEXT = "PoxMon adds its own PC, GTS look, raid and battle helpers for Cobblemon. "
 		+ "Without Cobblemon there is nothing to show. Install Cobblemon 1.8 or newer for Fabric 1.21.1, then restart.";
 	private int px, py, pw, ph;
 

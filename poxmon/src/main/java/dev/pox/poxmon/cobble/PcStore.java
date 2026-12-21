@@ -169,6 +169,23 @@ public final class PcStore {
 		return null;
 	}
 
+	/** Where every Pokemon is right now (PC and party), read in one pass (1.21.0: sorting and team swaps check it often). */
+	public java.util.Map<UUID, Pos> where() {
+		java.util.Map<UUID, Pos> m = new java.util.HashMap<>();
+		if (R.call(pc, "getBoxes") instanceof List<?> boxes) for (int b = 0; b < boxes.size(); b++) {
+			if (!(R.call(boxes.get(b), "getSlots") instanceof List<?> s)) continue;
+			for (int i = 0; i < s.size(); i++) {
+				UUID u = uuid(s.get(i));
+				if (u != null) m.put(u, new Pos(b, i));
+			}
+		}
+		if (R.call(party, "getSlots") instanceof List<?> l) for (int i = 0; i < l.size(); i++) {
+			UUID u = uuid(l.get(i));
+			if (u != null) m.put(u, new Pos(PARTY, i));
+		}
+		return m;
+	}
+
 	/** Party members may be released only while another stays (Cobblemon's own rule). */
 	public boolean canRelease(Pos p) {
 		return at(p) != null && (!p.party() || partyCount() > 1);

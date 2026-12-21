@@ -1,9 +1,7 @@
 package dev.pox.poxmon;
 
 import dev.pox.poxmon.battle.BattleHelp;
-import dev.pox.poxmon.breed.PlannerScreen;
 import dev.pox.poxmon.cobble.Cobble;
-import dev.pox.poxmon.daycare.Daycare;
 import dev.pox.poxmon.pc.PcOverlay;
 import dev.pox.poxmon.ui.UiSettings;
 import net.fabricmc.api.ClientModInitializer;
@@ -25,7 +23,7 @@ public final class PoxMon implements ClientModInitializer {
 	public static final String MOD_ID = "poxmon";
 	public static final Logger LOG = LoggerFactory.getLogger("PoxMon");
 
-	public static KeyBinding plannerKey, calcKey, panelKey, raidKey, researchKey, researchNextKey;
+	public static KeyBinding calcKey, panelKey, raidKey, researchKey, researchNextKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -37,8 +35,6 @@ public final class PoxMon implements ClientModInitializer {
 			LOG.info("PoxMon: Cobblemon is not installed; only the hint is shown");
 			return;
 		}
-		plannerKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.planner", InputUtil.Type.KEYSYM,
-			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		calcKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.calc", InputUtil.Type.KEYSYM,
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		panelKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.pcpanel", InputUtil.Type.KEYSYM,
@@ -57,7 +53,6 @@ public final class PoxMon implements ClientModInitializer {
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(mc -> dev.pox.poxmon.battle.MessageHook.install());
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			while (raidKey.wasPressed()) dev.pox.poxmon.battle.RaidHud.nextRound();
-			while (plannerKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new PlannerScreen(null));
 			while (calcKey.wasPressed()) BattleHelp.toggleDamage();
 			while (researchKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new dev.pox.poxmon.screen.ResearchScreen(null));
 			while (researchNextKey.wasPressed()) dev.pox.poxmon.track.ResearchHud.keyNext();
@@ -76,7 +71,6 @@ public final class PoxMon implements ClientModInitializer {
 					net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register(
 						(s, mx, my, b) -> !dev.pox.poxmon.track.ResearchHud.click(mx, my, b));
 				PcOverlay.attach(screen);
-				Daycare.attach(screen);
 				BattleHelp.attach(screen);
 				dev.pox.poxmon.gts.GtsOverlay.attach(mc, screen, w, h); // the server's GTS: PoxMon's look drawn over it
 				dev.pox.poxmon.pc.GlassPc.maybeReplace(mc, screen); // last: may open PoxMon's PC instead

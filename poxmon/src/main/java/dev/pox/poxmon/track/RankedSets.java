@@ -1,4 +1,4 @@
-package dev.pox.poxmon.breed;
+package dev.pox.poxmon.track;
 
 import dev.pox.poxmon.PoxMon;
 import net.fabricmc.loader.api.FabricLoader;

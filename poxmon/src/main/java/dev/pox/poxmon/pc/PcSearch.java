@@ -58,6 +58,7 @@ public final class PcSearch {
 		if (m.hiddenAbility) hay.append("hidden ");
 		if (m.shiny) hay.append("shiny ");
 		if (dev.pox.poxmon.Config.get().pcMarks) hay.append(Marks.searchText(m.uuid)).append(' ');
+		for (Teams.Team t : Teams.containing(m.uuid)) hay.append("team ").append(t.name).append(' ');
 		String h = hay.toString().toLowerCase(Locale.ROOT);
 		for (String w : q.split("\\s+")) if (!h.contains(w)) return false;
 		return true;

@@ -41,8 +41,10 @@ public final class SettingsScreen extends Base {
 		s.sw("Panel on the right", () -> c.pcPanelRight, v -> c.pcPanelRight = v, "Off: the panel sits left of the PC");
 		s.sw("Slot badges", () -> c.pcBadges, v -> c.pcBadges = v, "IV % (top right), size (bottom left),\nH = hidden ability (bottom right) on every box slot");
 		s.sw("Clean-up hints", () -> c.cleanupHints, v -> c.cleanupHints = v, "Marks weaker copies of the same species (only a hint,\nnothing is released)");
-		s.sw("Marks", () -> c.pcMarks, v -> c.pcMarks = v, "Right click a Pokemon in PoxMon's PC: a colour and a note\n(e.g. sell, breeding, raid); searchable by colour and note");
-		s.sw("Highlight bar", () -> c.pcHighlightBar, v -> c.pcHighlightBar = v, "Buttons above the PC: 6 IVs, hidden ability, target species ...\nPokemon that do not match fade out");
+		s.sw("Marks", () -> c.pcMarks, v -> c.pcMarks = v, "Your own marks with any name and colour, several per Pokemon\n(e.g. Raid, Sell, Ranked); searching a mark's name lights its Pokemon");
+		s.sw("Sort", () -> c.pcSort, v -> c.pcSort = v, "Sort button in PoxMon's PC: a range of boxes by name, National Dex,\nlevel, IVs, type ... (the Pokemon really move)");
+		s.sw("Teams", () -> c.pcTeams, v -> c.pcTeams = v, "Team button in PoxMon's PC: your teams, Swap with party");
+		s.sw("Highlight bar", () -> c.pcHighlightBar, v -> c.pcHighlightBar = v, "Buttons above the PC: 6 IVs, hidden ability, size ...\nPokemon that do not match fade out");
 		root.add(new Button("Move buttons in PC", () -> {
 			dev.pox.poxmon.pc.PcOverlay.editMode = true;
 			client.setScreen(null);
@@ -51,14 +53,6 @@ public final class SettingsScreen extends Base {
 		}).withIcon(Icon.MOVE).tip("Place the filter buttons and the search field on Cobblemon's PC yourself\n(each one on its own; Reset in the PC puts them back)"))
 			.bounds(s.x + 8, s.cy + 2, 140, 16);
 		s.cy += 22;
-		s.end();
-
-		s = new Section("Breeding", left, colW, cols, ys, col);
-		s.sw("Leave out neutered", () -> c.leaveOutNeutered, v -> c.leaveOutNeutered = v, "Pokemon marked neutered by the server are never suggested");
-		s.end();
-
-		s = new Section("Daycare", left, colW, cols, ys, col);
-		s.sw("Pen panel", () -> c.daycarePanel, v -> c.daycarePanel = v, "Beside the server's /daycare window: each pen checked,\nexpected egg, missing items");
 		s.end();
 
 		s = new Section("Battle", left, colW, cols, ys, col);
