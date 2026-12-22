@@ -146,30 +146,30 @@ public final class TeamsUi {
 				pw = 0;
 				return;
 			}
-			// the open team: beside the PC's grid (1.24.1, owner: Pokemon in the PC must stay clickable to add them),
-			// else left of the list, right of it, below it
+			// the open team: right next to its list (1.25.2, owner: "the team opens far away from its tab"), on the side
+			// of the list that faces the grid, never over the grid (1.24.1, owner: Pokemon in the PC must stay
+			// clickable to add them); else on the list's other side, else beside the grid on its other side, else below
 			cols = 3;
 			int[] grid = pc.rects.get(PcLayout.Part.GRID);
-			int gl = grid[0], gr = grid[0] + grid[2];
-			int rowsN0 = 2;
-			ph = 20 + rowsN0 * (34 + 4) + 22 + 4;
+			int gl = grid[0], gr = grid[0] + grid[2], minW = 190, maxW = 330;
+			boolean listRight = lx + lw / 2 >= (gl + gr) / 2;
+			int regL = listRight ? Math.max(4, gr + 4) : 4, regR = listRight ? sw - 4 : Math.min(sw - 4, gl - 4);
+			int leftEnd = Math.min(lx - 4, regR), rightStart = Math.max(lx + lw + 4, regL);
+			int roomL = leftEnd - regL, roomR = regR - rightStart; // beside the list, inside the list's side of the grid
+			int toward = listRight ? roomL : roomR, away = listRight ? roomR : roomL;
 			py = by;
-			if (gl - 8 >= 230) { // left of the grid (over the stage)
-				pw = Math.min(330, gl - 8);
-				px = gl - 4 - pw;
-				py = grid[1];
-			} else if (sw - gr - 8 >= 230 && sw - gr - 8 >= lx + lw - gr) { // right of the grid
-				pw = Math.min(330, sw - gr - 8);
-				px = gr + 4;
-				py = by + lh + 4;
+			if (toward >= minW || away >= minW) {
+				boolean left = toward >= minW ? listRight : !listRight;
+				pw = Math.min(maxW, left ? roomL : roomR);
+				px = left ? leftEnd - pw : rightStart;
 			} else {
-				pw = Math.min(330, lx - 8);
-				if (pw >= 230) px = lx - 4 - pw;
-				else if (sw - (lx + lw + 4) - 4 >= 230) {
-					pw = Math.min(330, sw - (lx + lw + 4) - 4);
-					px = lx + lw + 4;
+				int otherL = listRight ? 4 : gr + 4, otherR = listRight ? gl - 4 : sw - 4; // the grid's other side
+				if (otherR - otherL >= minW) {
+					pw = Math.min(maxW, otherR - otherL);
+					px = listRight ? otherR - pw : otherL;
+					py = grid[1];
 				} else {
-					pw = Math.min(330, sw - 8);
+					pw = Math.min(maxW, sw - 8);
 					px = Math.max(4, Math.min(lx, sw - pw - 4));
 					py = by + lh + 4;
 				}

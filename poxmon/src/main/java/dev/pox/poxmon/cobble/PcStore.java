@@ -143,6 +143,12 @@ public final class PcStore {
 		return p.party() ? R.make(PARTY_POS, p.slot) : R.make(PC_POS, p.box, p.slot);
 	}
 
+	/** True when the server keeps at least one Pokemon in the party. */
+	public boolean keepsOneInParty() {
+		Object s = R.staticField("com.cobblemon.mod.common.client.settings.ServerSettings", "INSTANCE");
+		return R.b(R.call(s, "getPreventCompletePartyDeposit"));
+	}
+
 	/** Why the last party Pokemon may not go into the PC, or null when it may. */
 	public String blockReason(Pos from, Pos to) {
 		if (from.party() && !to.party() && at(to) == null && partyCount() <= 1) {

@@ -19,6 +19,8 @@ public final class Config {
 	/** Panel side: true = right of the PC, false = left. */
 	public boolean pcPanelRight = true;
 	public boolean pcBadges = true;
+	/** Grey pictures of party Pokemon at the PC places they came from, Put back (owner 2026-12-22). */
+	public boolean pcGhosts = true;
 	public boolean pcHighlightBar = true;
 	public boolean pcMoves = true;
 

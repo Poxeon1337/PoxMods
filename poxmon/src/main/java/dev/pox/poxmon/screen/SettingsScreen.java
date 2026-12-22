@@ -55,6 +55,8 @@ public final class SettingsScreen extends SettingsView {
 		o.toggle("Sort", () -> c.pcSort, v -> c.pcSort = v, true)
 			.tip("Sort button in PoxMon's PC: a range of boxes by name, National Dex, level, IVs, type ... (the Pokemon really move).");
 		o.toggle("Teams", () -> c.pcTeams, v -> c.pcTeams = v, true).tip("Team button in PoxMon's PC: your teams, Swap with party.");
+		o.toggle("Old places", () -> c.pcGhosts, v -> c.pcGhosts = v, true)
+			.tip("A grey picture of each party Pokemon at the PC place it came from; click it, or Put back [B], to move it there again.");
 		o.choice("Sort speed", new String[] {"Safe (1 at a time)", "Fast (4 at once)", "Very fast (8 at once)", "Fastest (16 at once)"},
 			() -> c.sortSpeed, v -> c.sortSpeed = v, 1)
 			.tip("How many moves are on the way at once while sorting or swapping a team.")

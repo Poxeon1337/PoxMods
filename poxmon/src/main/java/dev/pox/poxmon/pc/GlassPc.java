@@ -267,6 +267,10 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			int[] pr = area(Part.PARTY);
 			Button cparty = new Button(Icon.COPY, this::copyParty).tip("Copy the whole party as Showdown text");
 			add(cparty).bounds(pr[0] + pr[2] - 16, pr[1] + 2, 14, 12);
+			Button back = new Button(Icon.UNDO, () -> putBack(null)).enabledWhen(() -> !queueRunning() && Homes.waiting(store) > 0);
+			back.tip("Put back: party Pokemon go back to the places in the PC they came from (the grey pictures)"
+				+ "\nWhoever lies there now moves to the nearest free place  [B]");
+			add(back).bounds(pr[0] + pr[2] - 32, pr[1] + 2, 14, 12);
 		}
 		// grid + party + box list (one component: clicks, drags, scrolling)
 		add(new Board()).bounds(0, 0, width, height);
@@ -810,6 +814,10 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		if (selected != null && store.at(selected) == null) selected = null;
 		stepQueue();
 		long now = System.currentTimeMillis();
+		if (now - homesAt > 500) { // where Pokemon taken out of the PC came from (1.25.2)
+			homesAt = now;
+			Homes.track(store.where());
+		}
 		if (now - teamsSeenAt > 3000 && !Teams.all().isEmpty()) { // last-seen details of team members (shown when one goes missing)
 			teamsSeenAt = now;
 			Teams.remember(store.where(), this::monAt);
@@ -817,7 +825,93 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		store.busy();
 	}
 
-	private long teamsSeenAt;
+	private long teamsSeenAt, homesAt;
+
+	/**
+	 * Puts party Pokemon back where they came from in the PC (1.25.2, owner 2026-12-22), all of them or only {@code
+	 * one}. Whoever lies there now moves to the nearest free place (same box first); with no free place anywhere it
+	 * swaps into the party instead (owner's choice).
+	 */
+	public void putBack(UUID one) {
+		if (queueRunning()) return;
+		Map<UUID, Pos> where = store.where();
+		Homes.track(where);
+		Map<UUID, Pos> plan = new java.util.LinkedHashMap<>();
+		java.util.Set<Pos> taken = new java.util.HashSet<>(), homesNow = new java.util.HashSet<>();
+		List<UUID> going = new java.util.ArrayList<>();
+		for (int i = 0; i < store.partySize(); i++) {
+			UUID u = PcStore.uuid(store.at(new Pos(PcStore.PARTY, i)));
+			Pos h = Homes.home(u);
+			if (h == null || h.box() >= store.boxes() || h.slot() >= store.boxSize(h.box())) continue;
+			homesNow.add(h);
+			if (one == null || one.equals(u)) going.add(u);
+		}
+		int swapped = 0, skipped = 0;
+		for (UUID u : going) {
+			Pos h = Homes.home(u), from = where.get(u);
+			if (from == null || !from.party() || taken.contains(h)) {
+				skipped++;
+				continue;
+			}
+			UUID there = PcStore.uuid(store.at(h));
+			if (there != null && !plan.containsKey(there)) {
+				Pos free = nearestFree(h, where, taken, homesNow);
+				if (free == null) free = nearestFree(h, where, taken, java.util.Set.of());
+				if (free != null) {
+					plan.put(there, free);
+					taken.add(free);
+				} else { // the PC is full: it swaps into the party
+					plan.put(there, from);
+					Homes.noHome(there);
+					swapped++;
+				}
+			}
+			plan.put(u, h);
+			taken.add(h);
+		}
+		if (plan.isEmpty()) {
+			say(one == null ? "Nothing to put back: no party Pokemon came from a place in this PC" : "It has no place to go back to", true);
+			return;
+		}
+		// the server may keep one Pokemon in the party
+		int stay = store.partyCount() - going.size() + skipped + swapped;
+		if (stay <= 0 && store.keepsOneInParty() && going.size() > 0) {
+			UUID last = going.get(going.size() - 1);
+			Pos h = plan.remove(last);
+			for (Map.Entry<UUID, Pos> e : new java.util.ArrayList<>(plan.entrySet()))
+				if (e.getValue() != null && where.get(e.getKey()) != null && where.get(e.getKey()).equals(h)) plan.remove(e.getKey());
+			if (plan.isEmpty()) {
+				say("The server keeps at least one Pokemon in the party", true);
+				return;
+			}
+		}
+		benchLastPlan = new java.util.LinkedHashMap<>(plan);
+		long moving = plan.keySet().stream().filter(going::contains).count();
+		startQueue(new MoveQueue("Put back " + moving + (moving == 1 ? " Pokemon" : " Pokemon") + " to their places", plan, store));
+		if (swapped > 0) say(swapped + " went into the party: the PC has no free place for them", true);
+	}
+
+	/** For the bench: the last Put back plan. */
+	public static Map<UUID, Pos> benchLastPlan = Map.of();
+
+	/** The free PC place nearest to {@code h}: same box first (closest place), then the boxes beside it. */
+	private Pos nearestFree(Pos h, Map<UUID, Pos> where, java.util.Set<Pos> taken, java.util.Set<Pos> avoid) {
+		java.util.Set<Pos> used = new java.util.HashSet<>(where.values());
+		int boxes = store.boxes();
+		for (int d = 0; d < boxes; d++) for (int sign : d == 0 ? new int[] {1} : new int[] {1, -1}) {
+			int b = h.box() + sign * d;
+			if (b < 0 || b >= boxes) continue;
+			int n = store.boxSize(b);
+			for (int k = 0; k < n; k++) for (int ks : k == 0 ? new int[] {1} : new int[] {1, -1}) {
+				int sl = (b == h.box() ? h.slot() : 0) + ks * k;
+				if (b != h.box() && ks < 0) continue;
+				if (sl < 0 || sl >= n) continue;
+				Pos q = new Pos(b, sl);
+				if (store.at(q) == null && !used.contains(q) && !taken.contains(q) && !avoid.contains(q)) return q;
+			}
+		}
+		return null;
+	}
 
 	// ------------------------------------------------------------------ sorting, marks, teams
 
@@ -910,6 +1004,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			case GLFW.GLFW_KEY_C -> openClassic();
 			case GLFW.GLFW_KEY_DELETE -> askRelease();
 			case GLFW.GLFW_KEY_F2 -> askRename(box);
+			case GLFW.GLFW_KEY_B -> putBack(null);
 			default -> {
 				if (MinecraftClient.getInstance().options.inventoryKey.matchesKey(key, scan)) {
 					close();
@@ -960,7 +1055,7 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		if (copyButton != null) copyButton.visible = selected != null && store.at(selected) != null && runPanel == null;
 		if (shown(Part.PARTY)) {
 			int[] pr = area(Part.PARTY);
-			Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), pr[0] + 4, pr[1] + 3, pr[2] - 8 - 16, St.dim());
+			Draw.header(g, "PARTY", store.partyCount() + "/" + store.partySize(), pr[0] + 4, pr[1] + 3, pr[2] - 8 - 32, St.dim());
 			for (int i = 0; i < store.partySize(); i++) cell(g, new Pos(PcStore.PARTY, i), delta);
 		}
 		if (held != null && overBin(mx, my)) Gfx.outline(g, relX - 1, relY - 1, relW + 2, relH + 2, Theme.WHITE);
@@ -1080,12 +1175,30 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 				mm.translate(0, 0, 120);
 				Gfx.text(g, Gfx.trim(pm.name, tw), tx, y + Math.max(1, s / 2 - 9), pm.shiny ? Theme.CONFLICT : St.text());
 				TeamsUi.small(g, "Lv " + pm.level + (pm.heldItem.isEmpty() ? "" : " · " + pm.heldItem), tx, y + Math.max(10, s / 2 + 1), St.dim(), tw);
+				Pos home = Homes.home(pm.uuid);
+				if (home != null && s >= 26 && home.box() < store.boxes())
+					TeamsUi.small(g, "from Box " + (home.box() + 1) + " / " + (home.slot() + 1), tx, y + Math.max(18, s / 2 + 9), St.muted(), tw);
 				mm.pop();
 			} else TeamsUi.small(g, "empty", tx, y + s / 2 - 3, St.muted(), tw);
 		}
 		St.place(g, x, y, s, bg);
 		St.placeOutline(g, x, y, s, FRAME);
-		if (o == null) return;
+		if (o == null) {
+			// a grey picture of the party Pokemon that came from here (1.25.2; click it to put it back)
+			Object ghost = !p.party() && Config.get().pcGhosts ? Homes.partyMonHome(store, p) : null;
+			if (ghost != null) {
+				com.mojang.blaze3d.systems.RenderSystem.setShaderColor(0.5f, 0.5f, 0.5f, 1f);
+				Models.draw(g, ghost, x, y, s, delta, false, 0, 1.3f);
+				com.mojang.blaze3d.systems.RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+				var gm = g.getMatrices();
+				gm.push();
+				gm.translate(0, 0, 400);
+				Gfx.fill(g, x + 1, y + 1, s - 2, s - 2, 0x8C1A1D22);
+				if (over && held == null) Gfx.textCentered(g, "Put back", x + s / 2, y + s - 10, St.text());
+				gm.pop();
+			}
+			return;
+		}
 		Mon m = monAt(p);
 		if (!isHeld) Models.draw(g, o, x, y, s, delta, false, 0, 1.3f);
 		var ms = g.getMatrices();
@@ -1521,7 +1634,11 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			if (button != 0) return false;
 			if (p == null) return GlassPc.this.held != null;
 			if (GlassPc.this.held == null) {
-				if (store.at(p) == null) return true;
+				if (store.at(p) == null) {
+					Object ghost = !p.party() && Config.get().pcGhosts ? Homes.partyMonHome(store, p) : null;
+					if (ghost != null) putBack(PcStore.uuid(ghost));
+					return true;
+				}
 				if (Screen.hasShiftDown()) {
 					quick(p);
 					return true;
@@ -1740,6 +1857,22 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 
 	public boolean benchValuesH() {
 		return editor != null ? editor.turned : valuesH;
+	}
+
+	/** For the bench: opens team 1 from the team list part, as pointing at it does; false without that part. */
+	public boolean benchOpenPinned() {
+		for (Comp c : root.children)
+			if (c instanceof TeamsUi.Pinned p && !Teams.all().isEmpty()) {
+				openPopup(new TeamsUi.TeamMenu(this, Teams.all().get(0), p));
+				return true;
+			}
+		return false;
+	}
+
+	/** For the bench: where the open team is drawn ({x, y, w, h}), or null. */
+	public int[] benchTeamBox() {
+		if (benchTop() instanceof TeamsUi.TeamMenu tm && tm.pw > 0) return new int[] {tm.px, tm.py, tm.pw, tm.ph};
+		return null;
 	}
 
 	public String benchHidden() {
