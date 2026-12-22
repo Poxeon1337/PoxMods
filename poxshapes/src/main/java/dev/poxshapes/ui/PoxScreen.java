@@ -1358,6 +1358,9 @@ public class PoxScreen extends Screen {
             if (s.rt.palette != null) buttons(btn("Materials & swaps...", Icon.LIST, "Material list; right click a block there to swap it for another one in this shape",
                     () -> client.setScreen(new MaterialScreen(this, s))));
         }
+        if (card("blocks", Icon.PICKER, "Blocks", () -> blocksSummary(s))) {
+            blocksCard(s);
+        }
         if (card("extras", Icon.BOLT, "Extras", () -> extrasSummary(s))) {
             extras(s);
         }
@@ -1590,25 +1593,6 @@ public class PoxScreen extends Screen {
             if (s.mods.bands) blockRow("Band block", () -> s.mods.band, v -> s.mods.band = v, s);
         }
 
-        if (fold("ex:pal", "Block palettes", !m.mixes.isEmpty())) {
-            note("Build blocks from one of your palettes (Create tab).");
-            String[] names = Palettes.names();
-            String[] opts = new String[names.length + 1];
-            opts[0] = "None";
-            System.arraycopy(names, 0, opts, 1, names.length);
-            for (String slot : paletteSlots(s)) {
-                String label = slot.equals("*") ? "All blocks" : shortId(slot).replace('_', ' ');
-                add(new Dropdown(Ui.fit(label, 90), () -> opts, () -> {
-                    String cur = s.mods.mixes.get(slot);
-                    if (cur == null) return 0;
-                    for (int i = 0; i < names.length; i++) if (names[i].equalsIgnoreCase(cur)) return i + 1;
-                    return 0;
-                }, i -> {
-                    if (i <= 0) s.mods.mixes.remove(slot); else s.mods.mixes.put(slot, names[i - 1]);
-                    ShapeManager.changed(s, true);
-                }).tip(slot.equals("*") ? "Every block of this shape from the palette" : "Every " + label + " of this shape from the palette"), ROW);
-            }
-        }
     }
 
     private void blockRow(String label, Supplier<String> get, Consumer<String> set, Shape s) {
@@ -1635,6 +1619,103 @@ public class PoxScreen extends Screen {
         return l;
     }
 
+    // ------------------------------------------------------------------ Blocks card: the blocks a shape is built of
+    /** "colours only", "Stone Bricks", "3 blocks", "Castle palette", "2 swapped" ... */
+    public static String blocksSummary(Shape s) {
+        List<String> slots = paletteSlots(s);
+        if (s.mods.mixes.isEmpty()) return slots.size() == 1 && slots.get(0).equals("*") ? "colour only" : "the shape's own";
+        if (slots.size() == 1) {
+            String v = s.mods.mixes.get(slots.get(0));
+            if (v == null) return "the shape's own";
+            if (!Palettes.isInline(v)) return v;
+            Palettes.Pal p = Palettes.parseInline(v);
+            return p.blocks.size() == 1 ? shortId(p.blocks.get(0)).replace('_', ' ') : p.blocks.size() + " blocks";
+        }
+        return s.mods.mixes.size() + " of " + slots.size() + " changed";
+    }
+
+    /** Pick the blocks of a shape right here: one block, a mix of blocks with shares and a pattern, or a saved palette. */
+    private void blocksCard(Shape s) {
+        List<String> slots = paletteSlots(s);
+        boolean one = slots.size() == 1 && slots.get(0).equals("*");
+        note(one ? "Pick the block (or blocks) this shape is built of. Without, it is shown in its colour."
+                : "Every block of the shape can be built of other blocks: pick one, a mix or a palette.");
+        String[] names = Palettes.names();
+        String[] opts = new String[names.length + 2];
+        opts[0] = "None";
+        opts[1] = "Picked here";
+        System.arraycopy(names, 0, opts, 2, names.length);
+        for (String slot : slots) {
+            String label = slot.equals("*") ? "All blocks" : shortId(slot).replace('_', ' ');
+            if (!one) header(Ui.fit(label, cw - 10));
+            String cur = s.mods.mixes.get(slot);
+            Palettes.Pal own = Palettes.isInline(cur) ? Palettes.parseInline(cur) : null;
+            add(new Dropdown("Built of", () -> opts, () -> {
+                String c = s.mods.mixes.get(slot);
+                if (c == null) return 0;
+                if (Palettes.isInline(c)) return 1;
+                for (int i = 0; i < names.length; i++) if (names[i].equalsIgnoreCase(c)) return i + 2;
+                return 0;
+            }, i -> {
+                if (i <= 0) s.mods.mixes.remove(slot);
+                else if (i == 1) { if (!Palettes.isInline(s.mods.mixes.get(slot))) { pickBlock(s, slot, false); return; } }
+                else s.mods.mixes.put(slot, names[i - 2]);
+                ShapeManager.changed(s, true);
+                rebuild();
+            }).tip("None: " + (one ? "colour only" : "the shape's own block") + ".  Picked here: blocks you choose below.  Or one of your palettes (Create tab)"), ROW);
+            if (own != null) {
+                for (int i = 0; i < own.blocks.size(); i++) {
+                    final int k = i;
+                    String bn = shortId(own.blocks.get(i)).replace('_', ' ');
+                    add(new Num(Ui.fit(bn, 110), () -> Palettes.parseInline(s.mods.mixes.getOrDefault(slot, "=0;")).weights.get(Math.min(k, Palettes.parseInline(s.mods.mixes.getOrDefault(slot, "=0;")).weights.size() - 1)),
+                            v -> {
+                                Palettes.Pal p = Palettes.parseInline(s.mods.mixes.get(slot));
+                                if (k >= p.weights.size()) return;
+                                p.weights.set(k, (int) Math.max(0, Math.min(100, Math.round(v))));
+                                String in = Palettes.inline(p);
+                                if (in == null) s.mods.mixes.remove(slot); else s.mods.mixes.put(slot, in);
+                                ShapeManager.changed(s, true);
+                                if (p.weights.get(k) == 0) rebuild();
+                            }, 1, true).tip(own.blocks.size() == 1 ? "0 takes the block out" : "Share of this block in the mix (0 takes it out)"), ROW);
+                }
+                if (own.blocks.size() > 1)
+                    add(new Dropdown("Pattern", () -> Palettes.PATTERNS, () -> Palettes.parseInline(s.mods.mixes.getOrDefault(slot, "=0;")).pattern, i -> {
+                        Palettes.Pal p = Palettes.parseInline(s.mods.mixes.get(slot));
+                        p.pattern = i;
+                        s.mods.mixes.put(slot, Palettes.inline(p));
+                        ShapeManager.changed(s, true);
+                    }).tip("How the blocks are spread: at random, in patches or as a gradient"), ROW);
+            }
+            buttons(btn(own == null ? "Pick block..." : "Change to one block...", Icon.PICKER, "Choose the block from all blocks", () -> pickBlock(s, slot, false)),
+                    btn("Add block...", Icon.PLUS, "Add another block to the mix", () -> pickBlock(s, slot, true)));
+            if (own != null && own.blocks.size() > 1)
+                buttons(btn("Save as palette", Icon.SAVE, "Keep this mix as one of your palettes, to give it to other shapes too", () -> {
+                    Palettes.Pal p = Palettes.parseInline(s.mods.mixes.get(slot)).copy(Palettes.freeName("Shape blocks"));
+                    p.builtIn = false;
+                    Palettes.add(p);
+                    s.mods.mixes.put(slot, p.name);
+                    ShapeManager.changed(s, true);
+                    dev.poxshapes.Stats.toast("Saved as \"" + p.name + "\"");
+                    rebuild();
+                }));
+        }
+    }
+
+    /** Opens the block picker for a slot: the block replaces the choice, or joins the mix. */
+    private void pickBlock(Shape s, String slot, boolean add) {
+        client.setScreen(new BlockPickerScreen(this, st -> {
+            String id = net.minecraft.registry.Registries.BLOCK.getId(st.getBlock()).toString();
+            String cur = s.mods.mixes.get(slot);
+            Palettes.Pal p = add && Palettes.isInline(cur) ? Palettes.parseInline(cur) : add && cur != null && Palettes.get(cur) != null
+                    ? Palettes.get(cur).copy("Own blocks") : new Palettes.Pal("Own blocks");
+            int at = p.blocks.indexOf(id);
+            if (at >= 0) p.weights.set(at, Math.max(1, p.weights.get(at)));
+            else { p.blocks.add(id); p.weights.add(p.blocks.size() == 1 ? 1 : p.weights.isEmpty() ? 1 : Math.max(1, p.weights.get(0))); }
+            s.mods.mixes.put(slot, Palettes.inline(p));
+            ShapeManager.changed(s, true);
+        }));
+    }
+
     static String extrasSummary(Shape s) {
         var m = s.mods;
         List<String> l = new ArrayList<>();
@@ -1642,7 +1723,6 @@ public class PoxScreen extends Screen {
         if (m.found > 0) l.add("foundation");
         if (m.weather > 0) l.add("weathering " + m.weather + "%");
         if (m.facade()) l.add("facade");
-        if (!m.mixes.isEmpty()) l.add(m.mixes.size() + " palette" + (m.mixes.size() == 1 ? "" : "s"));
         return l.isEmpty() ? "none" : String.join(", ", l);
     }
 

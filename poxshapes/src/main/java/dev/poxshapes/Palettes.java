@@ -73,8 +73,45 @@ public final class Palettes {
 
     public static Pal get(String name) {
         if (name == null) return null;
+        if (isInline(name)) return parseInline(name);
         for (Pal p : all()) if (p.name.equalsIgnoreCase(name)) return p;
         return null;
+    }
+
+    // ------------------------------------------------------------------ blocks chosen right on a shape
+    // A shape's own block choice is kept in its mixes like a palette name, written out: "=<pattern>;<id>*<weight>,...".
+
+    public static boolean isInline(String name) { return name != null && name.startsWith("="); }
+
+    /** The palette written in a shape's own block choice. */
+    public static Pal parseInline(String name) {
+        Pal p = new Pal("Own blocks");
+        p.builtIn = true;
+        try {
+            int semi = name.indexOf(';');
+            p.pattern = Math.max(0, Math.min(PATTERNS.length - 1, Integer.parseInt(name.substring(1, semi))));
+            for (String part : name.substring(semi + 1).split(",")) {
+                if (part.isBlank()) continue;
+                int star = part.lastIndexOf('*');
+                p.blocks.add(star < 0 ? part : part.substring(0, star));
+                p.weights.add(star < 0 ? 1 : Math.max(0, Integer.parseInt(part.substring(star + 1))));
+            }
+        } catch (Exception ignored) {
+            // a broken entry: what could be read
+        }
+        return p;
+    }
+
+    /** A shape's own block choice written out (see isInline); null when no block is left. */
+    public static String inline(Pal p) {
+        StringBuilder b = new StringBuilder("=").append(p.pattern).append(';');
+        int n = 0;
+        for (int i = 0; i < p.blocks.size(); i++) {
+            if (p.weights.get(i) <= 0) continue;
+            if (n++ > 0) b.append(',');
+            b.append(p.blocks.get(i)).append('*').append(p.weights.get(i));
+        }
+        return n == 0 ? null : b.toString();
     }
 
     public static String[] names() { return all().stream().map(p -> p.name).toArray(String[]::new); }
