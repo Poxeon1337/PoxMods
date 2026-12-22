@@ -486,6 +486,7 @@
 			boosts: p.boosts, item: p.item, ability: p.ability, types: p.getTypes(), revealed: p.isActive || !!p.previouslySwitchedIn || p.fainted,
 			moves: p.moveSlots.map(m => ({id: m.id, name: m.move, pp: m.pp, maxpp: m.maxpp, used: !!m.used})),
 			canMega: !!(p.canMegaEvo), terastallized: p.terastallized || '',
+			bars: (p.side.sideConditions.poxrules && p.side.sideConditions.poxrules.bars && p.side.sideConditions.poxrules.bars[p.set.uuid]) || 1,
 			// what the battle has shown (the screen shows only this for the opponent), and the speed it acts with now
 			known: revealedOf(b, sid, p.set.uuid), speed: p.isActive && !p.fainted ? p.getActionSpeed() : p.storedStats.spe,
 			volatiles: Object.keys(p.volatiles)
@@ -534,6 +535,27 @@
 				if (m !== 1) return this.chainModify(m);
 			},
 			onModifyAtk: stat('atk'), onModifyDef: stat('def'), onModifySpA: stat('spa'), onModifySpD: stat('spd'), onModifySpe: stat('spe'),
+			// A Pokemon with more than one HP bar (bars: {uuid: bars left, the one in use counted}): a hit that would
+			// knock it out leaves it at 1 HP and uses a bar up; at the end of that turn it is back at full HP.
+			onDamagePriority: -40,
+			onDamage(damage, target, source, effect) {
+				const bars = this.effectState.bars, id = target.set && target.set.uuid;
+				if (!bars || !(bars[id] > 1) || damage < target.hp) return;
+				bars[id]--;
+				(this.effectState.refill = this.effectState.refill || {})[id] = true;
+				return target.hp - 1;
+			},
+			onSideResidualOrder: 29,
+			onSideResidual(side) {
+				const refill = this.effectState.refill;
+				if (!refill) return;
+				for (const p of side.active) {
+					const id = p && p.set && p.set.uuid;
+					if (!p || p.fainted || !refill[id]) continue;
+					delete refill[id];
+					p.heal(p.maxhp);
+				}
+			},
 		};
 	}
 
@@ -587,16 +609,23 @@
 			// the engine wants to know who set a condition: the other side's active one
 			const setter = (side.foe && side.foe.active[0]) || side.active[0] || side.pokemon[0];
 			for (const c of info.conditions || []) for (let i = 0; i < (c.layers || 1); i++) side.addSideCondition(c.id, setter);
-			if (Array.isArray(info.rules) && info.rules.length) {
+			const bars = {};
+			for (const x of info.team || []) if (x.bars > 1 && !x.fainted) bars[x.uuid] = x.bars;
+			if (Array.isArray(info.rules) && info.rules.length || Object.keys(bars).length) {
 				houseRules();
 				side.addSideCondition('poxrules', setter);
-				if (side.sideConditions.poxrules) side.sideConditions.poxrules.rules = info.rules;
+				if (side.sideConditions.poxrules) {
+					side.sideConditions.poxrules.rules = info.rules || [];
+					side.sideConditions.poxrules.bars = bars;
+				}
 			}
 		};
 		put(b.p1, 'foe');
 		put(b.p2, 'mine');
-		if (pos.weather) b.field.setWeather(pos.weather);
-		if (pos.terrain) b.field.setTerrain(pos.terrain);
+		// the engine wants a Pokemon that set the weather / terrain (it throws without one): the side's own active one
+		const fieldSource = b.p2.active[0] || b.p1.active[0];
+		if (pos.weather) b.field.setWeather(pos.weather, fieldSource);
+		if (pos.terrain) b.field.setTerrain(pos.terrain, fieldSource);
 		const req = pos.request || {};
 		const act = b.p2.active[0];
 		if (act && req.moves) for (const m of req.moves) {
@@ -636,6 +665,11 @@
 			if (mv.flags && mv.flags.recharge || mv.self && mv.self.volatileStatus === 'mustrecharge') r.recharge = true;
 			if (mv.selfdestruct) r.selfKo = true;
 			if (mv.self && mv.self.boosts && Object.values(mv.self.boosts).some(x => x < 0)) r.selfDrop = true;
+			// what the move surely does to its user's own stat stages, and what it costs or gives back (share of the damage)
+			const own = mv.self && mv.self.boosts || mv.selfBoost && mv.selfBoost.boosts || mv.secondary && mv.secondary.chance >= 100 && mv.secondary.self && mv.secondary.self.boosts;
+			if (own && mv.category !== 'Status') r.drops = own;
+			if (Array.isArray(mv.recoil)) r.recoilShare = atk.hasAbility && (atk.hasAbility('rockhead') || atk.hasAbility('magicguard')) ? 0 : Math.round(mv.recoil[0] * 1000 / mv.recoil[1]) / 1000;
+			if (Array.isArray(mv.drain)) r.drainShare = Math.round(mv.drain[0] * 1000 / mv.drain[1]) / 1000;
 			if (mv.id === 'fakeout' || mv.id === 'firstimpression') r.firstTurn = true;
 			if (mv.id === 'focuspunch' || mv.id === 'suckerpunch' || mv.id === 'thunderclap' || mv.id === 'upperhand') r.unsure = true;
 			if (mv.volatileStatus === 'lockedmove' || mv.self && mv.self.volatileStatus === 'lockedmove') r.locks = true;
@@ -787,6 +821,75 @@
 		return out;
 	}
 
+	// What every move of atk does to def with a middle damage roll, weighed with its chance to hit (HP; 0 for
+	// status moves and what def is immune to). One damage call per move: for quick play-outs.
+	function midDamage(b, atk, def) {
+		const out = [];
+		const realRandom = b.random;
+		for (const slot of atk.moveSlots) {
+			let v = 0;
+			try {
+				const move = b.dex.getActiveMove(slot.id);
+				const e = {};
+				if (move.category !== 'Status') {
+					hitInfo(b, atk, def, move, e);
+					if (!e.immune) {
+						move.hit = 1; move.totalDamage = 0;
+						b.random = function () { return 8; };
+						const d = b.actions.getDamage(atk, def, move, true);
+						let hits = move.multihit;
+						if (Array.isArray(hits)) hits = hits[0] === 2 && hits[1] === 5 ? 3 : hits[0];
+						if (typeof d === 'number') v = d * (hits || 1) * (typeof e.acc === 'number' ? e.acc / 100 : 1);
+					}
+				}
+			} catch (err) {
+				v = 0;
+			} finally {
+				b.random = realRandom;
+			}
+			out.push(v);
+		}
+		return out;
+	}
+
+	const FIRST_TURN = {fakeout: 1, firstimpression: 1, matblock: 1};
+
+	// The quick choice of a side: the move that does the most to the Pokemon in front of it (what is left of its HP
+	// counts at most; a first-turn move only on the first turn, a flinching one before the rest), or - when it has
+	// to send one in - the one with the best exchange. '' when the side has nothing to choose.
+	function strongest(id, side) {
+		const b = get(id).battle, s = b[side], o = b[side === 'p1' ? 'p2' : 'p1'];
+		const r = s.activeRequest;
+		if (!r || r.wait) return '';
+		const d = o.active[0];
+		if (r.forceSwitch) {
+			let best = '', bestV = -1e9;
+			s.pokemon.forEach((p, i) => {
+				if (p.fainted || p.isActive) return;
+				let v = p.hp / p.maxhp * 0.1;
+				if (d && !d.fainted) {
+					const out = Math.max.apply(null, midDamage(b, p, d).concat([0])), taken = Math.max.apply(null, midDamage(b, d, p).concat([0]));
+					v += Math.min(1, out / d.hp) - 0.8 * Math.min(1, taken / p.hp) + (p.getStat('spe') > d.getStat('spe') ? 0.1 : 0);
+				}
+				if (v > bestV) { bestV = v; best = 'switch ' + (i + 1); }
+			});
+			return best || 'pass';
+		}
+		const a = s.active[0], act = r.active && r.active[0];
+		if (!a || !act) return 'default';
+		if (!d || d.fainted) return 'default';
+		const dm = midDamage(b, a, d);
+		let best = '', bestV = -1;
+		act.moves.forEach((m, i) => {
+			if (m.disabled) return;
+			const mid = toID(m.id);
+			let v = Math.min(dm[i] || 0, d.hp);
+			if (FIRST_TURN[mid]) v = a.activeMoveActions > 0 ? 0 : (mid === 'fakeout' && v < d.hp && v > 0 ? d.hp * 0.999 : v);
+			if (v > bestV) { bestV = v; best = 'move ' + (i + 1); }
+		});
+		return best || 'default';
+	}
+
 	// Type effectiveness (e.eff: -2..2 steps, e.immune) and the chance to hit (e.acc: percent, or 'always').
 	function hitInfo(b, atk, def, move, e) {
 		try {
@@ -848,6 +951,7 @@
 			const ok2 = b.ended ? true : pick('p2', c2);
 			return ok1 && ok2 ? 'ok' : 'x';
 		} catch (e) {
+			if (typeof globalThis.__pbStepError === 'function') globalThis.__pbStepError(e);
 			return 'x';
 		}
 	}
@@ -1145,5 +1249,5 @@
 	globalThis.PB = {loadData, loadEffects, speciesList, moveList, abilityList, itemList, learnset, learners, calcStats,
 		exportTeam, importTeam, defineFormat, start, readLog, request, choose, ended, forfeit, close, state,
 		snapshot, cloneFrom, applyGuesses, step, choices, features, calc, analyze, learnsetHow, calcPair, typeChart,
-		serverLearnsets, eggParents, eggGroupsOf, allLearnsets, brokenCode, position, matchups};
+		serverLearnsets, eggParents, eggGroupsOf, allLearnsets, brokenCode, position, matchups, strongest};
 })();

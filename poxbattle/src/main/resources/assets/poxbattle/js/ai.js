@@ -367,6 +367,121 @@
 		}
 	}
 
+	// --- a search for battles against a computer opponent -------------------------------------------------------
+	// The opponent is taken to use, every turn, the move that does the most to the Pokemon in front of it (how wild
+	// Pokemon and most computer trainers play). Against that, every choice of this turn is played out to the end of
+	// the battle on copies in the real engine - the side itself going on with the same quick rule - again and again
+	// with different luck, the choices that look best the most often. The answer is the choice that won most (and,
+	// among winners, kept the most HP), with what was found for each choice.
+	// pos as for advise, plus: budgetMs (time for the search), playouts (stop after this many; for tests),
+	// horizon (turns played at most, default 30). Opponents with more than one HP bar: "bars" on their entry.
+	function playout(snap, first, horizon, size) {
+		const id = 'po' + (cloneN++);
+		PB.cloneFrom(snap, id, seed());
+		try {
+			let c2 = first, turns = 0;
+			while (true) {
+				const c1 = PB.strongest(id, 'p1') || 'default';
+				if (PB.step(id, c1, c2 || 'default') !== 'ok') return -1;
+				const f = JSON.parse(PB.features(id));
+				// won: the more of the team's HP is left the better; lost: the more of the opponent's HP was taken
+				if (f.ended) return f.winner === 'B' ? 0.7 + 0.3 * Math.min(1, f.p2.hp / size) : 0.25 * (1 - Math.min(1, f.p1.hp / Math.max(1, f.p1.alive)));
+				if (++turns >= horizon) return 0.3 + 0.3 * (f.p2.hp / Math.max(0.01, f.p2.hp + f.p1.hp));
+				c2 = PB.strongest(id, 'p2');
+			}
+		} finally {
+			PB.close(id);
+		}
+	}
+
+	function search(snap, options, budgetEnd, maxPlayouts, horizon, size) {
+		const st = options.map(c => ({c: c, n: 0, sum: 0, wins: 0}));
+		let total = 0;
+		while (total < maxPlayouts && (total < st.length || Date.now() < budgetEnd)) {
+			let pick = st.find(x => x.n === 0);
+			if (!pick) {
+				let bestU = -1e9;
+				for (const x of st) {
+					const u = x.sum / x.n + 0.6 * Math.sqrt(Math.log(total) / x.n);
+					if (u > bestU) { bestU = u; pick = x; }
+				}
+			}
+			const v = playout(snap, pick.c, horizon, size);
+			pick.n++; total++;
+			if (v < 0) { pick.bad = true; pick.sum -= 1; continue; }
+			pick.sum += v;
+			if (v >= 0.7) pick.wins++;
+		}
+		return {stats: st, total: total};
+	}
+
+	function plan(posJson) {
+		const t0 = Date.now();
+		const pos = JSON.parse(posJson);
+		const req = pos.request || {};
+		const budgetEnd = t0 + Math.max(100, pos.budgetMs || 2500), maxPlayouts = pos.playouts || 100000, horizon = pos.horizon || 30;
+		P2NAME = 'B';
+		const team = (pos.mine && pos.mine.team) || [];
+		const size = Math.max(1, team.length);
+		if (req.forceSwitch) {
+			const out = team.find(x => x.active);
+			// gone by its own move in the middle of a turn: that turn cannot be set up again from here
+			if (out && !out.fainted && out.hp !== 0) return JSON.stringify({choice: 'none', why: 'in the middle of a turn'});
+			const cands = team.filter(x => !x.active && !x.fainted && x.hp !== 0);
+			if (!cands.length) return JSON.stringify({choice: 'none', why: 'nobody left to switch to'});
+			const found = [];
+			let total = 0;
+			const each = Math.max(1, Math.floor(maxPlayouts / cands.length));
+			cands.forEach((c, n) => {
+				const copyPos = JSON.parse(posJson);
+				copyPos.request = {};
+				for (const x of copyPos.mine.team) { const was = x.active; x.active = x.uuid === c.uuid; if (was && !x.active) { x.fainted = true; x.hp = 0; } if (x.active) x.movesMade = 0; }
+				const id = 'pl' + (cloneN++);
+				try {
+					PB.position(id, JSON.stringify(copyPos), seed());
+					const snap = PB.snapshot(id);
+					const end = t0 + (budgetEnd - t0) * (n + 1) / cands.length;
+					let sum = 0, k = 0, wins = 0;
+					while (k < each && (k < 2 || Date.now() < end)) {
+						const v = playout(snap, PB.strongest(id, 'p2'), horizon, size);
+						if (v >= 0) { sum += v; if (v >= 0.7) wins++; }
+						k++;
+					}
+					total += k;
+					found.push({what: 'switch:' + c.uuid, uuid: c.uuid, n: k, value: k ? Math.round(sum / k * 1000) / 1000 : 0, wins: wins});
+				} catch (e) {
+					found.push({what: 'switch:' + c.uuid, uuid: c.uuid, n: 0, value: -1, error: String(e)});
+				} finally {
+					PB.close(id);
+				}
+			});
+			found.sort((a, b) => b.value - a.value);
+			return JSON.stringify({choice: 'switch', uuid: found[0].uuid, options: found, playouts: total, ms: Date.now() - t0});
+		}
+		const id = 'pl' + (cloneN++);
+		PB.position(id, posJson, seed());
+		try {
+			let mine = JSON.parse(PB.choices(id, 'p2'));
+			if (!req.canMega) mine = mine.filter(c => !c.endsWith(' mega'));
+			if (req.trapped) mine = mine.filter(c => !c.startsWith('switch '));
+			if (!mine.length) return JSON.stringify({choice: 'none', why: 'no choice in this position'});
+			const st = JSON.parse(PB.state(id));
+			const act = st.p2.active && st.p2.active[0];
+			const name = c => c.startsWith('switch ') ? 'switch:' + ((st.p2.team[parseInt(c.substring(7)) - 1] || {}).uuid || '') : ((act && act.moves[parseInt(c.substring(5)) - 1] || {}).id || c) + (c.endsWith(' mega') ? ':mega' : '');
+			const res = search(PB.snapshot(id), mine, budgetEnd, maxPlayouts, horizon, size);
+			const list = res.stats.filter(x => !x.bad && x.n > 0).map(x => ({c: x.c, what: name(x.c), n: x.n, value: x.sum / x.n, wins: x.wins}));
+			if (!list.length) return JSON.stringify({choice: 'none', why: 'nothing could be played out'});
+			list.sort((a, b) => b.value - a.value || b.n - a.n);
+			const best = list[0];
+			const out = {options: list.map(x => ({what: x.what, n: x.n, value: Math.round(x.value * 1000) / 1000, wins: x.wins})), playouts: res.total, ms: Date.now() - t0};
+			if (best.c.startsWith('switch ')) { out.choice = 'switch'; out.uuid = best.what.substring(7); }
+			else { out.choice = 'move'; out.move = best.what.replace(':mega', ''); out.slot = parseInt(best.c.substring(5)); out.mega = best.c.endsWith(' mega'); }
+			return JSON.stringify(out);
+		} finally {
+			PB.close(id);
+		}
+	}
+
 	// The numbers behind a position (see PB.matchups), for callers that decide themselves.
 	function numbers(posJson) {
 		const t0 = Date.now();
@@ -383,5 +498,5 @@
 		}
 	}
 
-	globalThis.PBAI = {decide, simStart, simTurn, simStop, quick, fixed, scenStart, scenTurn, scenBegin, scenVerify, scenStop, scenFromReplay, scenKeep, advise, numbers};
+	globalThis.PBAI = {decide, simStart, simTurn, simStop, quick, fixed, scenStart, scenTurn, scenBegin, scenVerify, scenStop, scenFromReplay, scenKeep, advise, numbers, plan};
 })();

@@ -43,9 +43,14 @@ import java.util.concurrent.CompletableFuture;
  *                      "moves":  [{"id", "min", "max", "avg" (percent of the opponent's full HP, the engine's 16 rolls),
  *                                  "ko" (percent of the rolls that knock it out now), "acc", "priority", "type", "category",
  *                                  "status", "immune", and when true: "recoil", "drain", "charge", "recharge", "selfKo",
- *                                  "selfDrop", "firstTurn", "locks", "unsure", "flinch"}],
+ *                                  "selfDrop", "firstTurn", "locks", "unsure", "flinch"; since version 3 also "drops"
+ *                                  ({"def": -1, ...}: what it surely does to its user's stat stages), "recoilShare" and
+ *                                  "drainShare" (of the damage done)}],
  *                      "theirs": [the opponent's moves against this one, same fields, percent of this one's full HP]}]}
  *           | {"error": "..."}
+ *           A mon of the other side may carry "bars" (since version 3): HP bars it has left, the one in use counted
+ *           (some servers' bosses have more than one: a hit that would knock it out leaves it at 1 HP and at the end of
+ *           the turn it is back at full HP); the numbers count with it ("ko" then means: this bar is gone).
  * </pre>
  * What a mon of either side leaves out (moves, item, ability, nature, EVs) is filled with its most common set from
  * the data PoxBattle has (ranked usage, then Smogon's sets, then its own builds); moves that are given stay first.
@@ -55,7 +60,7 @@ public final class PoxBattleAdvice {
 	private PoxBattleAdvice() {}
 
 	/** Version of this door (raised when the position or the answer learns something new). */
-	public static final int VERSION = 2;
+	public static final int VERSION = 3;
 
 	/** Starts the engine and the data if they are not running yet; true once both are ready. */
 	public static boolean start() {
