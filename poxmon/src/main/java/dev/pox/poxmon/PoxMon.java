@@ -47,8 +47,16 @@ public final class PoxMon implements ClientModInitializer {
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		// raid plugins may tell a stat reset in a server message instead of the battle log (player chat never counts)
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((msg, overlay) -> {
-			if (!overlay) dev.pox.poxmon.battle.RaidHud.chat(msg.getString());
+			if (overlay) return;
+			String s = msg.getString();
+			dev.pox.poxmon.battle.RaidHud.chat(s);
+			dev.pox.poxmon.track.WonderTrade.message(s);
 		});
+		// server notes sent as chat without a player behind them (Wonder Trade pool and trades)
+		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((msg, signed, sender, params, at) -> {
+			if (sender == null) dev.pox.poxmon.track.WonderTrade.message(msg.getString());
+		});
+		net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(dev.pox.poxmon.track.WonderTrade::command);
 		// new resources (a server's pack with its own forms) or a new server (its species): measure the models again
 		net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.resource.ResourceType.CLIENT_RESOURCES).registerReloadListener(
 			new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
@@ -71,6 +79,7 @@ public final class PoxMon implements ClientModInitializer {
 				dev.pox.poxmon.track.Tracker.tick(mc);
 				dev.pox.poxmon.track.SpawnAlert.tick(mc);
 				dev.pox.poxmon.battle.RaidHud.tick();
+				dev.pox.poxmon.track.WonderTrade.tick(mc);
 			} catch (Throwable t) {
 				LOG.warn("PoxMon: tick failed: {}", t.toString());
 			}
@@ -95,6 +104,7 @@ public final class PoxMon implements ClientModInitializer {
 				dev.pox.poxmon.track.SpawnAlert.hud(g);
 				dev.pox.poxmon.battle.RaidHud.hud(g, t);
 				dev.pox.poxmon.track.ResearchHud.hud(g);
+				dev.pox.poxmon.track.WonderTrade.hud(g);
 			} catch (Throwable e) {
 				LOG.warn("PoxMon: hud failed: {}", e.toString());
 			}
@@ -104,6 +114,7 @@ public final class PoxMon implements ClientModInitializer {
 		dev.pox.poxmon.track.Tracker.declarePanels();
 		dev.pox.poxmon.track.SpawnAlert.declarePanel();
 		dev.pox.poxmon.track.ResearchHud.declarePanel();
+		dev.pox.poxmon.track.WonderTrade.declarePanel();
 	}
 
 	public static void applyUiSettings() {

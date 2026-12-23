@@ -100,6 +100,13 @@ public final class Config {
 	public boolean counterPanel = true;
 	public boolean evPanel = true;
 	public boolean cleanupHints = true;
+	/** Wonder Trade timer on the HUD (owner 2026-12-23: panel, sound when ready, wait settable, 15 minutes default). */
+	public boolean wtTimer = true;
+	public boolean wtSound = true;
+	/** The panel also stays while a trade is possible (on servers where Wonder Trade was seen). */
+	public boolean wtShowReady = true;
+	/** The server's wait between two Wonder Trades, in seconds. */
+	public int wtCooldownSec = 900;
 
 	// interface
 	public boolean tooltips = true;

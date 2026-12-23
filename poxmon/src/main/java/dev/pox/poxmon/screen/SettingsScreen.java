@@ -102,6 +102,17 @@ public final class SettingsScreen extends SettingsView {
 		o.toggle("Shiny counter", () -> c.counterPanel, v -> c.counterPanel = v, true).tip("Wild encounters, catches and eggs since the last shiny (per server).");
 		o.toggle("EV panel", () -> c.evPanel, v -> c.evPanel = v, true)
 			.tip("EVs of your first party Pokemon, what the last fight gave and the ranked spread as goal.");
+		o.toggle("Wonder Trade timer", () -> c.wtTimer, v -> c.wtTimer = v, true)
+			.tip("Time until your next Wonder Trade on the HUD; starts when the server says you traded.")
+			.details("When /wt says \"You are on cooldown for N minutes\", the timer sets itself right.",
+				"The time keeps running while the game is closed (per server).");
+		o.slider("Wonder Trade wait", 1, 30, 0.5, () -> c.wtCooldownSec / 60.0, v -> c.wtCooldownSec = (int) Math.round(v * 60), 15)
+			.fmt(v -> dev.pox.poxmon.track.WonderTrade.clock(Math.round(v * 60) * 1000L) + " min").enabledIf(() -> c.wtTimer)
+			.tip("How long the server makes you wait between two Wonder Trades (it depends on your rank, e.g. 7:30 with a supporter rank).");
+		o.toggle("Wonder Trade ready sound", () -> c.wtSound, v -> c.wtSound = v, true).enabledIf(() -> c.wtTimer)
+			.tip("A short chime when you can trade again.");
+		o.toggle("Show when ready", () -> c.wtShowReady, v -> c.wtShowReady = v, true).enabledIf(() -> c.wtTimer)
+			.tip("Off: the panel only shows while you have to wait.").adv();
 		o.toggle("Spawn alert", () -> c.spawnAlert, v -> c.spawnAlert = v, true)
 			.tip("A bell and a chat line when a shiny or a Pokemon of your watch list is near (distance, direction, position).");
 		o.toggle("Alert for shinies", () -> c.spawnAlertShiny, v -> c.spawnAlertShiny = v, true).enabledIf(() -> c.spawnAlert).tip("Off: only the watch list.");
