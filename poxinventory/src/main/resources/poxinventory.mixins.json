@@ -4,7 +4,9 @@
   "package": "dev.pox.inventory.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "ClickSlotMixin"
+    "ClickSlotMixin",
+    "DropMixin",
+    "ActionPacketMixin"
   ],
   "injectors": {
     "defaultRequire": 1
