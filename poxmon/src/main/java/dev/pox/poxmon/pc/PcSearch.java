@@ -41,12 +41,12 @@ public final class PcSearch {
 		return all;
 	}
 
-	static boolean active() {
+	public static boolean active() {
 		return !query.trim().isEmpty();
 	}
 
 	/** Every word of the query must be found somewhere in the Pokemon's data. */
-	static boolean matches(Mon m) {
+	public static boolean matches(Mon m) {
 		String q = query.toLowerCase(Locale.ROOT).trim();
 		if (q.isEmpty()) return true;
 		StringBuilder hay = new StringBuilder();
@@ -66,7 +66,7 @@ public final class PcSearch {
 	}
 
 	/** Hits per box (0-based box -> count), party as -1. */
-	static Map<Integer, Integer> hits() {
+	public static Map<Integer, Integer> hits() {
 		Map<Integer, Integer> m = new TreeMap<>();
 		if (!active()) return m;
 		for (Mon x : all()) if (matches(x)) m.merge(x.box, 1, Integer::sum);

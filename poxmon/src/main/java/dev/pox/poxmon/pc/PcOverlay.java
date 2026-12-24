@@ -175,6 +175,10 @@ public final class PcOverlay {
 		ScreenMouseEvents.allowMouseRelease(screen).register((s, mx, my, button) -> !(editMode && editRelease(mx, my)));
 		ScreenKeyboardEvents.allowKeyPress(screen).register((s, key, scan, mods) -> {
 			if (PcSearch.key(key, scan)) return false;
+			if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_E && (mods & org.lwjgl.glfw.GLFW.GLFW_MOD_CONTROL) != 0 && Config.get().exportButton) {
+				dev.pox.poxmon.export.ExportScreen.open(s);
+				return false;
+			}
 			if (PoxMon.panelKey != null && PoxMon.panelKey.matchesKey(key, scan)) {
 				Config c = Config.get();
 				c.pcPanel = !c.pcPanel;
@@ -236,6 +240,9 @@ public final class PcOverlay {
 		else buttons.clear();
 		if (c.pcPanel && lastShown != null) panel(g, lastShown, x0, y0, s.width, s.height);
 		searchRow(g, x0, y0, mx, my, s.width, s.height);
+		currentScreen = s;
+		if (c.exportButton || editMode) exportButton(g, x0, y0, mx, my, s.width, s.height);
+		else exportBtn = new int[] {0, 0, 0, 0};
 		if (editMode) editOverlay(g, mx, my, s.width);
 		g.getMatrices().pop();
 	}
@@ -346,7 +353,9 @@ public final class PcOverlay {
 		for (var e : hits.entrySet()) {
 			String label = (e.getKey() < 0 ? "Party" : "Box " + (e.getKey() + 1)) + ": " + e.getValue();
 			int w = Gfx.width(label) + 8;
-			if (x + w > Math.min(sw - 2, x0 + BASE_W + PANEL_W)) break;
+			int limit = Math.min(sw - 2, x0 + BASE_W + PANEL_W);
+			if (exportBtn[2] > 0 && exportBtn[1] == y && exportBtn[0] > x0) limit = Math.min(limit, exportBtn[0] - 3); // keep clear of the Export button
+			if (x + w > limit) break;
 			boolean h = mx >= x && my >= y && mx < x + w && my < y + 14;
 			Gfx.box(g, x, y, w, 14, h ? Theme.ROW_HOVER : Theme.PANEL_LIGHT, Theme.CONFLICT);
 			Gfx.text(g, label, x + 4, y + 3, Theme.WHITE);
@@ -355,8 +364,40 @@ public final class PcOverlay {
 		}
 	}
 
+	// ------------------------------------------------------------------ export button (1.27.0)
+
+	private static int[] exportBtn = {0, 0, 0, 0};
+	private static Screen currentScreen;
+
+	private static void exportButton(DrawContext g, int x0, int y0, int mx, int my, int sw, int sh) {
+		String t = "Export";
+		int w = Gfx.width(t) + 22;
+		int dy = y0 + BASE_H + 3;
+		if (dy + 14 > sh - 2) dy = Math.max(2, y0 - 32);
+		int[] p = at("export", x0 + BASE_W - w, dy, w, 14, sw, sh);
+		int x = p[0], y = p[1];
+		exportBtn = new int[] {x, y, w, 14};
+		boolean hover = mx >= x && my >= y && mx < x + w && my < y + 14;
+		Gfx.box(g, x, y, w, 14, hover ? Theme.ROW_HOVER : Theme.PANEL_LIGHT, hover ? Theme.ACCENT_LIGHT : Theme.PANEL_BORDER);
+		Gfx.icon(g, dev.pox.poxmon.ui.Icon.DOWNLOAD, x + 4, y + 2, 10, hover ? Theme.WHITE : Theme.TEXT, Theme.ACCENT);
+		Gfx.text(g, t, x + 17, y + 3, hover ? Theme.WHITE : Theme.TEXT);
+		if (hover) Gfx.tooltip(g, "Export to Excel: this box, chosen boxes, the whole PC,\nthe party or the search hits  [Ctrl+E]", mx, my, sw, sh);
+	}
+
+	/** Bench: where the export button was drawn. */
+	public static int[] exportButtonAt() {
+		return exportBtn.clone();
+	}
+
 	private static boolean click(double mx, double my, int button) {
 		if (button != 0) return false;
+		if (exportBtn[2] > 0 && mx >= exportBtn[0] && my >= exportBtn[1] && mx < exportBtn[0] + exportBtn[2] && my < exportBtn[1] + exportBtn[3]
+			&& currentScreen != null) {
+			if (Config.get().uiSounds)
+				MinecraftClient.getInstance().getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK.value(), 1f, 0.5f));
+			dev.pox.poxmon.export.ExportScreen.open(currentScreen);
+			return true;
+		}
 		if (mx >= field[0] && my >= field[1] && mx < field[0] + field[2] && my < field[1] + field[3]) {
 			PcSearch.focused = true;
 			return true;

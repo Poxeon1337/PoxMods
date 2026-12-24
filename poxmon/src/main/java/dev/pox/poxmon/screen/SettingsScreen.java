@@ -57,6 +57,13 @@ public final class SettingsScreen extends SettingsView {
 		o.toggle("Teams", () -> c.pcTeams, v -> c.pcTeams = v, true).tip("Team button in PoxMon's PC: your teams, Swap with party.");
 		o.toggle("Old places", () -> c.pcGhosts, v -> c.pcGhosts = v, true)
 			.tip("A grey picture of each party Pokemon at the PC place it came from; click it, or Put back [B], to move it there again.");
+		o.toggle("Export button", () -> c.exportButton, v -> c.exportButton = v, true)
+			.tip("Export to Excel in PoxMon's PC and in Cobblemon's PC [Ctrl+E]: this box, chosen boxes, the whole PC, party or search hits.")
+			.details("The file has an overview, one row per Pokemon with a picture and a sheet per box like the PC.",
+				"Files go to the folder poxmon/exports in your game folder.");
+		o.slider("Export picture size", 24, 96, 8, () -> c.exportPicPx, v -> c.exportPicPx = (int) Math.round(v), 48)
+			.fmt(v -> Math.round(v) + " px").enabledIf(() -> c.exportButton)
+			.tip("How big the Pokemon pictures are in the Excel file (bigger = sharper, but a bigger file).");
 		o.choice("Sort speed", new String[] {"Safe (1 at a time)", "Fast (4 at once)", "Very fast (8 at once)", "Fastest (16 at once)"},
 			() -> c.sortSpeed, v -> c.sortSpeed = v, 1)
 			.tip("How many moves are on the way at once while sorting or swapping a team.")

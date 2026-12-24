@@ -198,6 +198,12 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			Button lay = new Button(Icon.GRID, this::openEditor).tip("Layout: move, resize or hide the parts of this PC,\nand the window style  [L]");
 			add(lay).bounds(tr - 18, topY, 18, 18);
 			tr -= 22;
+			if (Config.get().exportButton) {
+				Button ex = new Button(Icon.DOWNLOAD, this::openExport)
+					.tip("Export to Excel: this box, chosen boxes, the whole PC,\nthe party or the search hits  [Ctrl+E]");
+				add(ex).bounds(tr - 18, topY, 18, 18);
+				tr -= 22;
+			}
 			teamButton = new TeamsUi.Drop(TeamsUi::buttonLabel, this::openTeams).tip("Your teams: point at one to see it, Swap with party, New team ...\nHold a Pokemon over it to put it into a team");
 			int tw = Math.max(60, Math.min(124, teamButton.preferredWidth()));
 			Button sort = new Button("Sort", this::openSort).withIcon(Icon.LIST).enabledWhen(() -> !queueRunning());
@@ -772,6 +778,17 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 
 	// ------------------------------------------------------------------ open / close
 
+	/** 1.27.0: the export window (Excel / CSV) for this PC. */
+	public void openExport() {
+		cancel();
+		openPopup(new dev.pox.poxmon.export.ExportPopup(exportSource()));
+	}
+
+	/** What the export reads: this PC, its party and the box shown. */
+	public dev.pox.poxmon.export.Exporter.Source exportSource() {
+		return new dev.pox.poxmon.export.Exporter.Source(store.pc, store.party, box);
+	}
+
 	public void openClassic() {
 		cancel();
 		classicOpen = gui;
@@ -996,6 +1013,10 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		}
 		if (ctrl && key == GLFW.GLFW_KEY_F) {
 			search.focus();
+			return true;
+		}
+		if (ctrl && key == GLFW.GLFW_KEY_E && Config.get().exportButton) {
+			openExport();
 			return true;
 		}
 		switch (key) {

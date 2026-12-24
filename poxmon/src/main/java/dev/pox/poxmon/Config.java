@@ -100,6 +100,14 @@ public final class Config {
 	public boolean counterPanel = true;
 	public boolean evPanel = true;
 	public boolean cleanupHints = true;
+	/** PC export (1.27.0): the button in both PCs, and the export window's last choices. */
+	public boolean exportButton = true;
+	public String exportScope = "BOX";
+	public java.util.List<Integer> exportBoxes = new java.util.ArrayList<>();
+	public java.util.List<String> exportGroups = new java.util.ArrayList<>(java.util.List.of("BASIC", "BATTLE", "MOVES", "ORIGIN", "LOOKS", "SPECIES", "POXMON"));
+	public boolean exportOverview = true, exportBoxView = true, exportPictures = true, exportColors = true, exportCsv = false;
+	/** Picture size in the workbook (pixels; drawn at twice that). */
+	public int exportPicPx = 48;
 	/** Wonder Trade timer on the HUD (owner 2026-12-23: panel, sound when ready, wait settable, 15 minutes default). */
 	public boolean wtTimer = true;
 	public boolean wtSound = true;

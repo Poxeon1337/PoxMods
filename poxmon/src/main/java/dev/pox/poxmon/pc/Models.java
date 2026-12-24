@@ -87,6 +87,26 @@ public final class Models {
 		return drawRenderable(g, renderable, state, x, y, size, partialTicks, animate, z, zoom, true, 0f);
 	}
 
+	/** While on, models are drawn without the screen's clipping (pictures drawn into an own image, 1.27.0 export). */
+	private static boolean noClip;
+
+	/**
+	 * 1.27.0 (PC export): draws {@code mon} standing still into the square 0, 0, size of whatever target is bound right
+	 * now (an image of its own, not the screen), whole and in the middle like in the PC.
+	 */
+	public static boolean drawPicture(DrawContext g, Object mon, int size, float zoom) {
+		if (mon == null || method() == null) return false;
+		Object renderable = R.call(mon, "asRenderablePokemon");
+		Object state = newState();
+		if (renderable == null || state == null) return false;
+		noClip = true;
+		try {
+			return drawRenderable(g, renderable, state, 0, 0, size, 0f, false, 0, zoom, false, 0f);
+		} finally {
+			noClip = false;
+		}
+	}
+
 	private static final java.util.Set<String> BAD_SPECIES = new java.util.HashSet<>();
 
 	/** A species' normal look (no aspects), standing still, in the square x, y, size; false when it cannot be drawn. */
@@ -284,7 +304,7 @@ public final class Models {
 		try {
 			float[] b = bounds(m, renderable);
 			float k = size / 25f * zoom;
-			g.enableScissor(x, y, x + size, y + size);
+			if (!noClip) g.enableScissor(x, y, x + size, y + size);
 			MatrixStack ms = g.getMatrices();
 			ms.push();
 			pushed = true;
@@ -306,12 +326,12 @@ public final class Models {
 			m.invoke(null, renderable, ms, rot, null, state, animate ? partialTicks : 0f, 4.5f, null, false,
 				0f, 0f, 0f, 0f, 0f, 0f, 0, 65416, null);
 			ms.pop();
-			g.disableScissor();
+			if (!noClip) g.disableScissor();
 			return true;
 		} catch (Throwable t) {
 			if (pushed) g.getMatrices().pop();
 			try {
-				g.disableScissor();
+				if (!noClip) g.disableScissor();
 			} catch (Throwable ignored) {
 			}
 			if (failAll) {

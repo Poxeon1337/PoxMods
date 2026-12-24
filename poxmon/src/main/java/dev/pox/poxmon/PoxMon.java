@@ -80,6 +80,7 @@ public final class PoxMon implements ClientModInitializer {
 				dev.pox.poxmon.track.SpawnAlert.tick(mc);
 				dev.pox.poxmon.battle.RaidHud.tick();
 				dev.pox.poxmon.track.WonderTrade.tick(mc);
+				dev.pox.poxmon.export.Exporter.tick(mc);
 			} catch (Throwable t) {
 				LOG.warn("PoxMon: tick failed: {}", t.toString());
 			}
