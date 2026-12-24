@@ -63,6 +63,8 @@ public final class Exporter {
 		Scope scope = Scope.BOX;
 		Set<Integer> boxes = new TreeSet<>();
 		EnumSet<Group> groups = EnumSet.allOf(Group.class);
+		/** Columns switched off one by one in the Advanced tab (by header). */
+		Set<String> hidden = new java.util.HashSet<>();
 		boolean overview = true, boxView = true, pictures = true, colors = true, csv;
 		int picPx = 48;
 	}
@@ -219,6 +221,11 @@ public final class Exporter {
 				.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_FILE, f.toAbsolutePath().toString())))), false);
 	}
 
+	/** The name shown on the box sheets and the overview: the nickname only while the Name column is exported. */
+	static String shownName(Options o, Mon m) {
+		return o.groups.contains(Group.BASIC) && !o.hidden.contains("Name") ? m.name : m.speciesName;
+	}
+
 	static Path folder() {
 		return FabricLoader.getInstance().getGameDir().resolve("poxmon").resolve("exports");
 	}
@@ -336,7 +343,7 @@ public final class Exporter {
 		Options o = j.o;
 		Xlsx.Sheet s = x.sheet("Pokemon");
 		s.tab = ACCENT;
-		List<Column> cols = Columns.of(o.groups);
+		List<Column> cols = Columns.of(o.groups, o.hidden);
 		int c0 = o.pictures ? 1 : 0, hdr = header(x, o.colors);
 		s.height(0, 30);
 		double picW = Math.max(6, (o.picPx + 8 - 5) / 7.0);
@@ -364,7 +371,8 @@ public final class Exporter {
 		}
 		if (o.colors) {
 			s.freezeRows = 1;
-			s.freezeCols = c0 + (cols.isEmpty() || !cols.get(0).header().equals("Name") ? 0 : 1);
+			String first = cols.isEmpty() ? "" : cols.get(0).header();
+			s.freezeCols = c0 + (first.equals("Name") || first.equals("Species") ? 1 : 0);
 			if (!cols.isEmpty()) s.filter = "A1:" + Xlsx.ref(j.entries.size(), c0 + cols.size() - 1);
 		}
 	}
@@ -411,7 +419,7 @@ public final class Exporter {
 			{"Pokemon", n}, {"Different species", species.size()}, {"Shiny", shiny}, {"All six IVs 31", six}, {"Five IVs 31", five},
 			{"Hidden ability", hidden}, {"With a skin", skins}, {"Legendary, mythical & co", special},
 			{"Average IV %", n == 0 ? 0 : Math.round(pctSum * 10.0 / n) / 10.0}, {"Average level", n == 0 ? 0 : Math.round(lvSum * 10.0 / n) / 10.0},
-			{"Highest level", top == null ? "" : top.m.level + "  (" + top.m.name + ")"}};
+			{"Highest level", top == null ? "" : top.m.level + "  (" + shownName(j.o, top.m) + ")"}};
 		for (Object[] t : totals) {
 			row++;
 			s.set(row, 0, t[0], label);
@@ -533,7 +541,7 @@ public final class Exporter {
 						continue;
 					}
 					Mon m = e.m;
-					String lbl = m.name + (m.genderMark().isEmpty() ? "" : " " + m.genderMark()) + "\nLv " + m.level + "  \u00b7  " + m.ivPercent() + "%"
+					String lbl = shownName(o, m) + (m.genderMark().isEmpty() ? "" : " " + m.genderMark()) + "\nLv " + m.level + "  \u00b7  " + m.ivPercent() + "%"
 						+ (m.shiny ? "  \u2605" : "");
 					s.set(lr, c, lbl, x.style(base.center().wrap().size(9).bold()));
 					if (o.pictures && e.png != null) s.pic(pr, c, x.image(e.png), o.picPx, o.picPx, Math.max(0, (cellPx - o.picPx) / 2), 4);
@@ -548,7 +556,7 @@ public final class Exporter {
 	static String csv(Job j) {
 		char dec = DecimalFormatSymbols.getInstance().getDecimalSeparator();
 		String sep = dec == ',' ? ";" : ",";
-		List<Column> cols = Columns.of(j.o.groups);
+		List<Column> cols = Columns.of(j.o.groups, j.o.hidden);
 		StringBuilder b = new StringBuilder("\uFEFF");
 		for (int i = 0; i < cols.size(); i++) b.append(i == 0 ? "" : sep).append(q(cols.get(i).header(), sep));
 		b.append("\r\n");
@@ -585,6 +593,7 @@ public final class Exporter {
 			}
 		}
 		o.groups = g.isEmpty() ? EnumSet.of(Group.BASIC) : g;
+		if (c.exportHidden != null) o.hidden.addAll(c.exportHidden);
 		o.overview = c.exportOverview;
 		o.boxView = c.exportBoxView;
 		o.pictures = c.exportPictures;
@@ -600,6 +609,7 @@ public final class Exporter {
 		List<String> g = new ArrayList<>();
 		for (Group x : o.groups) g.add(x.name());
 		c.exportGroups = g;
+		c.exportHidden = new ArrayList<>(new TreeSet<>(o.hidden));
 		c.exportOverview = o.overview;
 		c.exportBoxView = o.boxView;
 		c.exportPictures = o.pictures;

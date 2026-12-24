@@ -45,6 +45,14 @@ public final class WonderTrade {
 
 	/** Time of the last /wt or /wondertrade sent (the cooldown note only counts shortly after one). */
 	private static long lastCommand;
+	/**
+	 * 1.28.0 (owner: an ordinary trade writes nothing in the chat, so the timer did not start): the Wonder Trade window
+	 * was open (last seen at this time); the Pokemon the player had then, and when the server last refused a trade.
+	 */
+	private static long windowSeen, refusedAt;
+	private static net.minecraft.client.gui.screen.Screen windowScreen;
+	private static java.util.Set<java.util.UUID> before;
+	private static int checkIn;
 	private static int chimeIn = -1;
 
 	/** Per server: when the last trade was, when the next one is allowed, whether this server has Wonder Trade. */
@@ -56,6 +64,8 @@ public final class WonderTrade {
 
 	static final class Store {
 		String icon = "\u09ae";
+		/** Title of the server's Wonder Trade window (a glyph); learnt from the window that opens after /wt. */
+		String window = "\uF818" + new String(Character.toChars(0x16F06));
 		Map<String, Entry> servers = new HashMap<>();
 	}
 
@@ -136,6 +146,7 @@ public final class WonderTrade {
 	/** A message from the server (never a player's chat line: those start with the player's name, not an icon). */
 	public static void message(String raw) {
 		if (!Config.get().wtTimer || raw == null || raw.isEmpty()) return;
+		if (raw.contains("on cooldown for")) refusedAt = System.currentTimeMillis();
 		String s = REPEAT.matcher(STAMP.matcher(raw.replaceAll("\u00a7.", "").trim()).replaceFirst("")).replaceFirst("").trim();
 		if (s.length() > 200) return;
 		Matcher m = POOL.matcher(s);
@@ -160,7 +171,64 @@ public final class WonderTrade {
 			long now = System.currentTimeMillis();
 			Entry e = entry(false);
 			boolean running = e != null && e.ready > now;
-			if (running || now - lastCommand < 5 * 60_000L) cooldown(Integer.parseInt(m.group(1)));
+			if (running || now - lastCommand < 5 * 60_000L || now - windowSeen < 30_000L) cooldown(Integer.parseInt(m.group(1)));
+		}
+	}
+
+	// ------------------------------------------------------------------ the Wonder Trade window (1.28.0)
+
+	/** Every opened screen: the Wonder Trade window, or Cobblemon's summary the server opens for the Pokemon received. */
+	public static void screenOpened(MinecraftClient mc, net.minecraft.client.gui.screen.Screen screen) {
+		if (!Config.get().wtTimer || mc.player == null) return;
+		long now = System.currentTimeMillis();
+		if (screen instanceof net.minecraft.client.gui.screen.ingame.HandledScreen<?>) {
+			String title = screen.getTitle().getString();
+			boolean afterCommand = now - lastCommand < 5000;
+			Store st = store();
+			if (afterCommand && !title.isBlank() && !title.equals(st.window)) {
+				st.window = title; // the server's window has a new look: remember it
+				save();
+			}
+			if (afterCommand || title.equals(st.window)) {
+				windowScreen = screen;
+				windowSeen = now;
+				before = owned();
+				checkIn = 5;
+			}
+		} else if (dev.pox.poxmon.cobble.R.isInstance(screen, "com.cobblemon.mod.common.client.gui.summary.Summary")) {
+			// the server shows the Pokemon just received right after the trade
+			if (now - windowSeen < 8000 && now - refusedAt > 8000) traded();
+		}
+	}
+
+	/** UUIDs of every Pokemon the player has (party and PC) as the client knows them. */
+	private static java.util.Set<java.util.UUID> owned() {
+		java.util.Set<java.util.UUID> out = new java.util.HashSet<>();
+		for (Object p : dev.pox.poxmon.cobble.Cobble.allRaw()) {
+			java.util.UUID u = dev.pox.poxmon.cobble.PcStore.uuid(p);
+			if (u != null) out.add(u);
+		}
+		return out;
+	}
+
+	/** While the window is open and a few seconds after: a Pokemon the player did not have before = a trade. */
+	private static void watchWindow(MinecraftClient mc) {
+		long now = System.currentTimeMillis();
+		if (windowScreen != null && mc.currentScreen == windowScreen) windowSeen = now;
+		if (before == null) return;
+		if (now - windowSeen > 15_000L) {
+			before = null;
+			windowScreen = null;
+			return;
+		}
+		if (--checkIn > 0) return;
+		checkIn = 5;
+		for (java.util.UUID u : owned()) {
+			if (!before.contains(u)) {
+				before = null;
+				if (now - refusedAt > 8000) traded();
+				return;
+			}
 		}
 	}
 
@@ -196,6 +264,7 @@ public final class WonderTrade {
 		if (chimeIn > 0 && --chimeIn == 0) chime(1.5f);
 		Config c = Config.get();
 		if (!c.wtTimer || mc.player == null) return;
+		watchWindow(mc);
 		Entry e = entry(false);
 		if (e == null || e.rung || e.ready <= 0) return;
 		long now = System.currentTimeMillis();
@@ -256,6 +325,9 @@ public final class WonderTrade {
 	public static void benchClear() {
 		store().servers.remove(server());
 		lastCommand = 0;
+		windowSeen = refusedAt = 0;
+		before = null;
+		windowScreen = null;
 		benchRings = 0;
 		save();
 	}

@@ -269,12 +269,37 @@ final class Columns {
 		add(P, "PoxMon teams", 20, Kind.TEXT, e -> e.teams);
 	}
 
-	/** The columns of the chosen groups, in order. */
-	static List<Column> of(java.util.Set<Group> groups) {
+	/** The columns of the chosen groups that are not switched off one by one (Advanced tab), in order. */
+	static List<Column> of(java.util.Set<Group> groups, java.util.Set<String> hidden) {
 		List<Column> l = new ArrayList<>();
-		for (Column c : ALL) if (groups.contains(c.group())) l.add(c);
+		for (Column c : ALL) if (groups.contains(c.group()) && !hidden.contains(c.header())) l.add(c);
 		return l;
 	}
+
+	static List<Column> inGroup(Group g) {
+		List<Column> l = new ArrayList<>();
+		for (Column c : ALL) if (c.group() == g) l.add(c);
+		return l;
+	}
+
+	/** Explanations for the Advanced tab, where a header alone does not say enough. */
+	static final java.util.Map<String, String> TIPS = java.util.Map.ofEntries(
+		java.util.Map.entry("Name", "The nickname (the species name when it has none)"),
+		java.util.Map.entry("Box", "Box number, \"Party\" for the party"),
+		java.util.Map.entry("Box name", "The name the box has in the PC"),
+		java.util.Map.entry("Form", "Alola, Galar, Delta ... (empty for the plain form)"),
+		java.util.Map.entry("Skins", "Skins and variants (aspects that are not a form)"),
+		java.util.Map.entry("Nature", "The nature that counts (the minted one if any), with its + and - stat"),
+		java.util.Map.entry("Original nature", "Only filled when a mint changed the nature"),
+		java.util.Map.entry("31s", "How many IVs are 31"),
+		java.util.Map.entry("Characteristic", "Cobblemon's characteristic: the stat with the highest IV and its rest"),
+		java.util.Map.entry("Other known moves", "Moves it knows besides the four (Cobblemon's benched moves)"),
+		java.util.Map.entry("Held item ID", "The item's id, e.g. cobblemon:leftovers"),
+		java.util.Map.entry("Aspects", "Every aspect the server gave it (shiny, forms, skins ...)"),
+		java.util.Map.entry("Labels", "Legendary, mythical, ultra beast, paradox, generation ..."),
+		java.util.Map.entry("UUID", "Cobblemon's unique id of this Pokemon"),
+		java.util.Map.entry("PoxMon marks", "Your marks from PoxMon's PC"),
+		java.util.Map.entry("PoxMon teams", "The PoxMon teams it is in"));
 
 	static String text(Object v) {
 		if (v == null) return "";

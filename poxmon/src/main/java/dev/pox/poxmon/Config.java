@@ -105,6 +105,8 @@ public final class Config {
 	public String exportScope = "BOX";
 	public java.util.List<Integer> exportBoxes = new java.util.ArrayList<>();
 	public java.util.List<String> exportGroups = new java.util.ArrayList<>(java.util.List.of("BASIC", "BATTLE", "MOVES", "ORIGIN", "LOOKS", "SPECIES", "POXMON"));
+	/** Columns switched off one by one in the export window's Advanced tab (their headers). */
+	public java.util.List<String> exportHidden = new java.util.ArrayList<>();
 	public boolean exportOverview = true, exportBoxView = true, exportPictures = true, exportColors = true, exportCsv = false;
 	/** Picture size in the workbook (pixels; drawn at twice that). */
 	public int exportPicPx = 48;

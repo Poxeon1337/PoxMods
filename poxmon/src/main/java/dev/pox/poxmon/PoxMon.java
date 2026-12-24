@@ -90,6 +90,7 @@ public final class PoxMon implements ClientModInitializer {
 				if (screen instanceof net.minecraft.client.gui.screen.ChatScreen)
 					net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register(
 						(s, mx, my, b) -> !dev.pox.poxmon.track.ResearchHud.click(mx, my, b));
+				dev.pox.poxmon.track.WonderTrade.screenOpened(mc, screen);
 				PcOverlay.attach(screen);
 				BattleHelp.attach(screen);
 				dev.pox.poxmon.gts.GtsOverlay.attach(mc, screen, w, h); // the server's GTS: PoxMon's look drawn over it
