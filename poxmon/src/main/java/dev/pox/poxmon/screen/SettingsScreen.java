@@ -120,6 +120,12 @@ public final class SettingsScreen extends SettingsView {
 			.tip("A short chime when you can trade again.");
 		o.toggle("Show when ready", () -> c.wtShowReady, v -> c.wtShowReady = v, true).enabledIf(() -> c.wtTimer)
 			.tip("Off: the panel only shows while you have to wait.").adv();
+		o.toggle("Wonder Trade pool list", () -> c.wtPool, v -> c.wtPool = v, true)
+			.tip("Keeps a list of the shiny, legendary and mythical Pokemon in the Wonder Trade pool, from the server's lines.")
+			.details("The server writes a line only for those; its count every 10 minutes keeps the list right.",
+				"Open it with the key \"Open the Wonder Trade list\" (Controls, PoxMon) or here.");
+		o.button("Wonder Trade list", "Open", () -> client.setScreen(new WonderTradeScreen(this)))
+			.tip("What lies in the Wonder Trade pool: picture, name, sender, when it was added.");
 		o.toggle("Spawn alert", () -> c.spawnAlert, v -> c.spawnAlert = v, true)
 			.tip("A bell and a chat line when a shiny or a Pokemon of your watch list is near (distance, direction, position).");
 		o.toggle("Alert for shinies", () -> c.spawnAlertShiny, v -> c.spawnAlertShiny = v, true).enabledIf(() -> c.spawnAlert).tip("Off: only the watch list.");

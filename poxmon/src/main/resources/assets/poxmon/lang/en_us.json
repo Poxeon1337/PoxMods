@@ -4,5 +4,6 @@
   "key.poxmon.pcpanel": "PC: show / hide side panel",
   "key.poxmon.raid": "Raid helper: next round",
   "key.poxmon.research": "Open research",
-  "key.poxmon.researchnext": "Research HUD: next Pokemon"
+  "key.poxmon.researchnext": "Research HUD: next Pokemon",
+  "key.poxmon.wondertrade": "Open the Wonder Trade list"
 }

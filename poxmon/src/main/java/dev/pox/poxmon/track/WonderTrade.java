@@ -15,7 +15,9 @@ import dev.pox.poxmon.core.PoxPanel;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -36,7 +38,7 @@ public final class WonderTrade {
 	public static final String P = "poxmon:wondertrade";
 	private static final String NAME = "PoxMon Wonder Trade";
 
-	private static final Pattern POOL = Pattern.compile("^(\\S+) There are -?\\d+ shiny Pok[e\u00e9]mon and -?\\d+ legendary Pok[e\u00e9]mon in the Wonder ?Trade pool!?$",
+	private static final Pattern POOL = Pattern.compile("^(\\S+) There are (-?\\d+) shiny Pok[e\u00e9]mon and (-?\\d+) legendary Pok[e\u00e9]mon in the Wonder ?Trade pool!?$",
 		Pattern.CASE_INSENSITIVE);
 	private static final Pattern TRADE = Pattern.compile("^(\\S+) (\\S+) has (received|added) an? (.+?)!$");
 	private static final Pattern COOLDOWN = Pattern.compile("^You are on cooldown for (\\d+) minutes?!$");
@@ -60,6 +62,130 @@ public final class WonderTrade {
 		long start, ready;
 		boolean known;
 		transient boolean rung;
+		/** 1.30.0: what the server's lines say lies in the pool now (oldest first), and its last own count. */
+		List<PoolEntry> pool = new ArrayList<>();
+		int srvShiny = -1, srvLegend = -1;
+		long srvAt;
+	}
+
+	// ------------------------------------------------------------------ pool (1.30.0)
+
+	/** Signs in the server's lines (owner's logs): shiny, legendary, mythical; any other single sign. */
+	public static final int SHINY = 1, LEGENDARY = 2, MYTHICAL = 4, OTHER_SIGN = 8;
+
+	/**
+	 * A Pokemon someone put into the pool. The server writes "has added / has received" only for shiny, legendary and
+	 * mythical ones, so the pool list holds those (owner 2026-12-24: list of what lies in the pool, with sender and
+	 * picture).
+	 */
+	public static final class PoolEntry {
+		public String species = "", sender = "";
+		public int signs;
+		public long at;
+	}
+
+	/** A trade line of the server: someone added (put in) or received (took out) a Pokemon. */
+	public record Line(boolean added, String player, String species, int signs, long at) {}
+
+	/** Who wants to hear every trade line (PoxMon Dev's list of receivers). */
+	public static final List<java.util.function.Consumer<Line>> LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+	/** "\u0e39 Dudunsparce" -> signs + "Dudunsparce" (signs: single non-ASCII characters before the name). */
+	static Object[] signsAndName(String rest) {
+		int signs = 0;
+		String[] parts = rest.trim().split("\\s+");
+		int i = 0;
+		for (; i < parts.length - 1; i++) {
+			String t = parts[i];
+			if (t.codePointCount(0, t.length()) != 1 || t.codePointAt(0) < 128) break;
+			int cp = t.codePointAt(0);
+			signs |= cp == 0x0E39 ? SHINY : cp == 0x0E29 ? LEGENDARY : cp == 0x18850 ? MYTHICAL : OTHER_SIGN;
+		}
+		return new Object[] {signs, String.join(" ", java.util.Arrays.copyOfRange(parts, i, parts.length))};
+	}
+
+	private static void poolLine(boolean added, String player, String rest) {
+		Object[] sn = signsAndName(rest);
+		int signs = (Integer) sn[0];
+		String species = (String) sn[1];
+		long now = System.currentTimeMillis();
+		Entry e = entry(true);
+		e.known = true;
+		if (added) {
+			PoolEntry p = new PoolEntry();
+			p.species = species;
+			p.sender = player;
+			p.signs = signs;
+			p.at = now;
+			e.pool.add(p);
+			while (e.pool.size() > 300) e.pool.remove(0);
+		} else {
+			// taken out: the oldest one of that species with the same signs, else any of that species
+			PoolEntry hit = null;
+			for (PoolEntry p : e.pool)
+				if (p.species.equalsIgnoreCase(species) && p.signs == signs) {
+					hit = p;
+					break;
+				}
+			if (hit == null) for (PoolEntry p : e.pool)
+				if (p.species.equalsIgnoreCase(species)) {
+					hit = p;
+					break;
+				}
+			if (hit != null) e.pool.remove(hit);
+		}
+		save();
+		Line l = new Line(added, player, species, signs, now);
+		for (var c : LISTENERS) {
+			try {
+				c.accept(l);
+			} catch (Throwable t) {
+				PoxMon.LOG.warn("PoxMon: Wonder Trade listener failed: {}", t.toString());
+			}
+		}
+	}
+
+	/**
+	 * The server's own count ("There are N shiny Pokemon and M legendary Pokemon in the WonderTrade pool!"): more known
+	 * shiny / legendary ones than that means the oldest were taken while nobody here saw it - they go.
+	 */
+	private static void poolCount(int shiny, int legend) {
+		Entry e = entry(true);
+		e.srvShiny = shiny;
+		e.srvLegend = legend;
+		e.srvAt = System.currentTimeMillis();
+		// legendary first: a shiny legendary counts in both, so it goes before a plain shiny has to
+		trim(e, LEGENDARY | MYTHICAL, legend);
+		trim(e, SHINY, shiny);
+	}
+
+	private static void trim(Entry e, int mask, int max) {
+		if (max < 0) return; // the server's count is sometimes below 0: no use
+		int n = 0;
+		for (PoolEntry p : e.pool) if ((p.signs & mask) != 0) n++;
+		for (java.util.Iterator<PoolEntry> it = e.pool.iterator(); it.hasNext() && n > max; ) {
+			if ((it.next().signs & mask) != 0) {
+				it.remove();
+				n--;
+			}
+		}
+	}
+
+	/** The pool as far as known on this server (oldest first; a copy). */
+	public static List<PoolEntry> pool() {
+		Entry e = entry(false);
+		return e == null ? List.of() : new ArrayList<>(e.pool);
+	}
+
+	/** The server's last count: shiny, legendary, time (ms); -1 when none came yet. */
+	public static long[] serverCount() {
+		Entry e = entry(false);
+		return e == null ? new long[] {-1, -1, 0} : new long[] {e.srvShiny, e.srvLegend, e.srvAt};
+	}
+
+	/** The server this is about (key of the lists). */
+	public static String serverKey() {
+		return server();
 	}
 
 	static final class Store {
@@ -145,7 +271,8 @@ public final class WonderTrade {
 
 	/** A message from the server (never a player's chat line: those start with the player's name, not an icon). */
 	public static void message(String raw) {
-		if (!Config.get().wtTimer || raw == null || raw.isEmpty()) return;
+		Config cfg = Config.get();
+		if (!cfg.wtTimer && !cfg.wtPool || raw == null || raw.isEmpty()) return;
 		if (raw.contains("on cooldown for")) refusedAt = System.currentTimeMillis();
 		String s = REPEAT.matcher(STAMP.matcher(raw.replaceAll("\u00a7.", "").trim()).replaceFirst("")).replaceFirst("").trim();
 		if (s.length() > 200) return;
@@ -153,21 +280,23 @@ public final class WonderTrade {
 		if (m.matches()) {
 			Store st = store();
 			Entry e = entry(true);
-			boolean change = !m.group(1).equals(st.icon) || !e.known;
 			st.icon = m.group(1);
 			e.known = true;
-			if (change) save();
+			if (Config.get().wtPool) poolCount(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
+			save();
 			return;
 		}
 		m = TRADE.matcher(s);
 		if (m.matches()) {
+			if (!m.group(1).equals(store().icon)) return;
 			MinecraftClient mc = MinecraftClient.getInstance();
 			String me = mc.getSession() != null ? mc.getSession().getUsername() : null;
-			if (me != null && m.group(2).equalsIgnoreCase(me) && m.group(1).equals(store().icon)) traded();
+			if (Config.get().wtPool) poolLine(m.group(3).equals("added"), m.group(2), m.group(4));
+			if (cfg.wtTimer && me != null && m.group(2).equalsIgnoreCase(me)) traded();
 			return;
 		}
 		m = COOLDOWN.matcher(s);
-		if (m.matches()) {
+		if (cfg.wtTimer && m.matches()) {
 			long now = System.currentTimeMillis();
 			Entry e = entry(false);
 			boolean running = e != null && e.ready > now;

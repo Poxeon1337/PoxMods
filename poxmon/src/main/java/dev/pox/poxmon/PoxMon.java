@@ -23,7 +23,7 @@ public final class PoxMon implements ClientModInitializer {
 	public static final String MOD_ID = "poxmon";
 	public static final Logger LOG = LoggerFactory.getLogger("PoxMon");
 
-	public static KeyBinding calcKey, panelKey, raidKey, researchKey, researchNextKey;
+	public static KeyBinding calcKey, panelKey, raidKey, researchKey, researchNextKey, wonderKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -45,6 +45,8 @@ public final class PoxMon implements ClientModInitializer {
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		researchNextKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.researchnext", InputUtil.Type.KEYSYM,
 			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
+		wonderKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxmon.wondertrade", InputUtil.Type.KEYSYM,
+			GLFW.GLFW_KEY_UNKNOWN, "key.categories.poxmon"));
 		// raid plugins may tell a stat reset in a server message instead of the battle log (player chat never counts)
 		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((msg, overlay) -> {
 			if (overlay) return;
@@ -53,9 +55,9 @@ public final class PoxMon implements ClientModInitializer {
 			dev.pox.poxmon.track.WonderTrade.message(s);
 		});
 		// server notes sent as chat without a player behind them (Wonder Trade pool and trades)
-		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((msg, signed, sender, params, at) -> {
-			if (sender == null) dev.pox.poxmon.track.WonderTrade.message(msg.getString());
-		});
+		// 1.30.0: every chat line too (a player's own line never starts with the server's Wonder Trade sign)
+		net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.CHAT.register((msg, signed, sender, params, at) ->
+			dev.pox.poxmon.track.WonderTrade.message(msg.getString()));
 		net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents.COMMAND.register(dev.pox.poxmon.track.WonderTrade::command);
 		// new resources (a server's pack with its own forms) or a new server (its species): measure the models again
 		net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.resource.ResourceType.CLIENT_RESOURCES).registerReloadListener(
@@ -74,6 +76,7 @@ public final class PoxMon implements ClientModInitializer {
 			while (calcKey.wasPressed()) BattleHelp.toggleDamage();
 			while (researchKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new dev.pox.poxmon.screen.ResearchScreen(null));
 			while (researchNextKey.wasPressed()) dev.pox.poxmon.track.ResearchHud.keyNext();
+			while (wonderKey.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new dev.pox.poxmon.screen.WonderTradeScreen(null));
 			try {
 				dev.pox.poxmon.battle.BattleLog.tick();
 				dev.pox.poxmon.track.Tracker.tick(mc);

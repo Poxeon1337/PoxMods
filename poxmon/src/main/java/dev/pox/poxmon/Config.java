@@ -115,6 +115,8 @@ public final class Config {
 	public boolean wtSound = true;
 	/** The panel also stays while a trade is possible (on servers where Wonder Trade was seen). */
 	public boolean wtShowReady = true;
+	/** 1.30.0: keep a list of what lies in the Wonder Trade pool (from the server's trade lines). */
+	public boolean wtPool = true;
 	/** The server's wait between two Wonder Trades, in seconds. */
 	public int wtCooldownSec = 900;
 
