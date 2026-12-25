@@ -119,6 +119,11 @@ public final class Config {
 	public boolean wtPool = true;
 	/** The server's wait between two Wonder Trades, in seconds. */
 	public int wtCooldownSec = 900;
+	/**
+	 * 1.31.0: pool entries in for longer than this many minutes are shown apart as "maybe gone" (in the owner's logs 9 of
+	 * 10 Pokemon were taken within 47 minutes, and some go without a line).
+	 */
+	public int wtUnsureMin = 60;
 
 	// interface
 	public boolean tooltips = true;

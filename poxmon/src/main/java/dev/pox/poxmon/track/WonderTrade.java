@@ -66,6 +66,11 @@ public final class WonderTrade {
 		List<PoolEntry> pool = new ArrayList<>();
 		int srvShiny = -1, srvLegend = -1;
 		long srvAt;
+		/**
+		 * 1.31.0: when this server was left last, and since when we read its lines without a break (a stay away of
+		 * more than a minute starts a new one: what was taken meanwhile got no line here).
+		 */
+		long leftAt, backSince;
 	}
 
 	// ------------------------------------------------------------------ pool (1.30.0)
@@ -84,8 +89,11 @@ public final class WonderTrade {
 		public long at;
 	}
 
-	/** A trade line of the server: someone added (put in) or received (took out) a Pokemon. */
-	public record Line(boolean added, String player, String species, int signs, long at) {}
+	/**
+	 * A trade line of the server: someone added (put in) or received (took out) a Pokemon. inFor: for one taken out,
+	 * how long the one it took had been in the pool (0 when its "added" line was not seen here).
+	 */
+	public record Line(boolean added, String player, String species, int signs, long at, long inFor) {}
 
 	/** Who wants to hear every trade line (PoxMon Dev's list of receivers). */
 	public static final List<java.util.function.Consumer<Line>> LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -104,13 +112,19 @@ public final class WonderTrade {
 		return new Object[] {signs, String.join(" ", java.util.Arrays.copyOfRange(parts, i, parts.length))};
 	}
 
+	/** Entries older than this leave the list for good (1.31.0). */
+	static final long DROP_AFTER = 24 * 3600_000L;
+
 	private static void poolLine(boolean added, String player, String rest) {
 		Object[] sn = signsAndName(rest);
 		int signs = (Integer) sn[0];
 		String species = (String) sn[1];
-		long now = System.currentTimeMillis();
+		long now = now();
 		Entry e = entry(true);
 		e.known = true;
+		if (e.backSince == 0) e.backSince = now;
+		e.pool.removeIf(p -> now - p.at > DROP_AFTER);
+		long inFor = 0;
 		if (added) {
 			PoolEntry p = new PoolEntry();
 			p.species = species;
@@ -118,9 +132,10 @@ public final class WonderTrade {
 			p.signs = signs;
 			p.at = now;
 			e.pool.add(p);
-			while (e.pool.size() > 300) e.pool.remove(0);
+			while (e.pool.size() > 500) e.pool.remove(0);
 		} else {
-			// taken out: the oldest one of that species with the same signs, else any of that species
+			// taken out: the oldest one of that species with the same signs, else any of that species (the line does not
+			// say which one when there are two: owner 2026-12-25, two Dreepy in the pool, one was taken)
 			PoolEntry hit = null;
 			for (PoolEntry p : e.pool)
 				if (p.species.equalsIgnoreCase(species) && p.signs == signs) {
@@ -132,10 +147,14 @@ public final class WonderTrade {
 					hit = p;
 					break;
 				}
-			if (hit != null) e.pool.remove(hit);
+			if (hit != null) {
+				e.pool.remove(hit);
+				inFor = Math.max(1, now - hit.at);
+			}
 		}
-		save();
-		Line l = new Line(added, player, species, signs, now);
+		dirty = true;
+		Line l = new Line(added, player, species, signs, now, inFor);
+		TradeLog.add(server(), l);
 		for (var c : LISTENERS) {
 			try {
 				c.accept(l);
@@ -146,29 +165,78 @@ public final class WonderTrade {
 	}
 
 	/**
-	 * The server's own count ("There are N shiny Pokemon and M legendary Pokemon in the WonderTrade pool!"): more known
-	 * shiny / legendary ones than that means the oldest were taken while nobody here saw it - they go.
+	 * The server's own count ("There are N shiny Pokemon and M legendary Pokemon in the WonderTrade pool!"): only shown.
+	 * 1.30.0 dropped the oldest entries above it; the owner's logs of 2026-12-24 show it is no count of the pool the
+	 * lines talk about (about 20 in one world of the server, 2 in another, 75 in a third, within the same hour, and it
+	 * hardly moves while dozens come and go): its "2" took a Dreepy off the list that was still in the pool.
 	 */
 	private static void poolCount(int shiny, int legend) {
 		Entry e = entry(true);
 		e.srvShiny = shiny;
 		e.srvLegend = legend;
-		e.srvAt = System.currentTimeMillis();
-		// legendary first: a shiny legendary counts in both, so it goes before a plain shiny has to
-		trim(e, LEGENDARY | MYTHICAL, legend);
-		trim(e, SHINY, shiny);
+		e.srvAt = now();
+		dirty = true;
 	}
 
-	private static void trim(Entry e, int mask, int max) {
-		if (max < 0) return; // the server's count is sometimes below 0: no use
-		int n = 0;
-		for (PoolEntry p : e.pool) if ((p.signs & mask) != 0) n++;
-		for (java.util.Iterator<PoolEntry> it = e.pool.iterator(); it.hasNext() && n > max; ) {
-			if ((it.next().signs & mask) != 0) {
-				it.remove();
-				n--;
-			}
+	/** Joined a server (also a change between the worlds of one server): a break of over a minute starts anew. */
+	public static void joined() {
+		Entry e = entry(false);
+		if (e == null) return;
+		long now = now();
+		long last = Math.max(e.leftAt, server().equals(aliveServer) ? aliveAt : 0);
+		if (last <= 0 || now - last > 60_000L || e.backSince == 0) e.backSince = now;
+		e.leftAt = 0;
+		dirty = true;
+	}
+
+	/** Left the server (or the game closes). */
+	public static void leftServer() {
+		Entry e = aliveServer == null ? null : store().servers.get(aliveServer);
+		if (e != null) {
+			e.leftAt = Math.max(aliveAt, 1);
+			dirty = true;
 		}
+		saveIfDirty();
+		TradeLog.flush();
+	}
+
+	/** The server we were last in a world of, and when (every tick). */
+	private static String aliveServer;
+	private static long aliveAt;
+
+	/**
+	 * Maybe taken already (1.31.0): seen before the last time away from the server (what was taken meanwhile got no line
+	 * here), or in for longer than "Pool: maybe gone after" (the server takes some out without a line: in the owner's
+	 * logs more came in than went out while its count stayed the same).
+	 */
+	public static boolean unsure(PoolEntry p) {
+		Entry e = entry(false);
+		long now = now();
+		return e != null && e.backSince > 0 && p.at < e.backSince || now - p.at > Math.max(5, Config.get().wtUnsureMin) * 60_000L;
+	}
+
+	/** Since when this server's lines were read without a break (0 = not yet). */
+	public static long backSince() {
+		Entry e = entry(false);
+		return e == null ? 0 : e.backSince;
+	}
+
+	private static boolean dirty;
+	private static long lastSave;
+
+	/** The pool changes often (a line every few seconds): saved at most every 10 s. */
+	static void saveIfDirty() {
+		if (!dirty) return;
+		dirty = false;
+		lastSave = System.currentTimeMillis();
+		save();
+	}
+
+	/** Time of the lines (the test bench replays a log with its own times). */
+	static long benchNow;
+
+	public static long now() {
+		return benchNow > 0 ? benchNow : System.currentTimeMillis();
 	}
 
 	/** The pool as far as known on this server (oldest first; a copy). */
@@ -283,7 +351,7 @@ public final class WonderTrade {
 			st.icon = m.group(1);
 			e.known = true;
 			if (Config.get().wtPool) poolCount(Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
-			save();
+			dirty = true;
 			return;
 		}
 		m = TRADE.matcher(s);
@@ -391,6 +459,12 @@ public final class WonderTrade {
 
 	public static void tick(MinecraftClient mc) {
 		if (chimeIn > 0 && --chimeIn == 0) chime(1.5f);
+		if (mc.player != null && mc.world != null) {
+			aliveServer = server();
+			aliveAt = now();
+		}
+		if (dirty && System.currentTimeMillis() - lastSave > 10_000L) saveIfDirty();
+		TradeLog.flushSoon();
 		Config c = Config.get();
 		if (!c.wtTimer || mc.player == null) return;
 		watchWindow(mc);
@@ -458,7 +532,26 @@ public final class WonderTrade {
 		before = null;
 		windowScreen = null;
 		benchRings = 0;
+		benchNow = 0;
+		TradeLog.benchClear(server());
 		save();
+	}
+
+	/** Test bench only: the lines that follow happen at this time (0 = the real time). */
+	public static void benchAt(long ms) {
+		benchNow = ms;
+	}
+
+	/** Test bench only: lines read without a break since this time. */
+	public static void benchBackSince(long ms) {
+		entry(true).backSince = ms;
+	}
+
+	/** Test bench only: save now. */
+	public static void benchSave() {
+		dirty = true;
+		saveIfDirty();
+		TradeLog.flush();
 	}
 
 	/** Test bench only: the next trade is allowed in this many milliseconds. */

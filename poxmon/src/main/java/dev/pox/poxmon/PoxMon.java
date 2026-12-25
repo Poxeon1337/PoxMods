@@ -68,7 +68,11 @@ public final class PoxMon implements ClientModInitializer {
 		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((h, sender, mc) -> {
 			dev.pox.poxmon.pc.Models.measureAgain();
 			dev.pox.poxmon.cobble.Forms.clear();
+			dev.pox.poxmon.track.WonderTrade.joined();
 		});
+		// 1.31.0: the Wonder Trade list knows when you were away (what was taken meanwhile got no line here)
+		net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((h, mc) -> dev.pox.poxmon.track.WonderTrade.leftServer());
+		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> dev.pox.poxmon.track.WonderTrade.leftServer());
 		// battle messages straight from Cobblemon's packets (after every mod has set up its receivers)
 		net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED.register(mc -> dev.pox.poxmon.battle.MessageHook.install());
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {

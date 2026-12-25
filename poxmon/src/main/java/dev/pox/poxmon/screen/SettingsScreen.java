@@ -122,10 +122,13 @@ public final class SettingsScreen extends SettingsView {
 			.tip("Off: the panel only shows while you have to wait.").adv();
 		o.toggle("Wonder Trade pool list", () -> c.wtPool, v -> c.wtPool = v, true)
 			.tip("Keeps a list of the shiny, legendary and mythical Pokemon in the Wonder Trade pool, from the server's lines.")
-			.details("The server writes a line only for those; its count every 10 minutes keeps the list right.",
-				"Open it with the key \"Open the Wonder Trade list\" (Controls, PoxMon) or here.");
+			.details("The server writes a line only for those. The window also has a search and a history of",
+				"everything put in and taken out. Open it with the key \"Open the Wonder Trade list\" (Controls, PoxMon) or here.");
+		o.slider("Pool: maybe gone after", 15, 240, 15, () -> c.wtUnsureMin, v -> c.wtUnsureMin = (int) Math.round(v), 60)
+			.fmt(v -> Math.round(v) + " min").enabledIf(() -> c.wtPool)
+			.tip("Pokemon in the pool for longer than this are listed apart as \"maybe gone\": the server takes some out without a line.");
 		o.button("Wonder Trade list", "Open", () -> client.setScreen(new WonderTradeScreen(this)))
-			.tip("What lies in the Wonder Trade pool: picture, name, sender, when it was added.");
+			.tip("What lies in the Wonder Trade pool (picture, name, sender, how long), a search and the history.");
 		o.toggle("Spawn alert", () -> c.spawnAlert, v -> c.spawnAlert = v, true)
 			.tip("A bell and a chat line when a shiny or a Pokemon of your watch list is near (distance, direction, position).");
 		o.toggle("Alert for shinies", () -> c.spawnAlertShiny, v -> c.spawnAlertShiny = v, true).enabledIf(() -> c.spawnAlert).tip("Off: only the watch list.");
