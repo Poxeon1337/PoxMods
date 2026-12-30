@@ -116,6 +116,8 @@ public final class ShapeManager {
 
     /** Wrong-block check active for this shape: the global check, or automatically for blueprints. */
     public static boolean checkFor(Shape s) {
+        // a plan that only changes blocks of a standing building: the blocks beside it stay
+        if (s != null && s.alone) return false;
         // not for the live edits: those are single blocks next to real ones, not a closed build
         return Settings.checkWrong || (Settings.markMismatch && s != null && s.type.id.equals("blueprint") && !LiveEdit.isLive(s));
     }

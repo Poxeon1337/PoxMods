@@ -22,6 +22,8 @@ public final class Shape implements ShapeType.P {
     public int rep = 1, repX = 8, repY = 0, repZ = 0;
     /** Demolition: the guide shows blocks that have to be removed (done = empty). */
     public boolean demolish;
+    /** Only its own places are judged: what stands beside them belongs to the building and is never marked red. */
+    public boolean alone;
     /** Optional group name, e.g. "Castle". */
     public String group = "";
     /** Text for the Text shape. */
@@ -92,6 +94,7 @@ public final class Shape implements ShapeType.P {
         if (type.id.equals("blueprint")) b.append("|bp=").append(blueprint).append('@').append(Blueprint.version(blueprint));
         if (!swaps.isEmpty()) b.append("|sw=").append(swaps);
         if (demolish) b.append("|dem");
+        if (alone) b.append("|alone");
         if (rep > 1) b.append("|rep=").append(rep).append(',').append(repX).append(',').append(repY).append(',').append(repZ);
         b.append("|t=").append(turn & 3).append(mirrorX ? "|mx" : "").append(mirrorZ ? "|mz" : "");
         return b.toString();
@@ -112,6 +115,7 @@ public final class Shape implements ShapeType.P {
         c.removed.addAll(removed);
         c.swaps.putAll(swaps);
         c.demolish = demolish;
+        c.alone = alone;
         c.rep = rep; c.repX = repX; c.repY = repY; c.repZ = repZ;
         c.buildMs = buildMs; c.placedMine = placedMine; c.days.putAll(days);
         return c;

@@ -74,4 +74,102 @@ public final class PoxShapesApi {
 	public static void placing(int x, int y, int z) {
 		dev.poxshapes.BuildWatch.expect(x, y, z);
 	}
+
+	// ------------------------------------------------------------------ marked area (since PoxShapes 1.52.0)
+
+	/** The area marked with the corners A and B: {x1, y1, z1, x2, y2, z2} (smallest corner first), null when not marked. */
+	public static int[] markedArea() {
+		return dev.poxshapes.Plans.markedArea();
+	}
+
+	/** Marks an area (both corners included), as if the player had marked it; null takes the marks away. */
+	public static void markArea(int[] box) {
+		dev.poxshapes.Plans.markArea(box);
+	}
+
+	/** Opens the live editor with its area tool (click two corners, push the walls); closing it goes back to {@code parent}. */
+	public static void openAreaTool(net.minecraft.client.gui.screen.Screen parent) {
+		dev.poxshapes.ui.LiveEditorScreen.openAreaTool(parent);
+	}
+
+	/** What another mod can do with the marked area: the name typed for it ("" when empty) and {x1, y1, z1, x2, y2, z2}. */
+	public interface AreaAction {
+		void run(String name, int[] box);
+	}
+
+	/** One button other mods have added to the area tool. */
+	public record AreaButton(String label, String tip, AreaAction action) {}
+
+	private static final java.util.List<AreaButton> AREA_BUTTONS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+	/**
+	 * Adds a button to the live editor's area tool. It can be pressed when both corners are marked; the editor closes
+	 * first, then the action runs. Since PoxShapes 1.53.0.
+	 */
+	public static void addAreaAction(String label, String tip, AreaAction action) {
+		if (label != null && action != null) AREA_BUTTONS.add(new AreaButton(label, tip == null ? "" : tip, action));
+	}
+
+	/** The buttons added with {@link #addAreaAction}. */
+	public static java.util.List<AreaButton> areaActions() {
+		return java.util.List.copyOf(AREA_BUTTONS);
+	}
+
+	// ------------------------------------------------------------------ block mixes (since PoxShapes 1.52.0)
+
+	/**
+	 * Blocks with weights and a pattern (index into {@link #mixPatterns()}), as in PoxShapes' block palettes.
+	 * Block ids without states, weights 0..100.
+	 */
+	public record Mix(java.util.List<String> blocks, java.util.List<Integer> weights, int pattern) {}
+
+	/** Which block of a mix belongs to a place: always the same one for the same place. May be asked on any thread. */
+	public interface MixPicker {
+		int pick(int x, int y, int z);
+	}
+
+	/** Names of the patterns a mix can have ("Random mix", "Patches", gradients ...). */
+	public static java.util.List<String> mixPatterns() {
+		return java.util.List.of(dev.poxshapes.Palettes.PATTERNS);
+	}
+
+	/** The player's own block palettes, then the ready-made ones: name -> mix. */
+	public static java.util.Map<String, Mix> mixes() {
+		return dev.poxshapes.Plans.mixes();
+	}
+
+	/** A mix written out in one line, and read back ({@link #readMix}). Null when no block has a weight. */
+	public static String writeMix(Mix mix) {
+		return dev.poxshapes.Plans.write(mix);
+	}
+
+	public static Mix readMix(String text) {
+		return dev.poxshapes.Plans.read(text);
+	}
+
+	/**
+	 * Spreads a mix over an area.
+	 *
+	 * @param box  {x1, y1, z1, x2, y2, z2}, for the gradients
+	 * @param seed another number gives another spread
+	 */
+	public static MixPicker mixPicker(Mix mix, int[] box, long seed) {
+		return dev.poxshapes.Plans.picker(mix, box, seed);
+	}
+
+	// ------------------------------------------------------------------ making plans (since PoxShapes 1.52.0)
+
+	/**
+	 * Saves blocks as a blueprint (an older one with this name is replaced, its versions are kept) and shows it as a plan.
+	 *
+	 * Spots with air (since PoxShapes 1.53.0) mean "nothing may stand here": blocks that still stand there show red, the
+	 * plan is only done when they are gone.
+	 *
+	 * @param inPlace true: exactly at the blocks' own coordinates (what stands there and is another block shows red);
+	 *                false: at the player's place, selected, so it can be moved
+	 * @return null when it worked, else what went wrong (English, for the player)
+	 */
+	public static String showPlan(String name, java.util.List<Spot> blocks, boolean inPlace) {
+		return dev.poxshapes.Plans.show(name, blocks, inPlace);
+	}
 }

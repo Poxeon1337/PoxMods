@@ -39,6 +39,12 @@ public final class Sorter {
 	/** titles of containers that turned out to hold more per slot than the client knows (this game session) */
 	private static final java.util.Set<String> bigScreens = new java.util.HashSet<>();
 	private static boolean retryFast;
+	// after the fast sort: wait for the server's last answer, then compare with the planned result
+	private static boolean verifying;
+	private static int[] finalType, finalCount;
+	private static long vLastClick, vChangedAt;
+	private static int vRev;
+	private static boolean vAnswered;
 
 	public static float progress() {
 		if (careful != null) return careful.progress;
@@ -47,7 +53,7 @@ public final class Sorter {
 	}
 
 	public static boolean running() {
-		return steps != null || careful != null || stepper != null || retryRegion != null;
+		return steps != null || verifying || careful != null || stepper != null || retryRegion != null;
 	}
 
 	/**
@@ -212,6 +218,12 @@ public final class Sorter {
 		int[] rank = rank(types, type, count);
 		List<SortPlanner.Step> plan = SortPlanner.plan(type, count, max, rank);
 		if (plan.isEmpty()) return;
+		finalType = type.clone();
+		finalCount = count.clone();
+		for (SortPlanner.Step st : plan) {
+			finalType[st.cell()] = st.expType();
+			finalCount[st.cell()] = st.expType() < 0 ? 0 : st.expCount();
+		}
 		cells = region;
 		steps = plan;
 		typeStacks = types;
@@ -433,7 +445,8 @@ public final class Sorter {
 			ItemStack st = s.cells.get(i).getStack();
 			if (st.isEmpty() != (s.type[i] < 0)) return false;
 			if (st.isEmpty()) continue;
-			if (st.getCount() != s.count[i] || !ItemStack.areItemsAndComponentsEqual(st, s.types.get(s.type[i]))) return false;
+			// item and amount only: some servers change item data on their own (lore, timers), that is no difference
+			if (st.getCount() != s.count[i] || st.getItem() != s.types.get(s.type[i]).getItem()) return false;
 		}
 		return true;
 	}
@@ -502,6 +515,7 @@ public final class Sorter {
 				// the server shows something else: go on from what it shows (after three times move by move,
 				// waiting for every answer)
 				if (++st.rebuilds > 2) st.perMove = true;
+				PoxInventoryClient.LOG.info("[PoxInventory] step sort: the server shows something else, going on from there (" + st.rebuilds + ")");
 				if (st.rebuilds > 6) {
 					stopStepper(mc, "sorting stopped (the container does not do what was expected)");
 					return;
@@ -913,6 +927,10 @@ public final class Sorter {
 
 	/** Sends due clicks. Called every client tick and every frame of the open screen. */
 	public static void pump() {
+		if (verifying) {
+			pumpVerify(MinecraftClient.getInstance());
+			return;
+		}
 		if (stepper != null) {
 			pumpStepper(MinecraftClient.getInstance());
 			return;
@@ -950,27 +968,65 @@ public final class Sorter {
 			SortPlanner.Step st = steps.get(stepIndex++);
 			Slot slot = cells.get(st.cell());
 			mc.interactionManager.clickSlot(syncId, slot.id, 0, SlotActionType.PICKUP, mc.player);
-			if (!big && !matches(slot.getStack(), st)) {
-				ItemStack a = slot.getStack();
-				boolean larger = st.expType() >= 0 && !a.isEmpty() && a.getCount() > st.expCount()
-					&& ItemStack.areItemsAndComponentsEqual(a, typeStacks.get(st.expType()));
-				List<Slot> region = cells;
-				boolean container = !(slot.inventory instanceof PlayerInventory);
-				abort(!(larger || container) || retried);
-				if ((larger || container) && !retried) {
-					// the container holds more per slot than the client knows (it cuts the stacks down to 64):
-					// sort again the careful way
-					retried = true;
-					retryRegion = region;
-					retrySync = syncId;
-					retryAt = now + 400;
-				}
-				return;
-			}
+			// no check right after each click: on a server, updates of other things (an item in the inventory that
+			// changes, a bag item ...) bring resyncs of an older state while clicks are on their way, and the client
+			// briefly shows something else. The result is checked once, at the end.
+			vLastClick = now;
 			nextAt = delay <= 0 ? now : nextAt + delay;
 			if (nextAt < now - 200) nextAt = now; // do not burst after a lag spike
 		}
-		if (steps != null && stepIndex >= steps.size()) stop();
+		if (steps != null && stepIndex >= steps.size()) {
+			steps = null;
+			verifying = true;
+			vRev = mc.player.currentScreenHandler.getRevision();
+			vChangedAt = now;
+			vAnswered = false;
+		}
+	}
+
+	/** The fast sort is sent: once the server has answered, compare; on a difference sort on from what it shows. */
+	private static void pumpVerify(MinecraftClient mc) {
+		ScreenHandler h = mc.player == null ? null : mc.player.currentScreenHandler;
+		if (h == null || mc.interactionManager == null || h.syncId != syncId || !(mc.currentScreen instanceof HandledScreen<?>)) {
+			verifying = false;
+			stop();
+			return;
+		}
+		long now = System.currentTimeMillis();
+		if (h.getRevision() != vRev) {
+			vRev = h.getRevision();
+			vChangedAt = now;
+			vAnswered = true;
+		}
+		long since = now - vLastClick;
+		boolean quiet = now - vChangedAt >= 100;
+		boolean done = vAnswered && quiet && since >= 60 || quiet && since >= ping(mc) * 2L + 300 || since >= 3000;
+		if (!done) return;
+		verifying = false;
+		List<Slot> region = cells;
+		boolean same = h.getCursorStack().isEmpty(), bigger = false;
+		int at = -1;
+		for (int c = 0; c < region.size(); c++) {
+			ItemStack a = region.get(c).getStack();
+			if (!a.isEmpty() && a.getCount() > Math.min(a.getMaxCount(), region.get(c).getMaxItemCount(a))) bigger = true;
+			// item and amount only: some servers change item data on their own (lore, timers)
+			boolean ok = finalType[c] < 0 ? a.isEmpty()
+				: !a.isEmpty() && a.getCount() == finalCount[c] && a.getItem() == typeStacks.get(finalType[c]).getItem();
+			if (!ok && at < 0) at = c;
+			same &= ok;
+		}
+		stop();
+		if (same) return;
+		PoxInventoryClient.LOG.info("[PoxInventory] sort result differs from the plan (slot " + at + ", cursor "
+			+ (h.getCursorStack().isEmpty() ? "empty" : "full") + "): sorting on");
+		boolean container = !(region.get(0).inventory instanceof PlayerInventory);
+		if (container && Slots.isVanillaStorage(h)) {
+			// a game chest window whose result differs although the client predicts it exactly: the server does
+			// something else (e.g. holds more per slot than it shows) - the careful way, which reads real amounts.
+			// Remembered for the game session only when the server really shows more than a slot holds.
+			if (bigger && mc.currentScreen != null) bigScreens.add(mc.currentScreen.getTitle().getString());
+			startCareful(h, region);
+		} else startStepper(h, region); // on from what the server shows, on its own copy, checked at the end
 	}
 
 	private static boolean matches(ItemStack actual, SortPlanner.Step st) {
@@ -1000,6 +1056,7 @@ public final class Sorter {
 	/** Ends every kind of sorting (leaving the server). */
 	public static void stopAll() {
 		stop();
+		verifying = false;
 		careful = null;
 		stepper = null;
 		retryRegion = null;

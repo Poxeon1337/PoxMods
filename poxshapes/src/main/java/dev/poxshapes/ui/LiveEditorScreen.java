@@ -155,6 +155,12 @@ public class LiveEditorScreen extends Screen {
         if (shapeIndex < 0) shapeIndex = ShapeCatalog.indexOf(ShapeType.byId("sphere"));
     }
 
+    /** Opens the editor with the area tool ready (PoxShapesApi); closing it goes back to {@code parent}. */
+    public static void openAreaTool(Screen parent) {
+        tool = AREA;
+        MinecraftClient.getInstance().setScreen(new LiveEditorScreen(parent));
+    }
+
     @Override public boolean shouldPause() { return false; }
 
     // ================================================================== camera
@@ -745,6 +751,13 @@ public class LiveEditorScreen extends Screen {
         }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Makes a zone of the area (shown in the world and in the plan)"),
                 new Btn("Measure", () -> { Plan.keepMeasure(ShapeManager.markA, ShapeManager.markB); say("Measure kept"); })
                         .enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Keeps the distance between the corners as a measure"));
+        for (dev.poxshapes.api.PoxShapesApi.AreaButton ab : dev.poxshapes.api.PoxShapesApi.areaActions())      // buttons of other mods
+            panel.row(16, new Btn(ab.label(), () -> {
+                int[] box = dev.poxshapes.api.PoxShapesApi.markedArea();
+                String name = areaName.trim();
+                close();
+                if (box != null) ab.action().run(name, box);
+            }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip(ab.tip()));
         panel.row(16, new Btn("New area", () -> {
             int[] a = ShapeManager.markA, b = ShapeManager.markB;
             if (a == null && b == null) return;
