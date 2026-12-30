@@ -115,6 +115,13 @@ public final class Config {
 	public boolean footprintsOthers = true;
 	/** Chests opened in this world sparkle (golden dust, old letters). */
 	public boolean chestMarks = false;
+	/** Only in the chosen places (owner 2026-12-30: e.g. just the dungeons of a server), else everywhere. */
+	public boolean chestMarksOnlyChosen = false;
+	/**
+	 * The chosen places, place -> name to show. A place is "&lt;world key&gt;" (anywhere on that server / world),
+	 * "&lt;world key&gt;|&lt;dimension id&gt;" or "&lt;world key&gt;|&lt;namespace&gt;:*" (every dimension of a mod there).
+	 */
+	public java.util.LinkedHashMap<String, String> chestMarkPlaces = new java.util.LinkedHashMap<>();
 
 	public static Config get() {
 		return instance;
@@ -136,6 +143,7 @@ public final class Config {
 		}
 		Config c = instance;
 		if (c.rareList == null) c.rareList = new ArrayList<>();
+		if (c.chestMarkPlaces == null) c.chestMarkPlaces = new java.util.LinkedHashMap<>();
 		c.buildBlocks = Math.max(50, Math.min(2000, c.buildBlocks));
 		c.hintSeconds = Math.max(2, Math.min(15, c.hintSeconds));
 		c.animSpeed = Math.max(0.5f, Math.min(2f, c.animSpeed));

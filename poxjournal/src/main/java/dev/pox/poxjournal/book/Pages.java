@@ -1749,6 +1749,10 @@ public final class Pages {
 			toggle(a, "    other players' steps too, in their colour", () -> c.footprintsOthers, v -> c.footprintsOthers = v);
 		}
 		toggle(a, "Chests you opened sparkle", () -> c.chestMarks, v -> c.chestMarks = v);
+		if (c.chestMarks) {
+			toggle(a, "    only in the places you choose", () -> c.chestMarksOnlyChosen, v -> c.chestMarksOnlyChosen = v);
+			if (c.chestMarksOnlyChosen) chestPlaces(a, c);
+		}
 		head("The note on the screen");
 		toggle(a, "Show \"new entry\"", () -> c.hint, v -> c.hint = v);
 		toggle(a, "Bigger, with the time", () -> c.hintBig, v -> c.hintBig = v);
@@ -1768,6 +1772,41 @@ public final class Pages {
 		String keep = "Entries are kept until you tear them out.";
 		page().ops.add((g, th, hv) -> Ink.draw(g, Ink.trim(keep, it, innerW()), it, cx, yy, th.faded()));
 		y += 16;
+	}
+
+	/**
+	 * The places where opened chests sparkle (owner 2026-12-30): the dimension the player is in, every dimension of its
+	 * mod (dungeons that get a new world each time) or the whole server, then the other chosen places to untick.
+	 */
+	private void chestPlaces(Actions a, Config c) {
+		String server = dev.pox.poxjournal.core.PoxWorld.name(), dimId = dev.pox.poxjournal.core.PoxWorld.dimension();
+		String srv = server == null || server.isEmpty() ? "this world" : server;
+		String dim = dimId == null ? "" : Names.dimension(dimId);
+		String pd = dev.pox.poxjournal.Steps.placeDimension(), pn = dev.pox.poxjournal.Steps.placeNamespace(),
+			ps = dev.pox.poxjournal.Steps.placeServer();
+		java.util.Set<String> shown = new java.util.HashSet<>();
+		if (pd != null) {
+			place(a, c, pd, "      here: " + dim, dim + " on " + srv);
+			shown.add(pd);
+		}
+		if (pn != null) {
+			String ns = dimId.substring(0, dimId.indexOf(':'));
+			place(a, c, pn, "      every " + Names.pretty(ns) + " world here", "every " + Names.pretty(ns) + " world on " + srv);
+			shown.add(pn);
+		}
+		if (ps != null) {
+			place(a, c, ps, "      anywhere on " + srv, "anywhere on " + srv);
+			shown.add(ps);
+		}
+		for (var en : new ArrayList<>(c.chestMarkPlaces.entrySet()))
+			if (!shown.contains(en.getKey())) place(a, c, en.getKey(), "      " + en.getValue(), en.getValue());
+	}
+
+	private void place(Actions a, Config c, String key, String label, String name) {
+		toggle(a, label, () -> c.chestMarkPlaces.containsKey(key), v -> {
+			if (v) c.chestMarkPlaces.put(key, name);
+			else c.chestMarkPlaces.remove(key);
+		});
 	}
 
 	private static int idx(int[] a, int v) {

@@ -106,7 +106,7 @@ public final class Steps {
 	// ------------------------------------------------------------------ chests
 	/** A right click on a block: if it holds a chest-like container, the next container screen is it. */
 	public static void clickedBlock(BlockPos pos) {
-		if (!Config.get().chestMarks) return;
+		if (!Config.get().chestMarks || !marksHere()) return;
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc.world == null || !container(mc.world.getBlockEntity(pos))) return;
 		clicked = pos.toImmutable();
@@ -127,6 +127,34 @@ public final class Steps {
 			Direction d = ChestBlock.getFacing(st);
 			opened.add(pos.offset(d).asLong());
 		}
+	}
+
+	// ------------------------------------------------------------------ where chests sparkle
+	/** The chosen place for this server / world alone, else null when not in a world. */
+	public static String placeServer() {
+		return dev.pox.poxjournal.core.PoxWorld.key();
+	}
+
+	/** The chosen place for this dimension here. */
+	public static String placeDimension() {
+		String k = dev.pox.poxjournal.core.PoxWorld.key(), d = dev.pox.poxjournal.core.PoxWorld.dimension();
+		return k == null || d == null ? null : k + "|" + d;
+	}
+
+	/** The chosen place for every dimension of this dimension's mod here, null for Minecraft's own. */
+	public static String placeNamespace() {
+		String k = dev.pox.poxjournal.core.PoxWorld.key(), d = dev.pox.poxjournal.core.PoxWorld.dimension();
+		if (k == null || d == null || !d.contains(":") || d.startsWith("minecraft:")) return null;
+		return k + "|" + d.substring(0, d.indexOf(':')) + ":*";
+	}
+
+	/** Whether opened chests are marked here: everywhere, or only where a chosen place matches. */
+	public static boolean marksHere() {
+		Config c = Config.get();
+		if (!c.chestMarksOnlyChosen) return true;
+		for (String p : new String[] {placeServer(), placeDimension(), placeNamespace()})
+			if (p != null && c.chestMarkPlaces.containsKey(p)) return true;
+		return false;
 	}
 
 	static boolean container(BlockEntity be) {
@@ -163,7 +191,7 @@ public final class Steps {
 			}
 			if (ticks % 20 == 0) prune(c);
 		}
-		if (c.chestMarks && !opened.isEmpty() && ticks % 2 == 0) sparkle(mc);
+		if (c.chestMarks && !opened.isEmpty() && ticks % 2 == 0 && marksHere()) sparkle(mc);
 	}
 
 	private static void walker(net.minecraft.entity.player.PlayerEntity e, boolean own) {
