@@ -272,6 +272,75 @@ public final class HudSlots {
         return ELEMENTS.get(id);
     }
 
+    /** The parts that listener elements ({@link #container}) were seen to draw, and the names made from them. */
+    private static final Map<String, java.util.Set<String>> INSIDE = new HashMap<>();
+    private static final Map<String, String> LABELS = new HashMap<>();
+
+    /**
+     * "Jade HUD" / "Delta Client: Raid Compass": the element's name for lists outside the editor. A listener that draws
+     * several parts is named after them ("Delta Client: Dungeon Boss Bar, Raid").
+     */
+    static String label(String id) {
+        return LABELS.computeIfAbsent(id, k -> {
+            Element e = ELEMENTS.get(k);
+            if (e == null) return k;
+            if (k.indexOf('/') <= 0 && !INSIDE.containsKey(k)) return e.name;
+            StringBuilder b = new StringBuilder();
+            int n = 0;
+            for (String c : INSIDE.getOrDefault(k, java.util.Set.of())) {
+                Element p = ELEMENTS.get(c);
+                if (p == null) continue;
+                if (n == 3) b.append(" ...");
+                if (n++ >= 3) break;
+                b.append(b.length() == 0 ? "" : ", ").append(p.name);
+            }
+            return e.group + ": " + (b.length() == 0 ? e.name : b);
+        });
+    }
+
+    /** Where the element is on the screen now (moved and scaled): x, y, w, h; null when unknown or hidden. */
+    static float[] area(String id, int sw, int sh) {
+        Element e = ELEMENTS.get(id.startsWith("minecraft:") ? id.substring("minecraft:".length()) : id);
+        if (id.startsWith("mod:") && (e == null || !e.known)) {
+            // a mod with several elements, asked for as a whole, or a listener with parts: the area around all of them
+            // (starting with the place it was given in the editor: maps drawn with buffers of their own are measured badly)
+            HudLayout.Placement put = HudLayout.get().placement(id);
+            float[] all = null;
+            if (put != null && !put.hidden && put.refW > 0 && put.fw > 1 && put.fh > 1) {
+                float k = fit(put, sw, sh);
+                all = new float[] {anchored(put.fx * k, put.fw * k, Math.round(put.refW * k), sw),
+                        anchored(put.fy * k, put.fh * k, Math.round(put.refH * k), sh), put.fw * k, put.fh * k};
+            }
+            java.util.Set<String> inside = INSIDE.getOrDefault(id, java.util.Set.of());
+            for (Element p : ELEMENTS.values()) {
+                boolean in = id.indexOf('/') < 0 ? p.id.startsWith(id + "/") : inside.contains(p.id);
+                float[] a = !in ? null : p.known ? area(p, sw, sh) : area(p.id, sw, sh);
+                if (a == null) continue;
+                if (all == null) all = a.clone();
+                else {
+                    float x2 = Math.max(all[0] + all[2], a[0] + a[2]), y2 = Math.max(all[1] + all[3], a[1] + a[3]);
+                    all[0] = Math.min(all[0], a[0]);
+                    all[1] = Math.min(all[1], a[1]);
+                    all[2] = x2 - all[0];
+                    all[3] = y2 - all[1];
+                }
+            }
+            return all;
+        }
+        return e == null ? null : area(e, sw, sh);
+    }
+
+    private static float[] area(Element e, int sw, int sh) {
+        if (!e.known) return null;
+        float[] n = e.nativeRect(sw, sh);
+        HudLayout.Placement p = HudLayout.get().placement(e.id);
+        if (n == null || p == null) return n;
+        if (p.hidden) return null;
+        float[] o = offset(e.id, p, sw, sh);
+        float s = scaleOf(o, p);
+        return new float[] {o[0] + n[0] * s, o[1] + n[1] * s, n[2] * s, n[3] * s};
+    }
+
     // ------------------------------------------------------------------ frame
 
     private static int lastW, lastH;
@@ -713,6 +782,7 @@ public final class HudSlots {
                 l.save();
             }
         }
+        if (top != null && INSIDE.computeIfAbsent(top, k -> new java.util.LinkedHashSet<>()).add(id)) LABELS.remove(top);
         begin(ctx, id);
         PART_STACK.push(true);
     }
@@ -872,7 +942,7 @@ public final class HudSlots {
     }
 
     private static void recordScreen(String id, float ax, float ay, float bx, float by, int sw, int sh) {
-        if (id == null) {
+        if (id == null || dev.pox.poxhotbar.core.PoxViewers.drawing()) { // (the second drawing for viewers is not measured)
             return;
         }
         // Xaero's Minimap first draws the map into its own 512x512 framebuffer with its own projection: not on screen
@@ -1107,6 +1177,49 @@ public final class HudSlots {
     /** As {@link #battleMouse} for the int mouse position handed to the battle log's drawing. */
     public static int battleLogMouseI(int v, int axis) {
         return battleMouse(v, axis);
+    }
+
+    /*
+     * 2.16.1 (owner 2026-12-30): Delta's build of 2026-12-30 draws the info card of a hovered party member after all
+     * columns (so it lies over the other side's column), outside the side's drawing: the column remembers its side
+     * when it asks for the card, the card is drawn moved with that side.
+     */
+    private static String keptSide;
+
+    /** The current battle side (or nothing), remembered when a party column asks for its info card. */
+    public static void battleKeep() {
+        String top = STACK.isEmpty() ? null : STACK.peek();
+        keptSide = top != null && top.startsWith("cobblemon:battle") ? top : null;
+    }
+
+    /** Start of the info card drawn after the columns: moved with the side remembered by {@link #battleKeep}. */
+    public static void battleKept(DrawContext ctx) {
+        String id = keptSide;
+        if (id == null) {
+            BATTLE_STACK.push(false);
+            return;
+        }
+        battleBegin(ctx, id);
+    }
+
+    /** Move {x, y, size} of the battle part drawing now, null if none or not moved. */
+    private static float[] battleMove() {
+        if (MOVE.isEmpty() || STACK.peek() == null || !STACK.peek().startsWith("cobblemon:battle")) return null;
+        float[] m = MOVE.peek();
+        return m.length >= 3 && m[2] != 0 ? m : null;
+    }
+
+    /** The screen height a moved battle part sees (keeps Delta's info card on the screen where it is shown). */
+    public static int battleScreenH(int h) {
+        float[] m = battleMove();
+        return m == null ? h : (int) Math.floor((h - m[1]) / m[2]);
+    }
+
+    /** A click area value (x, y or size: {@code axis} 0, 1, 2) stored where the moved battle part shows it. */
+    public static float battleAt(float v, int axis) {
+        float[] m = battleMove();
+        if (m == null) return v;
+        return axis == 2 ? v * m[2] : m[axis] + v * m[2];
     }
 
     /**

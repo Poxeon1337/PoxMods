@@ -62,7 +62,8 @@ public final class WorldMarks {
 		}
 		try {
 			var ms = ctx.matrixStack();
-			PoxBeam.drawAll(ms == null ? null : ms.peek().getPositionMatrix(), cam.x, cam.y, cam.z, beams, c.beamsThroughWalls);
+			// (viewers of a stream do not see where the waypoints are)
+			dev.pox.poxmap.core.PoxViewers.waypointBeams(ms == null ? null : ms.peek().getPositionMatrix(), cam.x, cam.y, cam.z, beams, c.beamsThroughWalls);
 		} catch (Throwable t) {
 			failed = true;
 			PoxMap.LOG.warn("[PoxMap] beams switched off after an error: " + t);

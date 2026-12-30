@@ -365,6 +365,22 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
                 continue;
             }
             InsnList head = new InsnList();
+            if (args.length == 1 && flushesColumnPanel(m)) {
+                // Delta (2026-12-30): the info card of a hovered party member is drawn after all columns; it moves with
+                // the side whose column asked for it (remembered there, see below)
+                head.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "battleKept", "(" + dcDesc + ")V", false));
+                m.instructions.insert(head);
+                beforeReturns(m, () -> {
+                    InsnList l = new InsnList();
+                    l.add(new VarInsnNode(Opcodes.ALOAD, 1));
+                    l.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "battleEnd", "(" + dcDesc + ")V", false));
+                    return l;
+                });
+                m.maxStack += 1;
+                count++;
+                continue;
+            }
             switch (m.name) {
                 case "drawTile", "drawNameplate", "drawSidedEffects", "drawPartyColumn", "renderExtendedBattleInfo" -> {
                     int flag = firstBoolean(m);
@@ -400,11 +416,50 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
                         break; // the column's click area is the first map it fills
                     }
                 }
+                columnExtras(m);
             }
             m.maxStack += 3;
             count++;
         }
         return count;
+    }
+
+    /** A method that draws the info card a party column asked for (Delta: {@code flushColumnPanel}). */
+    private static boolean flushesColumnPanel(MethodNode m) {
+        boolean reads = false, draws = false;
+        for (AbstractInsnNode i = m.instructions.getFirst(); i != null; i = i.getNext()) {
+            if (i instanceof FieldInsnNode f && f.getOpcode() == Opcodes.GETFIELD && f.desc.endsWith("PendingColumnPanel;")) reads = true;
+            if (i instanceof MethodInsnNode c && c.owner.endsWith("BattlePokemonInfoPanel") && c.name.startsWith("render")) draws = true;
+        }
+        return reads && draws;
+    }
+
+    /**
+     * Delta's party column (2026-12-30 build): the info card it asks for remembers the side ({@code battleKeep}), the
+     * card is kept on the screen by the moved position ({@code battleScreenH}), and the click areas for switching in
+     * real-time battles are stored where they are shown ({@code battleAt}).
+     */
+    private static void columnExtras(MethodNode m) {
+        for (AbstractInsnNode i = m.instructions.getFirst(); i != null; i = i.getNext()) {
+            if (i instanceof FieldInsnNode f && f.getOpcode() == Opcodes.PUTFIELD && f.desc.endsWith("PendingColumnPanel;")) {
+                m.instructions.insert(i, new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "battleKeep", "()V", false));
+            } else if (i instanceof MethodInsnNode c && c.getOpcode() == Opcodes.INVOKEVIRTUAL && c.desc.equals("()I")
+                    && (c.name.equals("method_4502") || c.name.equals("getScaledHeight"))) {
+                m.instructions.insert(i, new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "battleScreenH", "(I)I", false));
+            } else if (i instanceof MethodInsnNode c && c.getOpcode() == Opcodes.INVOKESPECIAL && c.name.equals("<init>")
+                    && c.owner.endsWith("$RealtimeSwitchPortraitHitbox") && c.desc.endsWith("FFFF)V")) {
+                int base = m.maxLocals;
+                m.maxLocals += 4;
+                InsnList l = new InsnList();
+                for (int k = 3; k >= 0; k--) l.add(new VarInsnNode(Opcodes.FSTORE, base + k));
+                for (int k = 0; k < 4; k++) {
+                    l.add(new VarInsnNode(Opcodes.FLOAD, base + k));
+                    l.add(new InsnNode(k == 0 ? Opcodes.ICONST_0 : k == 1 ? Opcodes.ICONST_1 : Opcodes.ICONST_2));
+                    l.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "battleAt", "(FI)F", false));
+                }
+                m.instructions.insertBefore(c, l);
+            }
+        }
     }
 
     private static int battlePane(ClassNode cn, List<String> names, java.util.function.BiFunction<String, String[], String> method) {

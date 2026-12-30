@@ -27,7 +27,7 @@ final class HudCallbacks {
         public void onHudRender(DrawContext ctx, RenderTickCounter tick) {
             // mods that name their HUD parts through the shared PoxHud are moved part by part, not as one block
             if (HudSlots.hasOwnParts(mod)) delegate.onHudRender(ctx, tick);
-            else HudSlots.wrap(ctx, slot, () -> delegate.onHudRender(ctx, tick));
+            else HudSlots.wrap(ctx, slot, () -> dev.pox.poxhotbar.core.PoxViewers.part(ctx, slot, HudSlots.label(slot), () -> delegate.onHudRender(ctx, tick)));
         }
     }
 

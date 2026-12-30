@@ -23,6 +23,7 @@ public abstract class CobblemonPartyOverlayMixin {
             original.call(ctx, tick);
             return;
         }
-        HudSlots.wrap(ctx, HudSlots.cobblemonPart("party"), () -> original.call(ctx, tick));
+        String part = HudSlots.cobblemonPart("party");
+        HudSlots.wrap(ctx, part, () -> dev.pox.poxhotbar.core.PoxViewers.part(ctx, part, "Cobblemon party", () -> original.call(ctx, tick)));
     }
 }

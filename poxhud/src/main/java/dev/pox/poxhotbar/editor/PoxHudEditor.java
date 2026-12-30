@@ -24,6 +24,12 @@ public final class PoxHudEditor implements PoxHud.Editor {
     }
 
     @Override
+    public float[] area(String id) {
+        var w = MinecraftClient.getInstance().getWindow();
+        return HudSlots.area(id, w.getScaledWidth(), w.getScaledHeight());
+    }
+
+    @Override
     public void draw(DrawContext ctx, String id, String name, Runnable body) {
         // "minecraft:<part>" (e.g. minecraft:hotbar) follows that vanilla element instead of becoming an own one,
         // so overlays on top of it (PoxInventory's lock markers) move and scale together with it

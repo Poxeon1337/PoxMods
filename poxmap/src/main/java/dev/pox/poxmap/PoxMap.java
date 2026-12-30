@@ -51,6 +51,7 @@ public final class PoxMap implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		dev.pox.poxmap.core.PoxViewers.markPrivate("mod:poxmap"); // waypoint labels
 		if (Boolean.getBoolean("poxmap.off")) return;   // test bench: run without PoxMap for comparison
 		Config.load();
 		dev.pox.poxmap.scroll.InkPass.register();

@@ -22,6 +22,10 @@ public final class PoxHud {
 		default boolean isOpen() {
 			return false;
 		}
+
+		default float[] area(String id) {
+			return null;
+		}
 	}
 
 	/** The editor as a plain function: {"draw", ctx, id, name, body} / {"open", parent} / {"isOpen"}. */

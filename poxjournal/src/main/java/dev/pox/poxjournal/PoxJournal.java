@@ -29,6 +29,7 @@ public final class PoxJournal implements ClientModInitializer {
 
 	@Override
 	public void onInitializeClient() {
+		dev.pox.poxjournal.core.PoxViewers.markPrivate(Hint.LOST, Expeditions.HUD); // they point at places
 		Config.load();
 		openKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxjournal.open", InputUtil.Type.KEYSYM,
 			GLFW.GLFW_KEY_J, "key.categories.poxjournal"));

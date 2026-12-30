@@ -23,6 +23,7 @@ public abstract class CobblemonRideControlsOverlayMixin {
             original.call(ctx, tick);
             return;
         }
-        HudSlots.wrap(ctx, HudSlots.cobblemonPart("ride"), () -> original.call(ctx, tick));
+        String part = HudSlots.cobblemonPart("ride");
+        HudSlots.wrap(ctx, part, () -> dev.pox.poxhotbar.core.PoxViewers.part(ctx, part, "Cobblemon ride controls", () -> original.call(ctx, tick)));
     }
 }
