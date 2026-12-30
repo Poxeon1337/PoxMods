@@ -49,6 +49,11 @@ public final class Config {
 	public boolean pcSort = true;
 	/** Teams in PoxMon's PC (1.21.0). */
 	public boolean pcTeams = true;
+	/**
+	 * 1.32.0 (owner 2026-12-30: "make it settable which rows one sees in the PC, e.g. Friendship off"): the rows of the
+	 * PC's info part that are switched off (their labels, as in {@code GlassPc.INFO_ROWS}).
+	 */
+	public java.util.List<String> pcInfoHidden = new java.util.ArrayList<>();
 	/** Sorting and team swaps: how many moves may be on the way at once (1.24.1, owner: "faster, or a setting"). */
 	public int sortSpeed = 1;
 	public static final int[] SORT_BATCH = {1, 4, 8, 16};

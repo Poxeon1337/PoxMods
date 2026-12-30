@@ -81,6 +81,15 @@ public final class SettingsScreen extends SettingsView {
 		o.button("Reset PC layout", "Reset", () -> dev.pox.poxmon.pc.PcLayout.benchReset()).adv()
 			.tip("The PC lays itself out for the window again.");
 		// ---------------------------------------------------------------- battle
+		// ---------------------------------------------------------------- PC info (1.32.0)
+		o.cat("PC info", Icon.LIST, "Which rows the info part of PoxMon's PC shows (most important first).");
+		for (String[] row : dev.pox.poxmon.pc.GlassPc.INFO_ROWS) {
+			String label = row[0];
+			o.toggle(label, () -> !c.pcInfoHidden.contains(label), v -> {
+				c.pcInfoHidden.remove(label);
+				if (!v) c.pcInfoHidden.add(label);
+			}, true).tip(row[1] + "\nOff: not in the PC's info part (also not in its tooltip).");
+		}
 		o.cat("Battle", Icon.BOLT, "Panels and hints during battles.");
 		o.toggle("Move tooltips", () -> c.moveTooltips, v -> c.moveTooltips = v, true)
 			.tip("Power, accuracy, PP, priority, effectiveness and damage range when you point at a move.");

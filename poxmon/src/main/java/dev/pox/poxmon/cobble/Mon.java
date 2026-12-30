@@ -33,6 +33,14 @@ public final class Mon {
 	public float scale = 1f;
 	public Set<String> aspects = new TreeSet<>();
 	public String tera = "";
+	/**
+	 * 1.32.0 (owner 2026-12-30: "in the PC the abilities and Bonds are not shown; what else is missing?"): what the
+	 * ability does, friendship (-1 unknown), Cobblemon's marks (names; the shown one apart) and the original trainer.
+	 */
+	public String abilityDesc = "";
+	public int friendship = -1;
+	public final List<String> gameMarks = new ArrayList<>();
+	public String shownMark = "", trainer = "";
 	public String heldItem = "";
 	public String ball = "";
 	public final List<String> types = new ArrayList<>();
@@ -150,6 +158,13 @@ public final class Mon {
 			String key = R.str(R.call(ab, "getDisplayName"));
 			m.ability = key.isEmpty() ? m.abilityId : Text.translatable(key).getString();
 			m.hiddenAbility = SpeciesData.isHidden(m.info(), m.abilityId);
+			String dk = R.str(R.call(ab, "getDescription"));
+			if (!dk.isEmpty() && net.minecraft.client.resource.language.I18n.hasTranslation(dk)) m.abilityDesc = Text.translatable(dk).getString();
+			m.friendship = R.i(R.call(p, "getFriendship"), -1);
+			if (R.call(p, "getMarks") instanceof Iterable<?> mk) m.gameMarks.addAll(Gts.markNames(mk));
+			Object am = R.call(p, "getActiveMark");
+			if (am != null) m.shownMark = Gts.markName(am);
+			m.trainer = R.str(R.call(p, "getOriginalTrainerName"));
 			Object[] keys = statKeys();
 			Object ivs = R.call(p, "getIvs"), evs = R.call(p, "getEvs");
 			for (int i = 0; i < 6; i++) {

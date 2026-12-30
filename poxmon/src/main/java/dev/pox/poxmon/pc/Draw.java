@@ -106,30 +106,53 @@ public final class Draw {
 		if (!m.tera.isEmpty()) Gfx.text(g, "Tera " + m.tera, cx + 2, y + 12, Theme.TEXT_MUTED);
 		y += 24;
 		SpeciesData.Info info = m.info();
-		kv(g, "Size", String.format(java.util.Locale.ROOT, "%.2f", m.scale), x, y, w, Theme.TEXT);
-		y += 10;
-		kv(g, "Form", m.form().shown(), x, y, w, m.form().plain() ? Theme.TEXT : Theme.ACCENT_LIGHT);
-		y += 10;
+		// 1.32.0: the rows switched off in the settings (PC info) are left out here too
+		List<String> off = dev.pox.poxmon.Config.get().pcInfoHidden;
+		if (!off.contains("Size")) {
+			kv(g, "Size", String.format(java.util.Locale.ROOT, "%.2f", m.scale), x, y, w, Theme.TEXT);
+			y += 10;
+		}
+		if (!off.contains("Form")) {
+			kv(g, "Form", m.form().shown(), x, y, w, m.form().plain() ? Theme.TEXT : Theme.ACCENT_LIGHT);
+			y += 10;
+		}
 		List<String> skins = m.skins();
-		kv(g, "Skin / variant", skins.isEmpty() ? "None" : String.join(", ", skins), x, y, w, skins.isEmpty() ? Theme.TEXT : Theme.CONFLICT);
-		y += 10;
+		if (!off.contains("Skin")) {
+			kv(g, "Skin / variant", skins.isEmpty() ? "None" : String.join(", ", skins), x, y, w, skins.isEmpty() ? Theme.TEXT : Theme.CONFLICT);
+			y += 10;
+		}
 		int[] nat = Dex.nature(m.effectiveNature());
-		String nt = m.effectiveNature() + (nat[0] >= 0 ? " +" + Dex.STATS[nat[0]] + " -" + Dex.STATS[nat[1]] : "");
-		kv(g, "Nature", nt, x, y, w, Theme.TEXT);
-		y += 10;
-		kv(g, "Minted", m.mintedNature.isEmpty() ? "No" : "Yes (was " + m.nature + ")", x, y, w, m.mintedNature.isEmpty() ? Theme.TEXT_MUTED : Theme.TEXT);
-		y += 10;
-		kv(g, "Ability", m.ability + (m.hiddenAbility ? " (H)" : ""), x, y, w, m.hiddenAbility ? Theme.CONFLICT : Theme.TEXT);
-		y += 10;
-		kv(g, "Held item", m.heldItem.isEmpty() ? "None" : m.heldItem, x, y, w, Theme.TEXT);
-		y += 10;
-		String eggs = info == null ? "unknown" : String.join(", ", info.eggGroups().stream().map(SpeciesData::eggLabel).toList());
-		kv(g, "Egg groups", eggs, x, y, w, Theme.TEXT);
-		y += 10;
-		kv(g, "Ball", m.ball.isEmpty() ? "-" : m.ball, x, y, w, Theme.TEXT);
-		y += 10;
-		kv(g, "Where", m.where(), x, y, w, Theme.TEXT_MUTED);
-		y += 14;
+		if (!off.contains("Nature")) {
+			String nt = m.effectiveNature() + (nat[0] >= 0 ? " +" + Dex.STATS[nat[0]] + " -" + Dex.STATS[nat[1]] : "");
+			kv(g, "Nature", nt, x, y, w, Theme.TEXT);
+			y += 10;
+		}
+		if (!off.contains("Minted")) {
+			kv(g, "Minted", m.mintedNature.isEmpty() ? "No" : "Yes (was " + m.nature + ")", x, y, w, m.mintedNature.isEmpty() ? Theme.TEXT_MUTED : Theme.TEXT);
+			y += 10;
+		}
+		if (!off.contains("Ability")) {
+			kv(g, "Ability", m.ability + (m.hiddenAbility ? " (H)" : ""), x, y, w, m.hiddenAbility ? Theme.CONFLICT : Theme.TEXT);
+			y += 10;
+		}
+		if (!off.contains("Item")) {
+			kv(g, "Held item", m.heldItem.isEmpty() ? "None" : m.heldItem, x, y, w, Theme.TEXT);
+			y += 10;
+		}
+		if (!off.contains("Eggs")) {
+			String eggs = info == null ? "unknown" : String.join(", ", info.eggGroups().stream().map(SpeciesData::eggLabel).toList());
+			kv(g, "Egg groups", eggs, x, y, w, Theme.TEXT);
+			y += 10;
+		}
+		if (!off.contains("Ball")) {
+			kv(g, "Ball", m.ball.isEmpty() ? "-" : m.ball, x, y, w, Theme.TEXT);
+			y += 10;
+		}
+		if (!off.contains("Where")) {
+			kv(g, "Where", m.where(), x, y, w, Theme.TEXT_MUTED);
+			y += 10;
+		}
+		y += 4;
 		header(g, "IVS", m.ivTotal() + "/186 " + m.ivPercent() + "%", x, y, w, m.ivTotal() == 186 ? Theme.GOOD : Theme.TEXT_DIM);
 		y += 10;
 		y = stats(g, m.ivs, 31, nat, x, y, w, Theme.ACCENT);

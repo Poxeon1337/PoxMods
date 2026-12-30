@@ -35,10 +35,22 @@ public final class Gts {
 		"Reverse Alphabetical", "Biggest", "Smallest"};
 	public static final long MIN_PRICE = 500;
 
+	/**
+	 * marks: the names of the Pokemon's marks (Cobblemon's, e.g. "Lunchtime Mark"); traits: its special values as the
+	 * server's GTS shows them ("Friendship 255 / 255", "Tera charges 2 / 3", "Arc Sword: Applied"). Both since 1.32.0.
+	 */
 	public record Poke(String speciesId, String name, List<String> aspects, String gender, int level, String type1, String type2,
 		String tera, String ball, String heldItem, String ability, boolean hidden, String nature, double size, boolean neutered,
 		List<Integer> ivs, List<Integer> evs, List<Integer> stats, int natUp, int natDown, List<String> moves, List<String> labels,
-		String skin) {
+		String skin, List<String> marks, List<Trait> traits) {
+		public Poke(String speciesId, String name, List<String> aspects, String gender, int level, String type1, String type2,
+			String tera, String ball, String heldItem, String ability, boolean hidden, String nature, double size, boolean neutered,
+			List<Integer> ivs, List<Integer> evs, List<Integer> stats, int natUp, int natDown, List<String> moves, List<String> labels,
+			String skin) {
+			this(speciesId, name, aspects, gender, level, type1, type2, tera, ball, heldItem, ability, hidden, nature, size, neutered, ivs,
+				evs, stats, natUp, natDown, moves, labels, skin, List.of(), List.of());
+		}
+
 		public boolean shiny() {
 			for (String a : aspects) if (a.equalsIgnoreCase("shiny")) return true;
 			return false;
@@ -90,6 +102,16 @@ public final class Gts {
 			boolean hasNext, List<Integer> filters, int sort, String query, List<Listing> listings, String message, boolean messageOk) {
 			this(session, revision, active, processing, view, page, pages, hasPrev, hasNext, filters, sort, query, listings, message, messageOk,
 				-1, -1, -1, null);
+		}
+	}
+
+	/**
+	 * A special value of a Pokemon (1.32.0, owner 2026-12-30: the server's GTS shows them in its "Other" tab): label,
+	 * shown value, spent (used up: drawn dim) and, when it has a range, a meter from min to max (rgb: its colour, 0 = none).
+	 */
+	public record Trait(String label, String value, boolean spent, int meter, int min, int max, int rgb) {
+		public boolean hasMeter() {
+			return max > min;
 		}
 	}
 
@@ -379,7 +401,97 @@ public final class Gts {
 			R.b(R.call(p, "getHiddenAbility")), R.str(R.call(p, "getNature")), dbl(R.call(p, "getSize")), R.b(R.call(p, "getNeutered")),
 			ints(R.call(p, "getIvs")), sum == null ? List.of() : ints(R.call(sum, "getEvs")), sum == null ? List.of() : ints(R.call(sum, "getFinalStats")),
 			sum == null ? -1 : R.i(R.call(sum, "getNatureIncreasedIndex"), -1), sum == null ? -1 : R.i(R.call(sum, "getNatureDecreasedIndex"), -1),
-			strs(R.call(p, "getMoves")), strs(R.call(p, "getLabels")), R.str(R.call(p, "getSkin")));
+			strs(R.call(p, "getMoves")), strs(R.call(p, "getLabels")), R.str(R.call(p, "getSkin")),
+			has(p, "getMarks") ? markNames(iter(R.call(p, "getMarks"))) : List.of(), traits(p, sum));
+	}
+
+	// ------------------------------------------------------------------ special values and marks (1.32.0)
+
+	private static java.lang.reflect.Method traitsFn;
+	private static boolean traitsLooked;
+
+	/**
+	 * The special values of a GTS Pokemon: worked out by the server's own client (its function behind the "Other" tab,
+	 * so names and rules stay the same as there); if that is missing, its raw "other stats" with their own names.
+	 */
+	static List<Trait> traits(Object p, Object sum) {
+		List<Trait> out = new ArrayList<>();
+		try {
+			if (!traitsLooked) {
+				traitsLooked = true;
+				Class<?> k = Class.forName(PKG + "gui.gts.GtsListingTraitsKt", false, p.getClass().getClassLoader());
+				for (java.lang.reflect.Method m : k.getMethods())
+					if (m.getName().equals("listingTraits$default") && m.getParameterCount() == 4) traitsFn = m;
+			}
+			if (traitsFn != null) {
+				for (Object t : iter(traitsFn.invoke(null, p, null, 2, null))) {
+					Object meter = R.call(t, "getMeter");
+					out.add(new Trait(R.str(R.call(t, "getLabel")), R.str(R.call(t, "getValue")), R.b(R.call(t, "getSpent")),
+						meter == null ? 0 : R.i(R.call(meter, "getValue"), 0), meter == null ? 0 : R.i(R.call(meter, "getMin"), 0),
+						meter == null ? 0 : R.i(R.call(meter, "getMax"), 0), meter == null ? 0 : R.i(R.call(meter, "getRgb"), 0)));
+				}
+				return out;
+			}
+		} catch (Throwable t) {
+			R.warn("GTS special values " + t);
+			out.clear();
+		}
+		if (sum == null || !has(sum, "getOtherStats")) return out;
+		for (Object o : iter(R.call(sum, "getOtherStats"))) {
+			String key = R.str(R.call(o, "getKey")), tk = R.str(R.call(o, "getTranslationKey"));
+			String label = !tk.isEmpty() && net.minecraft.client.resource.language.I18n.hasTranslation(tk)
+				? net.minecraft.text.Text.translatable(tk).getString() : nice(key);
+			int v = R.i(R.call(o, "getValue"), 0), min = R.i(R.call(o, "getMin"), 0), max = R.i(R.call(o, "getMax"), 0);
+			out.add(new Trait(label, max > min ? v + " / " + max : String.valueOf(v), false, v, min, max, R.i(R.call(o, "getRgb"), 0)));
+		}
+		return out;
+	}
+
+	/** Names of Cobblemon marks (from their ids or the mark objects), e.g. "Lunchtime Mark". */
+	public static List<String> markNames(Iterable<?> marks) {
+		List<String> out = new ArrayList<>();
+		for (Object o : marks) {
+			if (o == null) continue;
+			Object mark = o;
+			if (o instanceof String id) {
+				net.minecraft.util.Identifier ident = net.minecraft.util.Identifier.tryParse(id);
+				mark = null;
+				try {
+					Class<?> c = Class.forName("com.cobblemon.mod.common.api.mark.Marks");
+					if (ident != null) mark = c.getMethod("getByIdentifier", net.minecraft.util.Identifier.class).invoke(null, ident);
+				} catch (Throwable t) {
+					// no such mark here: the id below
+				}
+				if (mark == null) {
+					out.add(nice(id.substring(id.indexOf(':') + 1).replaceFirst("^mark_", "") + " mark"));
+					continue;
+				}
+			}
+			out.add(markName(mark));
+		}
+		return out;
+	}
+
+	/** A mark's shown name (Cobblemon has the name as a key and as a text; either is fine). */
+	public static String markName(Object mark) {
+		for (java.lang.reflect.Method m : mark.getClass().getMethods()) {
+			if (!m.getName().equals("getName") || m.getParameterCount() != 0) continue;
+			try {
+				Object v = m.invoke(mark);
+				if (v instanceof net.minecraft.text.Text t) return t.getString();
+				if (v instanceof String k && !k.isEmpty()) return net.minecraft.text.Text.translatable(k).getString();
+			} catch (Throwable t) {
+				// try the other one
+			}
+		}
+		Object id = R.call(mark, "getIdentifier");
+		return id == null ? "Mark" : nice(String.valueOf(id).replaceFirst("^.*:", "").replaceFirst("^mark_", "") + " mark");
+	}
+
+	/** "tera_charges" -> "Tera charges". */
+	static String nice(String key) {
+		String s = key.replace('_', ' ').replace('-', ' ').trim();
+		return s.isEmpty() ? "-" : Character.toUpperCase(s.charAt(0)) + s.substring(1);
 	}
 
 	/** True when the server's client has this getter (newer clients have offers). */

@@ -1885,6 +1885,7 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 				cy += 10;
 			}
 		}
+		cy = extras(g, p, x, cy, w, bottom);
 		// every offer on the listing, highest first (the server's client sends them since 2026-12-17)
 		Gts.Listing ol = tab == TAB_SELL ? null : sel();
 		// (not in the offer views: there each entry is an offer itself, 1.20.0)
@@ -1907,6 +1908,58 @@ public final class GtsWindow extends KScreen implements LayoutEditor.Host<GtsLay
 				cy += 10;
 			}
 		}
+	}
+
+	/**
+	 * Special values and marks (1.32.0, owner 2026-12-30: like the server's GTS "Other" tab and its list of marks):
+	 * "SPECIAL" with each value (a bar when it has a range, dim when used up), "MARKS" with the names. Returns the y below.
+	 */
+	int extras(DrawContext g, Gts.Poke p, int x, int cy, int w, int bottom) {
+		if (!p.traits().isEmpty() && cy + 26 <= bottom) {
+			Gfx.header(g, "SPECIAL", x + 6, cy + 6, w - 12);
+			cy += 18;
+			for (int i = 0; i < p.traits().size(); i++) {
+				Gts.Trait t = p.traits().get(i);
+				if (cy > bottom - 10) break;
+				if (cy > bottom - 20 && i < p.traits().size() - 1) {
+					Gfx.text(g, "+" + (p.traits().size() - i) + " more", x + 6, cy, Theme.TEXT_MUTED);
+					cy += 10;
+					break;
+				}
+				int lc = t.spent() ? Theme.TEXT_MUTED : Theme.TEXT_DIM, vc = t.spent() ? Theme.TEXT_MUTED : Theme.TEXT;
+				if (Gfx.width(t.label()) + 6 + Gfx.width(t.value()) <= w - 12) {
+					Gfx.text(g, t.label(), x + 6, cy, lc);
+					Gfx.textRight(g, t.value(), x + w - 6, cy, vc);
+				} else { // a narrow column: the name, then the value under it
+					Gfx.text(g, Gfx.trim(t.label(), w - 12), x + 6, cy, lc);
+					cy += 10;
+					Gfx.textRight(g, Gfx.trim(t.value(), w - 12), x + w - 6, cy, vc);
+				}
+				cy += 10;
+				if (t.hasMeter()) {
+					int bw = w - 12, fillW = (int) Math.round(bw * Math.max(0, Math.min(1, (t.meter() - t.min()) / (double) (t.max() - t.min()))));
+					Gfx.fill(g, x + 6, cy - 1, bw, 2, 0xFF24272D);
+					int c = t.rgb() != 0 ? 0xFF000000 | t.rgb() : t.meter() >= t.max() ? Theme.GOOD : Theme.ACCENT;
+					if (fillW > 0) Gfx.fill(g, x + 6, cy - 1, fillW, 2, c);
+					cy += 3;
+				}
+			}
+		}
+		if (!p.marks().isEmpty() && cy + 26 <= bottom) {
+			Gfx.header(g, "MARKS  " + p.marks().size(), x + 6, cy + 6, w - 12);
+			cy += 18;
+			for (int i = 0; i < p.marks().size(); i++) {
+				if (cy > bottom - 10) break;
+				if (cy > bottom - 20 && i < p.marks().size() - 1) {
+					Gfx.text(g, "+" + (p.marks().size() - i) + " more", x + 6, cy, Theme.TEXT_MUTED);
+					cy += 10;
+					break;
+				}
+				Gfx.text(g, Gfx.trim(p.marks().get(i), w - 12), x + 6, cy, Theme.TEXT);
+				cy += 10;
+			}
+		}
+		return cy;
 	}
 
 	int statBlock(DrawContext g, String title, List<Integer> vals, int max, String total, int totalColor, int x, int y, int w) {

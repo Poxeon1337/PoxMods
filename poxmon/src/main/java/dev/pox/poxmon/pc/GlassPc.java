@@ -170,6 +170,12 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		content = LayoutEditor.content(Part.class, rects, nested);
 		derive();
 
+		// first, so every other part lies on top of it: the info part's tooltip (1.32.0)
+		if (shown(Part.INFO) && editor == null) {
+			int[] ir = area(Part.INFO);
+			add(new InfoTip()).bounds(ir[0], ir[1], ir[2], ir[3]);
+		}
+
 		// box row: < box > hits ... Sort Marks Team Layout; Cobblemon PC and Close on top of the box list when it is there
 		int[] tb = rects.get(Part.TOOLBAR);
 		topY = tb[1];
@@ -1470,9 +1476,35 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		mx.pop();
 	}
 
-	/** The info rows: size, skin, nature, ability, item ... in one or two columns. */
+	/** The rows the info part can show, in this order, with what each tells (for the settings). */
+	public static final String[][] INFO_ROWS = {
+		{"Ability", "The ability (H = hidden) and, in the tooltip, what it does."},
+		{"Nature", "The nature with the stat it raises and lowers (a mint's nature when minted)."},
+		{"Item", "The held item."},
+		{"Form", "The form (Delta, Bond, Galarian ...)."},
+		{"Size", "The size (orange: very big or very small)."},
+		{"Skin", "The skins the Pokemon wears."},
+		{"Friendship", "Friendship out of 255 (green: full)."},
+		{"Ball", "The ball it was caught in."},
+		{"Minted", "Whether a mint changed the nature, and the nature before."},
+		{"Game marks", "Cobblemon's marks the Pokemon has, and the one it shows."},
+		{"Trainer", "Its original trainer."},
+		{"Eggs", "Its egg groups."},
+		{"Mark", "Your own marks on it."},
+		{"Where", "The party or the box and place it is in."}};
+
+	/** All info rows of the shown Pokemon (for the part's tooltip) and whether some did not fit. */
+	private String infoTip = "";
+
+	/**
+	 * The info rows in one or two columns, most important first (1.32.0, owner 2026-12-30: "the abilities are not shown
+	 * in the PC": with the Form row of 1.25.1 the Ability row came sixth and a small info part cut it off). Rows go
+	 * across the columns; what does not fit is counted in the last place ("+3 more") and the part's tooltip shows every
+	 * row and what the ability does.
+	 */
 	private void info(DrawContext g, Mon m) {
 		int[] r = area(Part.INFO);
+		infoTip = "";
 		if (m == null) return;
 		int x = r[0] + 8, w = r[2] - 16, y = r[1] + 6;
 		int cols = w >= 230 ? 2 : 1;
@@ -1480,34 +1512,52 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		int[] nat = Dex.nature(m.effectiveNature());
 		List<String> skins = m.skins();
 		String eggs = info == null ? "unknown" : String.join(", ", info.eggGroups().stream().map(SpeciesData::eggLabel).toList());
-		String[][] rows = {
-			{"Size", String.format(Locale.ROOT, "%.2f", m.scale)},
-			{"Form", m.form().shown()},
-			{"Skin", skins.isEmpty() ? "None" : String.join(", ", skins)},
+		String marks = m.gameMarks.isEmpty() ? "None" : m.gameMarks.size() == 1 ? m.gameMarks.get(0)
+			: m.gameMarks.size() + (m.shownMark.isEmpty() ? "" : ", shows " + m.shownMark);
+		List<String[]> rows = new java.util.ArrayList<>(List.of(new String[][] {
+			{"Ability", m.ability.isEmpty() ? "-" : m.ability + (m.hiddenAbility ? " (H)" : "")},
 			{"Nature", m.effectiveNature() + (nat[0] >= 0 ? " +" + Dex.STATS[nat[0]] + " -" + Dex.STATS[nat[1]] : "")},
-			{"Minted", m.mintedNature.isEmpty() ? "No" : "Yes (was " + m.nature + ")"},
-			{"Ability", m.ability + (m.hiddenAbility ? " (H)" : "")},
 			{"Item", m.heldItem.isEmpty() ? "None" : m.heldItem},
-			{"Eggs", eggs},
+			{"Form", m.form().shown()},
+			{"Size", String.format(Locale.ROOT, "%.2f", m.scale)},
+			{"Skin", skins.isEmpty() ? "None" : String.join(", ", skins)},
+			{"Friendship", m.friendship < 0 ? "-" : m.friendship + " / 255"},
 			{"Ball", m.ball.isEmpty() ? "-" : m.ball},
-			{"Where", m.where()},
-			{"Mark", markText(m)}};
+			{"Minted", m.mintedNature.isEmpty() ? "No" : "Yes (was " + m.nature + ")"},
+			{"Game marks", marks},
+			{"Trainer", m.trainer.isEmpty() ? "-" : m.trainer},
+			{"Eggs", eggs},
+			{"Mark", markText(m)},
+			{"Where", m.where()}}));
+		rows.removeIf(row -> Config.get().pcInfoHidden.contains(row[0])); // switched off in the settings (PC info)
+		if (rows.isEmpty()) return;
 		int fit = Math.max(1, (r[3] - 8) / 10);
-		int infoRows = Math.min(fit, (rows.length + cols - 1) / cols);
+		int places = fit * cols;
+		boolean cut = rows.size() > places;
+		int shownRows = cut ? places - 1 : rows.size();
+		// the tooltip: every row, the ability's text, the marks one by one
+		StringBuilder tip = new StringBuilder();
+		for (String[] row : rows) tip.append(tip.length() == 0 ? "" : "\n").append(row[0]).append(": ").append(row[1]);
+		List<String> off = Config.get().pcInfoHidden;
+		if (!m.abilityDesc.isEmpty() && !off.contains("Ability")) tip.append("\n\n").append(m.ability).append(": ").append(m.abilityDesc);
+		if (m.gameMarks.size() > 1 && !off.contains("Game marks")) tip.append("\n\nMarks: ").append(String.join(", ", m.gameMarks));
+		infoTip = tip.toString();
 		int colW = (w - (cols - 1) * 10) / cols;
 		var mx = g.getMatrices();
 		mx.push();
 		mx.translate(0, 0, 120);
-		for (int i = 0; i < rows.length; i++) {
-			int c = i / ((rows.length + cols - 1) / cols), rr = i % ((rows.length + cols - 1) / cols);
-			if (rr >= infoRows || c >= cols) continue;
+		for (int i = 0; i < shownRows; i++) {
+			int c = i % cols, rr = i / cols;
+			String label = rows.get(i)[0];
 			int vc = St.text();
-			switch (rows[i][0]) { // by label (1.25.1: the Form row moved the others down)
+			switch (label) { // by label (1.25.1: the Form row moved the others down)
 				case "Size" -> { if (m.scale >= 1.2f || m.scale <= 0.8f) vc = Theme.CONFLICT; }
 				case "Form" -> { if (!m.form().plain()) vc = Theme.ACCENT_LIGHT; }
 				case "Skin" -> { if (!skins.isEmpty()) vc = Theme.CONFLICT; }
 				case "Ability" -> { if (m.hiddenAbility) vc = Theme.CONFLICT; }
 				case "Minted" -> { if (m.mintedNature.isEmpty()) vc = St.muted(); }
+				case "Friendship" -> { if (m.friendship >= 255) vc = Theme.GOOD; }
+				case "Game marks", "Trainer" -> { if (rows.get(i)[1].equals("None") || rows.get(i)[1].equals("-")) vc = St.muted(); }
 				case "Where" -> vc = St.muted();
 				case "Mark" -> {
 					List<Marks.Tag> mk = Marks.of(m.uuid);
@@ -1515,9 +1565,24 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 				}
 				default -> {}
 			}
-			Draw.kv(g, rows[i][0], rows[i][1], x + c * (colW + 10), y + rr * 10, colW, vc);
+			Draw.kv(g, label, rows.get(i)[1], x + c * (colW + 10), y + rr * 10, colW, vc);
+		}
+		if (cut) {
+			int i = shownRows, c = i % cols, rr = i / cols;
+			Gfx.text(g, Gfx.trim("+" + (rows.size() - shownRows) + " more (point here)", colW), x + c * (colW + 10), y + rr * 10, St.muted());
 		}
 		mx.pop();
+	}
+
+	/** Over the info part: its tooltip with every row (1.32.0). */
+	final class InfoTip extends Comp {
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {}
+
+		@Override
+		public String tooltipAt(double mx, double my) {
+			return editor != null || infoTip.isEmpty() ? null : infoTip;
+		}
 	}
 
 	/** The moves part. */
