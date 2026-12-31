@@ -190,6 +190,8 @@ public final class ShapeManager {
         final boolean auto = check && !Settings.checkWrong;   // automatic blueprint check
         final java.util.Set<Long> noted = s.removed.isEmpty() ? null : new java.util.HashSet<>(s.removed);
         final int notedAt = s.removedAt, facing = s.facing();
+        final int[] wanted = s.part == null ? null : s.part.clone(), fullBefore = rt.full;
+        final double pivX = rt.pivotX, pivZ = rt.pivotZ;
         final boolean demolish = s.demolish, level = s.type.id.equals("level");
         final int rep = Math.max(1, Math.min(64, s.rep)), rx = s.repX, ry = s.repY, rz = s.repZ;
         WORKER.submit(() -> {
@@ -212,6 +214,20 @@ public final class ShapeManager {
                     Mods.Result res = Mods.apply(v, mods, src, ox, oy, oz, cutters, mixPals, cancelled);
                     if (rt.gen != id) return;
                     if (res != null) { v = res.v(); extPal = res.palette(); extGroups = res.groups(); }
+                }
+                // only a part of it for now: the rest is neither shown nor counted nor checked
+                final double px = plain == null ? pivX : plain.pivotX(), pz = plain == null ? pivZ : plain.pivotZ();
+                final int[] full = cached != null || v.size == 0 ? fullBefore : new int[]{v.minX, v.minY, v.minZ, v.maxX, v.maxY, v.maxZ};
+                final int fullCount = cached != null || v.size == 0 ? rt.fullCount : v.size;
+                int[] limit = null;
+                if (wanted != null && full != null) {
+                    int[] b = Voxels.turned(wanted, px, pz, facing, false);
+                    if (cached == null) v = v.within(b);
+                    limit = new int[6];
+                    for (int a = 0; a < 3; a++) {
+                        limit[a] = b[a] <= full[a] ? Integer.MIN_VALUE : (a == 0 ? ox : a == 1 ? oy : oz) + b[a];
+                        limit[a + 3] = b[a + 3] >= full[a + 3] ? Integer.MAX_VALUE : (a == 0 ? ox : a == 1 ? oy : oz) + b[a + 3];
+                    }
                 }
                 final String[] fExtPal = extPal;
                 final int[] fExtGroups = extGroups;
@@ -253,7 +269,7 @@ public final class ShapeManager {
                         filled = hasHollow ? ShapeType.generate(type, k -> k.equals("hollow") ? 0 : params.get(k), cancelled).transformed(turn, mx, mz).repeated(rep, rx, ry, rz) : v;
                         if (rt.gen != id) return;
                     }
-                    computeCheck(v, filled, map, ox, oy, oz, range, cancelled, auto);
+                    computeCheck(v, filled, map, ox, oy, oz, range, cancelled, auto, limit);
                     if (rt.gen != id) return;
                 }
                 final Voxels f = filled;
@@ -272,6 +288,9 @@ public final class ShapeManager {
                         s.removed.addAll(since);
                         s.removedAt = facing;
                     }
+                    rt.full = full;
+                    rt.fullCount = fullCount;
+                    rt.pivotX = px; rt.pivotZ = pz;
                     install(s, id, key, fv, f, map, ox, oy, oz, anyCheck, total);
                 });
             } catch (Throwable t) {
@@ -307,14 +326,15 @@ public final class ShapeManager {
      * Only surface blocks are expanded: any outside position near the shape is near a surface block too.
      */
     static void computeCheck(Voxels v, Voxels filled, Map<Long, Section> map, int ox, int oy, int oz, int range, BooleanSupplier cancelled) {
-        computeCheck(v, filled, map, ox, oy, oz, range, cancelled, false);
+        computeCheck(v, filled, map, ox, oy, oz, range, cancelled, false, null);
     }
 
     /**
      * @param footprint only inside the shape's x/z area (plus one layer on top): used for the automatic blueprint
      *                  check, so the terrain around a build is never marked.
+     * @param limit     world box of the part that is built now (null = everything): beside it stands the rest of the build
      */
-    static void computeCheck(Voxels v, Voxels filled, Map<Long, Section> map, int ox, int oy, int oz, int range, BooleanSupplier cancelled, boolean footprint) {
+    static void computeCheck(Voxels v, Voxels filled, Map<Long, Section> map, int ox, int oy, int oz, int range, BooleanSupplier cancelled, boolean footprint, int[] limit) {
         if (v.size == 0) return;
         Map<Long, long[]> shape = new HashMap<>();
         for (Map.Entry<Long, Section> e : map.entrySet()) shape.put(e.getKey(), e.getValue().member);
@@ -333,10 +353,11 @@ public final class ShapeManager {
             if (!surface) continue;
             for (int dy = -range; dy <= range; dy++) {
                 int py = y + dy;
-                if (py < minY || py > maxY) continue;
+                if (py < minY || py > maxY || limit != null && (py < limit[1] || py > limit[4])) continue;
                 for (int dx = -range; dx <= range; dx++) for (int dz = -range; dz <= range; dz++) {
                     int px = x + dx, pz = z + dz;
                     if (footprint && (px < fx0 || px > fx1 || pz < fz0 || pz > fz1)) continue;
+                    if (limit != null && (px < limit[0] || px > limit[3] || pz < limit[2] || pz > limit[5])) continue;
                     if (bit(shape, px, py, pz)) continue;
                     long k = Section.key(px >> 4, py >> 4, pz >> 4);
                     Section sec = map.get(k);

@@ -78,6 +78,13 @@ public final class Routes {
     public static Shape shape() { current(); return shape; }
     public static RouteMaker.Result result() { return result; }
 
+    /** The blocks a part of the line is made of: also for parts that follow from others (null: this line has no such part). */
+    public static String mix(String role) {
+        Route r = current();
+        if (!RouteStyles.groupOf(r.kind(), role).equals(RouteStyles.BRIDGES) && !(r.kind() == RouteStyles.Kind.BRIDGE && r.i("bridge") != 1)) return r.mix(role);
+        return Bridges.mixOf(r, World::variants, role);
+    }
+
     /** All routes of this dimension. */
     public static List<Shape> here() {
         List<Shape> l = new ArrayList<>();
@@ -95,12 +102,13 @@ public final class Routes {
         if (s.x != r.ox || s.y != r.oy || s.z != r.oz) {     // the shape was moved: the line goes along, the ground is another one
             r.move(s.x - r.ox, s.y - r.oy, s.z - r.oz);
             grounds.remove(s.blueprint);
+            memos.remove(s.blueprint);
         }
         result = null;
         ShapeManager.select(ShapeManager.shapes.indexOf(s));
         // the line for the handles; the blocks stay as they are
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.world != null && r.points.size() >= 2) result = RouteMaker.make(r, new World(mc.world, ground(s.blueprint), planned(s)));
+        if (mc.world != null && r.points.size() >= 2) result = RouteMaker.make(r, new World(mc.world, ground(s.blueprint), planned(s), memo(s.blueprint)));
         return true;
     }
 
@@ -176,7 +184,7 @@ public final class Routes {
         String name = shape != null ? shape.blueprint : wantName != null ? wantName : Generators.freeName(route.kind().label);
         RouteMaker.Result res;
         try {
-            res = RouteMaker.make(route, new World(mc.world, ground(name), shape == null ? Map.of() : planned(shape)));
+            res = RouteMaker.make(route, new World(mc.world, ground(name), shape == null ? Map.of() : planned(shape), memo(name)));
         } catch (Exception e) {
             PoxShapes.LOG.error("PoxShapes: making the route {} failed", name, e);
             Stats.toast("This line cannot be made");
@@ -235,7 +243,8 @@ public final class Routes {
 
     /** Reads the ground again (after building or digging by hand). */
     public static void measureAgain() {
-        if (shape != null) { grounds.remove(shape.blueprint); try { dev.poxshapes.core.PoxFiles.delete(file(shape.blueprint)); } catch (Exception ignored) {} }
+        route.ways.clear();
+        if (shape != null) { grounds.remove(shape.blueprint); memos.remove(shape.blueprint); try { dev.poxshapes.core.PoxFiles.delete(file(shape.blueprint)); } catch (Exception ignored) {} }
         apply();
     }
 
@@ -308,6 +317,16 @@ public final class Routes {
     // Built blocks must not count as ground when the line is changed later, so every column is remembered with the route.
     private static final Map<String, Map<Long, int[]>> grounds = new HashMap<>();
 
+    /** Ways found up a slope, by line: the same points give the same way without a new search. */
+    private static final Map<String, Map<Object, Object>> memos = new HashMap<>();
+
+    private static Map<Object, Object> memo(String name) {
+        if (memos.size() > 12) memos.keySet().removeIf(k -> !k.equals(name));
+        return memos.computeIfAbsent(name, k -> new java.util.LinkedHashMap<>(32, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<Object, Object> e) { return size() > 60; }
+        });
+    }
+
     private static Path file(String name) {
         return Blueprint.dir.resolveSibling("paths").resolve(Blueprint.fileName(name) + ".ground");
     }
@@ -371,7 +390,11 @@ public final class Routes {
         private final Map<Long, String> plan;
         private final BlockPos.Mutable p = new BlockPos.Mutable();
 
-        World(ClientWorld w, Map<Long, int[]> known, Map<Long, String> plan) { this.w = w; this.known = known; this.plan = plan; }
+        private final Map<Object, Object> memo;
+
+        World(ClientWorld w, Map<Long, int[]> known, Map<Long, String> plan, Map<Object, Object> memo) { this.w = w; this.known = known; this.plan = plan; this.memo = memo; }
+
+        @Override public Map<Object, Object> memo() { return memo; }
 
         static boolean isGround(BlockState s) {
             if (s.isAir() || !s.getFluidState().isEmpty() && s.getCollisionShape(EmptyBlockView.INSTANCE, BlockPos.ORIGIN).isEmpty()) return false;
@@ -431,17 +454,12 @@ public final class Routes {
 
         private static final Map<String, String> VARIANTS = new HashMap<>();
 
-        @Override public String variant(String id, String kind) {
+        @Override public String variant(String id, String kind) { return variants(id, kind); }
+
+        static String variants(String id, String kind) {
             String v = VARIANTS.computeIfAbsent(id + "|" + kind, k -> {
-                List<String> names = new ArrayList<>();
-                if (kind.equals("fence_gate")) { if (id.endsWith("_fence")) names.add(id + "_gate"); }
-                else {
-                    names.add(id + "_" + kind);
-                    for (String[] cut : new String[][]{{"_planks", ""}, {"bricks", "brick"}, {"tiles", "tile"}, {"_block", ""}, {"_wood", ""}, {"_log", ""}})
-                        if (id.endsWith(cut[0])) names.add(id.substring(0, id.length() - cut[0].length()) + cut[1] + "_" + kind);
-                }
-                for (String n : names) if (Registries.BLOCK.containsId(Identifier.of(n))) return n;
-                return "";
+                String n = RouteStyles.variant(id, kind, q -> Registries.BLOCK.containsId(Identifier.of(q)));
+                return n == null ? "" : n;
             });
             return v.isEmpty() ? null : v;
         }

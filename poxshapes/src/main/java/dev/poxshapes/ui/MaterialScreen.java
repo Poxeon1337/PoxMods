@@ -34,6 +34,8 @@ public class MaterialScreen extends Screen {
     private final List<W> buttons = new ArrayList<>();
     private Object lastHover;
     private static final int ROW_H = 18;
+    /** Which part of the shape is built now. */
+    private Dropdown part;
 
     public MaterialScreen(Screen parent, Shape shape) {
         super(Text.literal("Materials"));
@@ -59,10 +61,22 @@ public class MaterialScreen extends Screen {
                 "\"To get\" also counts what is in your remembered chests").at(x + 174, by, 78, 18));
         buttons.add(toggle("Select several", () -> several, () -> several = !several,
                 "On: every block you click is shown clearly, the others are dimmed (click again: take it out)").at(x + 256, by, Math.min(96, pw - 12 - 256), 18));
+        part = shape.rt.full == null || dev.poxshapes.LiveEdit.isLive(shape) ? null : new Dropdown("", () -> dev.poxshapes.Part.NAMES, () -> dev.poxshapes.Part.choice(shape), i -> {
+            if (i == dev.poxshapes.Part.OWN) {
+                ShapeManager.select(ShapeManager.shapes.indexOf(shape));
+                PoxScreen.openCard("part");
+                client.setScreen(new PoxScreen(null));
+                return;
+            }
+            dev.poxshapes.Part.choose(shape, i);
+            rowsAt = 0;
+        });
+        if (part != null) part.tip("Only the blocks of this part of the shape; the rest is hidden until you choose it again").at(px + pw - 6 - Math.min(150, pw / 3) - 96, py + 4, 90, 16);
         int fw = Math.min(150, pw / 3);
         filterBox = new TextInput(() -> filter, v -> { filter = v; scroll = 0; }, 40).search(Icon.SEARCH, "Filter, e.g. glass");
         filterBox.tip("Shows only blocks whose name has these words  [Ctrl+F]").at(px + pw - 6 - fw, py + 4, fw, 16);
         buttons.add(filterBox);
+        if (part != null) buttons.add(part);
         int bw = (pw - 12 - 3 * 4) / 4, bby = py + ph - 22;
         buttons.add(new Btn("Copy list", this::copy).icon(Icon.COPY).tipped("Copies the shopping list to the clipboard").at(px + 6, bby, bw, 18));
         buttons.add(new Btn("Save list", this::saveFile).icon(Icon.SAVE).tipped("Writes the shopping list to config/poxshapes/lists").at(px + 6 + (bw + 4), bby, bw, 18));
@@ -133,7 +147,7 @@ public class MaterialScreen extends Screen {
         c.fill(px + 1, py, px + pw - 1, py + 1, a(ACCENT));
         Ui.icon(c, Icon.LIST, px + 7, py + 6, 13, WHITE, ACCENT);
         Ui.text(c, "Materials", px + 24, py + 8, WHITE);
-        Ui.text(c, Ui.fit(shape.name, pw - 120 - filterBox.w), px + 24 + Ui.width("Materials") + 8, py + 8, TEXT_DIM);
+        Ui.text(c, Ui.fit(shape.name, pw - 120 - filterBox.w - (part == null ? 0 : 96)), px + 24 + Ui.width("Materials") + 8, py + 8, TEXT_DIM);
         c.fill(px + 1, py + 23, px + pw - 1, py + 24, a(PANEL_BORDER));
         Object hover = null;
         String tip = null;
@@ -203,12 +217,25 @@ public class MaterialScreen extends Screen {
         c.fill(px + 6, sy - 3, px + pw - 6, sy - 2, a(PANEL_BORDER));
         Ui.text(c, tip != null ? Ui.fit(tip, pw - 14) : (filtered ? l.size() + " of " + rows.size() + " blocks  \u00b7  " : Focus.chosen() > 1 ? Focus.chosen() + " blocks shown clearly  \u00b7  " : "") + "Left " + Ui.num(left) + "  ·  to get " + Ui.num(get) + "  (" + Materials.stacks(get) + ")",
                 px + 8, sy + 2, tip != null ? ACCENT_LIGHT : TEXT_DIM);
+        if (part != null && part.open) {
+            Dropdown.viewTop = 4;
+            Dropdown.viewBottom = height - 4;
+            c.draw();
+            c.getMatrices().push();
+            c.getMatrices().translate(0f, 0f, 300f);
+            part.renderOverlay(c, mx, my);
+            c.getMatrices().pop();
+        }
         if (hover != null && !hover.equals(lastHover)) Sounds.hover();
         lastHover = hover;
     }
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (part != null && part.open) {
+            if (part.overOverlay(mx, my)) part.clickOverlay(mx, my); else if (!part.over(mx, my)) part.open = false; else part.click(mx, my, button);
+            return true;
+        }
         if (!filterBox.over(mx, my)) filterBox.blur();
         for (W w : buttons) if (w.over(mx, my) && w.click(mx, my, button)) { rowsAt = 0; return true; }
         if (mx >= px + 6 && mx < px + pw - 6 && my >= ty && my < ty + th) {
@@ -240,6 +267,7 @@ public class MaterialScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
+        if (part != null && part.open) { part.scrollOverlay(v); return true; }
         scroll -= v * ROW_H;
         return true;
     }
@@ -248,6 +276,7 @@ public class MaterialScreen extends Screen {
     public boolean keyPressed(int key, int scan, int mods) {
         if (filterBox.key(key, mods)) return true;
         if (filterBox.focused()) return true;
+        if (key == 256 && part != null && part.open) { part.open = false; return true; }
         if (key == 256) { close(); return true; }
         if (hasControlDown() && key == 70) { filterBox.focus(); return true; }   // Ctrl+F: filter
         if (hasControlDown() && key == 67) { copy(); return true; }

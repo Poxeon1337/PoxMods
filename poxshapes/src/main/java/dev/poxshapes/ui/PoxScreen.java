@@ -463,6 +463,9 @@ public class PoxScreen extends Screen {
     }
 
     /** Opens the menu on a page from outside (welcome window, keys). */
+    /** Opens the page of the selected shape with one of its cards open. */
+    public static void openCard(String id) { openCard = id; openAt(T_EDIT, null); }
+
     public static void openAt(int t, String header) {
         tab = t;
         for (int i = 0; i < NAVS.length; i++) if (NAVS[i].tab == t && java.util.Objects.equals(NAVS[i].jump, header)) { nav = i; break; }
@@ -906,7 +909,7 @@ public class PoxScreen extends Screen {
 
     private void tabPaths() {
         header("Draw a line");
-        for (String l : Ui.wrap("Choose what it becomes, then click points on the ground. You see it finished right away and can bend it until it fits.", cw)) note(l);
+        for (String l : Ui.wrap("Choose what it becomes, then left click points on the ground and pull them until it fits. Right click a point or a bridge to change it.", cw)) note(l);
         var kinds = dev.poxshapes.route.RouteStyles.Kind.values();
         for (int i = 0; i < kinds.length; i += 3) {
             W[] row = new W[3];
@@ -1278,6 +1281,7 @@ public class PoxScreen extends Screen {
             }
 
         }
+        if (!dev.poxshapes.LiveEdit.isLive(s) && card("part", Icon.SELECT, "Build a part", () -> Part.on(s) ? Part.label(s) : "everything")) partCard(s);
         if (card("pos", Icon.PIN, "Position", () -> s.x + " / " + s.y + " / " + s.z + (s.turn > 0 || dev.poxshapes.shape.Blueprint.slanted(s.blueprint) ? "  ·  " + (s.turn * 90 + (dev.poxshapes.shape.Blueprint.slanted(s.blueprint) ? 45 : 0)) + "°" : ""))) {
             buttons(btn("My position", Icon.USER, "Set the origin to the block you stand in", () -> {
                         ClientPlayerEntity p = client.player;
@@ -1737,6 +1741,51 @@ public class PoxScreen extends Screen {
     }
 
     /** Pick the blocks of a shape right here: one block, a mix of blocks with shares and a pattern, or a saved palette. */
+    /** Only a part of the shape for now: the rest is hidden and does not count. */
+    private void partCard(Shape s) {
+        note("Shows only the part you build now. The rest is hidden and does not count: not in the material list, the layers or the progress. The blueprint stays whole.");
+        int[] f = Part.full(s);
+        if (f == null) { add(new Info("Size", () -> "...", () -> TEXT_DIM), 9); return; }
+        add(new Dropdown("Show", () -> Part.NAMES, () -> Part.choice(s), i -> { Part.choose(s, i); rebuild(); }).tip("A half, or your own range below"), ROW);
+        range(s, 1, "From layer", "To layer", "The lowest layer you build now. 1 = the bottom", "The highest layer you build now");
+        buttons(btn("Next part", Icon.ARROW_RIGHT, "The piece after this one, just as big: from the lower to the upper half, from layers 1-20 to 21-40 ...", () -> { Part.next(s); rebuild(); }).enabled(() -> Part.canStep(s)),
+                btn("Up to my height", Icon.PIN, "Shows it up to the layer you stand in", () -> {
+                    if (client.player == null) return;
+                    Part.toHere(s, client.player.getBlockPos().getY());
+                    rebuild();
+                }));
+        if (fold("part:sides", "Sides", false)) {
+            range(s, 0, "West: from", "East: to", "Counted from the west side", "Counted from the west side");
+            range(s, 2, "North: from", "South: to", "Counted from the north side", "Counted from the north side");
+        }
+        add(new Info("Blocks", () -> s.rt.generating ? "..." : Ui.num(s.rt.total) + (Part.on(s) ? " of " + Ui.num(s.rt.fullCount) : ""), () -> TEXT), 9);
+        if (Part.on(s)) buttons(btn("Show everything", Icon.EYE, "Back to the whole shape", () -> { Part.set(s, null); rebuild(); }));
+    }
+
+    /** Two sliders for one direction of the chosen part (1 = the first layer). */
+    private void range(Shape s, int a, String from, String to, String tipFrom, String tipTo) {
+        int[] f = Part.full(s);
+        int n = f[a + 3] - f[a] + 1;
+        if (n < 2) return;
+        for (int end = 0; end < 2; end++) {
+            int k = end == 0 ? a : a + 3, o = end == 0 ? a + 3 : a;
+            boolean low = end == 0;
+            add(new Slider(low ? from : to, () -> {
+                int[] b = Part.box(s), g = Part.full(s);
+                return b == null || g == null ? low ? 1 : n : b[k] - g[a] + 1;
+            }, v -> {
+                int[] b = Part.box(s), g = Part.full(s);
+                if (g == null) return;
+                if (b == null) b = g.clone();
+                int want = g[a] + (int) Math.round(v) - 1;
+                if (b[k] == want) return;
+                b[k] = want;
+                if (low ? b[o] < want : b[o] > want) b[o] = want;
+                Part.set(s, b);
+            }, 1, n, 1, d -> Math.round(d) + " / " + n).tip(low ? tipFrom : tipTo), ROW - 2);
+        }
+    }
+
     private void blocksCard(Shape s) {
         List<String> slots = paletteSlots(s);
         boolean one = slots.size() == 1 && slots.get(0).equals("*");
@@ -2824,6 +2873,10 @@ public class PoxScreen extends Screen {
         answer("place a blueprint exactly?", "Blueprints > Place it puts it in front of you; hold " + adj + " and use the arrow keys to move it. "
                 + "In the live editor (tool Blueprint) you see it before you click.", "Live editor...", Icon.BRUSH, this::openLive);
         answer("see only one layer?", "Build > Layer by layer. " + PoxShapes.keyName(PoxShapes.LAYER_UP) + " and " + PoxShapes.keyName(PoxShapes.LAYER_DOWN) + " go up and down.", null, null, null);
+        answer("build a big blueprint in parts?", "Edit shape > Build a part, or \"Part\" in the material list. The rest is hidden and its blocks are not counted; it stays one blueprint, "
+                + "\"Next part\" goes on with the other half.", null, null, null);
+        answer("draw a path, a wall or a bridge?", "Paths & walls, then left click sets points on the ground and pulls them. Right click on a point or a bridge changes it. "
+                + "On steep mountains the way winds up by itself.", null, null, null);
         answer("use a file from the internet?", "Put .litematic, .schem or .nbt files into .minecraft/schematics, then Blueprints > Import a schematic. "
                 + ".pxbp files go into the blueprint folder.", null, null, null);
         answer("hide the guides for a while?", "Shapes > Show shapes, or the eye in the quick menu.", null, null, null);

@@ -273,9 +273,13 @@ public final class Details {
         if (s == null || !s.type.id.equals("blueprint")) return List.of();
         Blueprint b = Blueprint.get(s.blueprint);
         if (b == null || b.extras.isEmpty()) return List.of();
-        String key = s.x + "," + s.y + "," + s.z + "/" + (s.turn & 3) + s.mirrorX + s.mirrorZ + s.dim;
+        String key = s.x + "," + s.y + "," + s.z + "/" + (s.turn & 3) + s.mirrorX + s.mirrorZ + s.dim + (s.part == null ? "" : java.util.Arrays.toString(Part.box(s)));
         Kept k = KEPT.get(s);
-        if (k == null || k.b != b || !k.key.equals(key)) KEPT.put(s, k = new Kept(b, key, of(b, s.x, s.y, s.z, s.turn, s.mirrorX, s.mirrorZ)));
+        if (k == null || k.b != b || !k.key.equals(key)) {
+            List<Place> l = of(b, s.x, s.y, s.z, s.turn, s.mirrorX, s.mirrorZ);
+            if (s.part != null) l.removeIf(p -> p.pos != null && p.extra.ofBlock() ? !Part.holds(s, p.pos.getX(), p.pos.getY(), p.pos.getZ()) : !Part.holds(s, p.x, p.y, p.z));
+            KEPT.put(s, k = new Kept(b, key, l));
+        }
         return k.places;
     }
 

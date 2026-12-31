@@ -17,6 +17,12 @@ public final class ShapeRuntime {
     /** World bounds of the shape (for axis lines). */
     public int minX, maxX, minZ, maxZ;
 
+    /** The whole shape from its origin {x0, y0, z0, x1, y1, z1}, also when only a part of it is shown; what it turns around. */
+    public int[] full;
+    public double pivotX, pivotZ;
+    /** Blocks of the whole shape. */
+    public int fullCount;
+
     /** Cached voxels so that moving the origin does not regenerate. */
     public String voxKey;
     public Voxels vox;

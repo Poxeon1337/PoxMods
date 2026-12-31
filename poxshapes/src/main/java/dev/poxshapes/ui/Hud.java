@@ -20,7 +20,7 @@ public final class Hud {
     /** What the panel shows. Filled from the live stats or with sample values for the position editor. */
     static final class Data {
         boolean hasShape, generating, layerActive;
-        String error, name = "", typeLine = "";
+        String error, name = "", typeLine = "", part;
         int color, shapes, total, placed, layerLo, layerHi, layerTotal, layerLeft, otherLeft;
         String toast;
         boolean check; int wrong;
@@ -43,6 +43,7 @@ public final class Hud {
         if (s == null) return d;
         d.hasShape = true;
         d.name = s.name;
+        if (dev.poxshapes.Part.on(s)) d.part = dev.poxshapes.Part.label(s);
         d.color = s.color;
         d.typeLine = s.type.name + "  " + s.rt.sizeX + "×" + s.rt.sizeY + "×" + s.rt.sizeZ;
         d.error = s.rt.error;
@@ -278,6 +279,7 @@ public final class Hud {
                 Ui.text(c, Ui.fit(d.name, iw - 8), x + 8, y, WHITE);
             });
             text(p, "type", d.typeLine, TEXT_DIM);
+            if (d.part != null) line(p, null, "Part", d.part, ACCENT_LIGHT);
             if (d.note != null) text(p, "notes", "\u00bb " + d.note, ACCENT_LIGHT);
             if (d.fix != null) text(p, null, "Should be: " + d.fix, DANGER);
             if (d.hint != null) text(p, "notes", "Next: " + d.hint, GOOD);
@@ -383,6 +385,7 @@ public final class Hud {
             c.fill(x, y + 2, x + 4, y + 6, a(d.color));
             Ui.text(c, Ui.fit(d.name, iw - 8), x + 8, y, WHITE);
         });
+        if (d.part != null) line(p, null, "Part", d.part, ACCENT_LIGHT);
         if (d.error != null) {
             p.custom(null, 11, (c, x, y, iw) -> {
                 Ui.icon(c, "warn", x, y + 1, CONFLICT);

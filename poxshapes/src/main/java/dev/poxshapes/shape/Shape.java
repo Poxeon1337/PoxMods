@@ -51,6 +51,9 @@ public final class Shape implements ShapeType.P {
     /** Quarter turns and mirroring as one number. */
     public int facing() { return (turn & 3) | (mirrorX ? 4 : 0) | (mirrorZ ? 8 : 0); }
 
+    /** Only this part is built for now (null = everything), noted the way the shape was made; see {@code dev.poxshapes.Part}. */
+    public int[] part;
+
     /** Material swaps for this placed shape: block id -> block id (e.g. birch_planks -> cherry_planks). */
     public final Map<String, String> swaps = new LinkedHashMap<>();
 
@@ -100,6 +103,7 @@ public final class Shape implements ShapeType.P {
         b.append(mods.key());
         if (type.id.equals("blueprint")) b.append("|bp=").append(blueprint).append('@').append(Blueprint.version(blueprint));
         if (!swaps.isEmpty()) b.append("|sw=").append(swaps);
+        if (part != null) b.append("|part=").append(java.util.Arrays.toString(part));
         if (demolish) b.append("|dem");
         if (alone) b.append("|alone");
         if (rep > 1) b.append("|rep=").append(rep).append(',').append(repX).append(',').append(repY).append(',').append(repZ);
@@ -121,6 +125,7 @@ public final class Shape implements ShapeType.P {
         c.mods.copyFrom(mods);
         c.removed.addAll(removed);
         c.removedAt = removedAt;
+        c.part = part == null ? null : part.clone();
         c.swaps.putAll(swaps);
         c.demolish = demolish;
         c.alone = alone;

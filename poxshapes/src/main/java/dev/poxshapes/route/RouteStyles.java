@@ -15,13 +15,13 @@ public final class RouteStyles {
     public record Role(String key, String label) {}
 
     public enum Kind {
-        PATH("Path", "Trails, garden paths, stepping stones", "main:Surface", "edge:Edge", "plants:Beside it", "deck:Bridge deck", "rail:Bridge railing", "fill:Filling"),
-        ROAD("Road", "Streets with kerbs and lines", "main:Surface", "edge:Kerb", "line:Middle line", "plants:Beside it", "deck:Bridge deck", "rail:Bridge railing", "fill:Filling"),
+        PATH("Path", "Trails, garden paths, stepping stones", "main:Surface", "edge:Edge", "plants:Beside it", "deck:Bridge deck", "side:Bridge sides", "pier:Bridge pillars", "post:Bridge posts", "rail:Railing", "roof:Bridge roof", "light:Bridge lights", "wall:Support wall", "fill:Filling"),
+        ROAD("Road", "Streets with kerbs and lines", "main:Surface", "edge:Kerb", "line:Middle line", "plants:Beside it", "deck:Bridge deck", "side:Bridge sides", "pier:Bridge pillars", "post:Bridge posts", "rail:Railing", "roof:Bridge roof", "light:Bridge lights", "wall:Support wall", "fill:Filling"),
         WALL("Wall", "City walls, castle walls, towers and gates", "body:Wall", "foot:Foot", "walk:Walkway", "crest:Battlements", "light:Lights", "roof:Tower roof"),
         FENCE("Fence", "Fences, hedges, palisades, garden walls, railings", "body:Fence", "post:Posts", "cap:On the posts", "top:On top"),
         RIVER("River", "Rivers, brooks, canals, moats", "water:Water", "bed:Bed", "bank:Banks", "plants:On the banks", "wet:In the water", "stones:Stones"),
-        BRIDGE("Bridge", "From one side to the other", "deck:Deck", "side:Sides", "rail:Railing", "pier:Pillars", "roof:Roof"),
-        RAIL("Railway", "Rails with ballast and sleepers", "main:Ballast", "sleeper:Sleepers", "plants:Beside it", "deck:Bridge deck", "rail:Bridge railing", "fill:Filling"),
+        BRIDGE("Bridge", "From one side to the other", "deck:Deck", "side:Sides", "rail:Railing", "pier:Pillars", "post:Posts", "roof:Roof", "light:Lights"),
+        RAIL("Railway", "Rails with ballast and sleepers", "main:Ballast", "sleeper:Sleepers", "plants:Beside it", "deck:Bridge deck", "side:Bridge sides", "pier:Bridge pillars", "post:Bridge posts", "rail:Railing", "roof:Bridge roof", "light:Bridge lights", "wall:Support wall", "fill:Filling"),
         TUNNEL("Tunnel", "Through the mountain, with walls and lights", "lining:Walls", "floor:Floor", "beam:Frames"),
         ROW("Row of builds", "A saved blueprint again and again along the line");
 
@@ -43,7 +43,10 @@ public final class RouteStyles {
     }
 
     /** Options that say where the line runs: they stay when another style is chosen. */
-    static final Set<String> COURSE = Set.of("curve", "wander", "height", "smooth", "trees");
+    static final Set<String> COURSE = Set.of("curve", "wander", "height", "smooth", "trees", "uphill", "climb");
+
+    /** What lines drawn in older versions have where nothing else was chosen: they must not change by themselves. */
+    static final Map<String, Double> BEFORE = Map.of("uphill", 0.0, "carry", 2.0, "guard", 0.0, "bridge", 1.0);
 
     // ------------------------------------------------------------------ lamps
     /** Lamps beside a path: name and the blocks from bottom to top; "@" in front = the last one hangs from an arm. */
@@ -83,7 +86,7 @@ public final class RouteStyles {
         OPTS.put(key, new Opt(key, label, group, t, min, max, def, tip, options.length == 0 ? null : options, ks));
     }
 
-    public static final String LINE = "Course", EDGE = "Edges", BESIDE = "Beside it", SHAPE = "Form", TOWERS = "Towers and gates";
+    public static final String LINE = "Course", SLOPE = "On mountains", BRIDGES = "Bridges", EDGE = "Edges", BESIDE = "Beside it", SHAPE = "Form", TOWERS = "Towers and gates";
 
     static {
         String all = "PATH ROAD WALL FENCE RIVER BRIDGE RAIL TUNNEL ROW";
@@ -105,9 +108,10 @@ public final class RouteStyles {
                 "Ground", "Evened", "Straight");
         add("PATH ROAD WALL RAIL", "smooth", "Even out over", LINE, Type.INT, 1, 40, 8, "Bigger = longer, flatter slopes (slope \"Evened\")");
         add("PATH ROAD RAIL", "shoulder", "Soft banks", LINE, Type.BOOL, 0, 1, 1, "Where the way lies higher than the ground, earth slopes down on both sides");
+        add("PATH ROAD RAIL", "uphill", "Curves uphill", LINE, Type.BOOL, 0, 1, 1, "Where the ground is too steep the way winds up in curves by itself, and it is dug into the slope so that it lies level. Off: straight on as drawn");
+        add("PATH ROAD RAIL", "climb", "1 block up in", LINE, Type.INT, 1, 12, 3, "How steep the way may get: 3 = one block higher every 3 blocks. Bigger = easier to walk, but longer and with more curves");
         add("PATH ROAD", "steps", "Slopes", LINE, Type.ENUM, 0, 2, 1, "What goes on the edge where the way climbs one block", "Whole blocks", "With slabs", "With stairs");
         add("PATH ROAD WALL FENCE RIVER RAIL", "trees", "Go round trees", LINE, Type.BOOL, 0, 1, 1, "The line makes a small bow round trunks");
-        add("PATH ROAD RAIL", "over", "Bridges", LINE, Type.BOOL, 0, 1, 1, "Builds a bridge over water and gaps by itself");
         add("PATH ROAD RAIL", "clear", "Keep free above", LINE, Type.INT, 0, 8, 3, "Blocks in the way this high above are marked red: dig them away");
         add("RIVER", "flow", "Flows downhill", LINE, Type.BOOL, 0, 1, 1, "The water steps down with the ground (small waterfalls). Off: one level all along");
         // ---- form
@@ -141,6 +145,14 @@ public final class RouteStyles {
         add("ROW", "face", "Turn by", SHAPE, Type.INT, 0, 3, 0, "Turns every build by this many quarter turns");
         add("ROW", "anyTurn", "Random turn", SHAPE, Type.BOOL, 0, 1, 0, "Every build is turned another way (trees, rocks)");
         add("ROW", "lift", "Higher by", SHAPE, Type.INT, -16, 16, 0, "Raises or sinks the builds");
+        // ---- on slopes
+        add("PATH ROAD RAIL", "carry", "Valley side", SLOPE, Type.ENUM, 0, 2, 0, "What holds the way where it stands out of a steep slope", "Support wall", "Wooden posts", "Earth");
+        add("PATH ROAD RAIL", "guard", "Railing at drops", SLOPE, Type.BOOL, 0, 1, 1, "A railing on the side where it goes down 4 blocks or more");
+        // ---- bridges
+        add("PATH ROAD RAIL", "over", "Bridges", BRIDGES, Type.BOOL, 0, 1, 1, "Builds a bridge over water and gaps by itself");
+        add("PATH ROAD RAIL BRIDGE", "bridge", "Design", BRIDGES, Type.ENUM, 0, Bridges.NAMES.length - 1, 0, "What the bridges look like. One bridge of a path can be different: right click it, or a point near it", Bridges.NAMES);
+        String[] sets = Bridges.sets();
+        add("PATH ROAD RAIL BRIDGE", "bridgeOf", "Made of", BRIDGES, Type.ENUM, 0, sets.length - 1, 0, "Blocks that go together. Below you can choose every part yourself", sets);
         // ---- edges
         add("PATH ROAD RAIL", "edge", "Edge width", EDGE, Type.INT, 0, 4, 1, "A strip along both sides, 0 = none");
         add("PATH ROAD", "edgeUp", "Edge height", EDGE, Type.ENUM, 0, 2, 0, "Flat in the ground or raised", "Flat", "Slabs", "Blocks");
@@ -172,14 +184,23 @@ public final class RouteStyles {
 
     public static Opt opt(String key) { return OPTS.get(key); }
 
+    public static String[] designs() { return Bridges.NAMES; }
+    public static String designTip(int i) { return i < 0 || i >= Bridges.TIPS.length ? "" : Bridges.TIPS[i]; }
+
+    /** In which group of options a role's blocks are chosen ("" = with all the others). */
+    public static String groupOf(Kind k, String role) {
+        if (k != Kind.PATH && k != Kind.ROAD && k != Kind.RAIL) return "";
+        return role.equals("wall") ? SLOPE : Bridges.ROLES.contains(role) ? BRIDGES : "";
+    }
+
     static Double kindDefault(Kind k, String key) {
         return switch (k) {
-            case ROAD -> switch (key) { case "width" -> 5.0; case "height" -> 1.0; case "rough" -> 0.0; case "edgeCover" -> 1.0; case "deco" -> 0.1; case "lights" -> 14.0; case "lightSide" -> 1.0; default -> null; };
+            case ROAD -> switch (key) { case "width" -> 5.0; case "height" -> 1.0; case "rough" -> 0.0; case "edgeCover" -> 1.0; case "deco" -> 0.1; case "lights" -> 14.0; case "lightSide" -> 1.0; case "climb" -> 4.0; default -> null; };
             case WALL -> switch (key) { case "height" -> 1.0; case "trees" -> 0.0; case "lights" -> 0.0; default -> null; };
             case FENCE -> switch (key) { case "width" -> 1.0; case "h" -> 1.0; default -> null; };
             case RIVER -> switch (key) { case "width" -> 7.0; case "rough" -> 0.4; case "vary" -> 0.35; default -> null; };
-            case BRIDGE -> switch (key) { case "lights" -> 0.0; case "lightSide" -> 1.0; default -> null; };
-            case RAIL -> switch (key) { case "height" -> 1.0; case "smooth" -> 14.0; case "edge" -> 0.0; case "deco" -> 0.05; case "lights" -> 0.0; case "trees" -> 0.0; default -> null; };
+            case BRIDGE -> switch (key) { case "bridge" -> 1.0; case "lights" -> 0.0; case "lightSide" -> 1.0; default -> null; };
+            case RAIL -> switch (key) { case "climb" -> 5.0; case "guard" -> 0.0; case "height" -> 1.0; case "smooth" -> 14.0; case "edge" -> 0.0; case "deco" -> 0.05; case "lights" -> 0.0; case "trees" -> 0.0; default -> null; };
             case TUNNEL -> switch (key) { case "h" -> 4.0; case "lights" -> 10.0; default -> null; };
             default -> null;
         };
@@ -238,9 +259,9 @@ public final class RouteStyles {
                 "main: cobblestone 6, andesite 3, stone 2, mossy_cobblestone 2, gravel 1 | edge: mossy_cobblestone 4, coarse_dirt 3, moss_block 2 | plants: " + wild + " | deck: stone_bricks 4, cracked_stone_bricks 1 | rail: cobblestone_wall | fill: cobblestone");
         style(k, "stepping_stones", "Stepping stones", "width=3,cover=0.5,rough=0.4,edge=0,deco=0.4,lights=0,steps=0",
                 "main: ~stone 4, andesite 3, smooth_stone 2, mossy_cobblestone 2 | plants: " + wild + " | deck: stone | rail: stone_brick_wall | fill: dirt");
-        style(k, "garden_path", "Garden path", "width=3,rough=0,vary=0,edge=1,edgeUp=2,edgeCover=1,deco=0.5,decoW=2,lamp=Lantern on the ground",
+        style(k, "garden_path", "Garden path", "bridge=10,width=3,rough=0,vary=0,edge=1,edgeUp=2,edgeCover=1,deco=0.5,decoW=2,lamp=Lantern on the ground",
                 "main: bricks 6, mud_bricks 3, granite 1 | edge: oak_leaves 5, azalea_leaves 3, flowering_azalea_leaves 2 | plants: red_tulip 3, pink_tulip 3, white_tulip 3, allium 3, azure_bluet 3, lily_of_the_valley 2, peony 1, rose_bush 1 | deck: bricks | rail: brick_wall | fill: dirt");
-        style(k, "mossy_ruin", "Overgrown ruin path", "width=4,rough=0.5,cover=0.85,edgeCover=0.5,deco=0.4,lights=16,lamp=Candles on a stone",
+        style(k, "mossy_ruin", "Overgrown ruin path", "bridge=4,width=4,rough=0.5,cover=0.85,edgeCover=0.5,deco=0.4,lights=16,lamp=Candles on a stone",
                 "main: mossy_stone_bricks 5, stone_bricks 3, cracked_stone_bricks 2, moss_block 3, mossy_cobblestone 2 | edge: moss_block 5, mossy_cobblestone 3 | plants: moss_carpet 8, fern 5, short_grass 5, azalea 2, flowering_azalea 1, mossy_cobblestone 2 | deck: mossy_stone_bricks | rail: mossy_stone_brick_wall | fill: cobblestone");
         style(k, "desert_trail", "Desert trail", "width=3,rough=0.4,deco=0.12,lights=16,lamp=Sandstone lamp",
                 "main: ~smooth_sandstone 5, sandstone 3, cut_sandstone 2, sand 3 | edge: sand 5, sandstone 3 | plants: dead_bush 10, sandstone_wall 1, cactus 1 | deck: cut_sandstone | rail: sandstone_wall | fill: sandstone");
@@ -248,23 +269,23 @@ public final class RouteStyles {
                 "main: ~smooth_red_sandstone 4, red_sandstone 3, terracotta 3, orange_terracotta 2 | edge: red_sand 5, terracotta 3 | plants: dead_bush 10, red_sandstone_wall 1 | deck: cut_red_sandstone | rail: red_sandstone_wall | fill: red_sandstone");
         style(k, "snow_trail", "Snowy trail", "width=3,rough=0.4,deco=0.12,lights=12,lamp=Spruce; hanging lantern",
                 "main: ~gravel 4, snow_block 3, coarse_dirt 3, stone 2 | edge: snow_block 6, packed_ice 1 | plants: spruce_leaves 3, cobblestone 2, fern 3 | deck: spruce_planks | rail: spruce_fence | fill: gravel");
-        style(k, "cherry_walk", "Cherry walk", "width=3,rough=0.2,deco=0.6,decoW=4,edgeCover=0.8,lights=12,lamp=Cherry; hanging lantern",
+        style(k, "cherry_walk", "Cherry walk", "bridge=10,width=3,rough=0.2,deco=0.6,decoW=4,edgeCover=0.8,lights=12,lamp=Cherry; hanging lantern",
                 "main: ~diorite 3, calcite 3, polished_diorite 2, gravel 2 | edge: pink_terracotta 2, dirt_path 5, coarse_dirt 2 | plants: pink_petals 14, short_grass 4, cherry_leaves 1, pink_tulip 2 | deck: cherry_planks | rail: cherry_fence | fill: dirt");
-        style(k, "boardwalk", "Boardwalk", "width=3,rough=0,vary=0,edge=0,deco=0.2,lights=10,lamp=Oak post with lantern,height=1,shoulder=0",
+        style(k, "boardwalk", "Boardwalk", "carry=1,bridge=13,width=3,rough=0,vary=0,edge=0,deco=0.2,lights=10,lamp=Oak post with lantern,height=1,shoulder=0",
                 "main: spruce_planks 6, oak_planks 2, stripped_spruce_wood 2 | plants: " + wild + " | deck: spruce_planks | rail: spruce_fence | fill: spruce_wood");
-        style(k, "bamboo_walk", "Jungle boards", "width=2,rough=0.1,edgeCover=0.6,deco=0.5,decoW=4,lights=12,lamp=Bamboo torch",
+        style(k, "bamboo_walk", "Jungle boards", "carry=1,bridge=6,width=2,rough=0.1,edgeCover=0.6,deco=0.5,decoW=4,lights=12,lamp=Bamboo torch",
                 "main: bamboo_planks 5, bamboo_mosaic 3, jungle_planks 2 | edge: moss_block 4, podzol 3 | plants: fern 6, large_fern 3, jungle_leaves 2, melon 1, short_grass 6 | deck: bamboo_planks | rail: bamboo_fence | fill: dirt");
-        style(k, "mud_track", "Swamp track", "width=3,rough=0.6,deco=0.3,lights=14,lamp=Dark oak; hanging lantern",
+        style(k, "mud_track", "Swamp track", "carry=1,width=3,rough=0.6,deco=0.3,lights=14,lamp=Dark oak; hanging lantern",
                 "main: ~mud 4, packed_mud 4, muddy_mangrove_roots 2, coarse_dirt 2 | edge: mud 4, moss_block 3 | plants: fern 5, blue_orchid 3, moss_carpet 4, mangrove_roots 1, short_grass 5 | deck: mangrove_planks | rail: mangrove_fence | fill: packed_mud");
-        style(k, "gloomy_trail", "Gloomy trail", "width=2,rough=0.6,vary=0.4,deco=0.3,lights=14,lamp=Dark oak; soul lantern",
+        style(k, "gloomy_trail", "Gloomy trail", "bridge=6,width=2,rough=0.6,vary=0.4,deco=0.3,lights=14,lamp=Dark oak; soul lantern",
                 "main: ~coarse_dirt 4, soul_soil 3, podzol 3, gray_terracotta 1, gravel 2 | edge: podzol 4, coarse_dirt 3, tuff 1 | plants: dead_bush 6, fern 4, cobweb 1, bone_block 1, wither_rose 1, dark_oak_leaves 2 | deck: dark_oak_planks | rail: dark_oak_fence | fill: coarse_dirt");
         style(k, "deepslate_path", "Deepslate path", "width=3,rough=0.2,deco=0.1,lights=12,lamp=Deepslate lamp",
                 "main: cobbled_deepslate 4, polished_deepslate 3, deepslate_tiles 3, deepslate 2 | edge: tuff 4, cobbled_deepslate 3 | plants: moss_carpet 5, tuff_wall 1, short_grass 5 | deck: deepslate_bricks | rail: deepslate_brick_wall | fill: cobbled_deepslate");
         style(k, "copper_walk", "Copper walk", "width=3,rough=0,vary=0,edgeCover=1,deco=0.15,lights=12,lamp=Stone lamp post",
                 "main: waxed_cut_copper 4, waxed_exposed_cut_copper 4, waxed_weathered_cut_copper 3, waxed_oxidized_cut_copper 2 | edge: polished_tuff 6, tuff_bricks 3 | plants: " + wild + " | deck: waxed_weathered_cut_copper | rail: tuff_brick_wall | fill: tuff");
-        style(k, "nether_path", "Nether path", "width=4,rough=0.35,deco=0.15,lights=12,lamp=Soul lantern",
+        style(k, "nether_path", "Nether path", "bridge=11,width=4,rough=0.35,deco=0.15,lights=12,lamp=Soul lantern",
                 "main: polished_blackstone 3, blackstone 4, polished_blackstone_bricks 3, basalt 1, magma_block 1 | edge: basalt 4, blackstone 3, gilded_blackstone 1 | plants: crimson_roots 6, crimson_fungus 2, blackstone_wall 2 | deck: polished_blackstone_bricks | rail: polished_blackstone_brick_wall | fill: blackstone");
-        style(k, "crimson_way", "Crimson way", "width=3,rough=0.3,deco=0.3,lights=12,lamp=Shroomlight pole",
+        style(k, "crimson_way", "Crimson way", "bridge=8,width=3,rough=0.3,deco=0.3,lights=12,lamp=Shroomlight pole",
                 "main: ~crimson_planks 4, nether_wart_block 2, crimson_nylium 3, netherrack 2 | edge: crimson_nylium 4, netherrack 2 | plants: crimson_roots 8, crimson_fungus 3, nether_wart_block 1 | deck: crimson_planks | rail: crimson_fence | fill: netherrack");
         style(k, "end_walk", "End walk", "width=3,rough=0.1,deco=0,lights=10,lamp=End rod",
                 "main: end_stone_bricks 6, end_stone 3, purpur_block 1 | edge: purpur_block 4, purpur_pillar 2 | deck: end_stone_bricks | rail: end_stone_brick_wall | fill: end_stone");
@@ -272,7 +293,7 @@ public final class RouteStyles {
                 "main: prismarine_bricks 5, prismarine 4, dark_prismarine 2 | edge: dark_prismarine 5, prismarine 2 | plants: prismarine_wall 1 | deck: prismarine_bricks | rail: prismarine_wall | fill: prismarine");
         // ---------------------------------------------------------------- roads
         k = Kind.ROAD;
-        style(k, "town_street", "Town street", "width=5,edgeUp=1,lamp=Stone lamp post",
+        style(k, "town_street", "Town street", "bridge=4,width=5,edgeUp=1,lamp=Stone lamp post",
                 "main: stone_bricks 5, andesite 4, cobblestone 3, stone 2 | edge: smooth_stone | line: polished_andesite | plants: " + wild + " | deck: stone_bricks | rail: stone_brick_wall | fill: cobblestone");
         style(k, "cart_road", "Cart road", "width=5,rough=0.4,ruts=1,edge=1,edgeCover=0.4,height=0,deco=0.35,lights=20,lightSide=0,lamp=Oak post with lantern",
                 "main: ~dirt_path 6, coarse_dirt 4, gravel 1 | edge: coarse_dirt | plants: " + wild + " | deck: oak_planks | rail: oak_fence | fill: dirt");
@@ -280,17 +301,17 @@ public final class RouteStyles {
                 "main: smooth_stone 3, stone_bricks 4, polished_andesite 3, cracked_stone_bricks 2, mossy_stone_bricks 1 | edge: polished_andesite 3, chiseled_stone_bricks 1 | line: chiseled_stone_bricks | plants: " + wild + " | deck: stone_bricks | rail: stone_brick_wall | fill: stone");
         style(k, "brick_street", "Brick street", "width=5,edgeUp=1,lamp=Street lamp",
                 "main: bricks 7, granite 2, polished_granite 2 | edge: stone_bricks | line: polished_granite | plants: " + wild + " | deck: bricks | rail: brick_wall | fill: stone");
-        style(k, "asphalt", "Asphalt road", "width=7,edgeUp=1,line=2,deco=0,lights=16,lamp=Street lamp",
+        style(k, "asphalt", "Asphalt road", "bridge=8,width=7,edgeUp=1,line=2,deco=0,lights=16,lamp=Street lamp",
                 "main: gray_concrete 8, gray_concrete_powder 1, black_concrete 1 | edge: smooth_stone | line: white_concrete | plants: short_grass | deck: gray_concrete | rail: iron_bars | fill: stone");
         style(k, "sandstone_avenue", "Sandstone avenue", "width=7,edgeUp=1,line=1,lamp=Sandstone lamp",
                 "main: smooth_sandstone 6, cut_sandstone 3, sandstone 1 | edge: sandstone | line: orange_terracotta | plants: dead_bush | deck: cut_sandstone | rail: sandstone_wall | fill: sandstone");
         style(k, "deepslate_street", "Deepslate street", "width=5,edgeUp=1,lamp=Deepslate lamp",
                 "main: deepslate_tiles 5, deepslate_bricks 4, polished_deepslate 2, cracked_deepslate_tiles 1 | edge: polished_deepslate | line: chiseled_deepslate | plants: moss_carpet | deck: deepslate_bricks | rail: deepslate_tile_wall | fill: cobbled_deepslate");
-        style(k, "blackstone_road", "Blackstone road", "width=7,edgeUp=2,line=1,lamp=Soul lantern,deco=0",
+        style(k, "blackstone_road", "Blackstone road", "bridge=11,width=7,edgeUp=2,line=1,lamp=Soul lantern,deco=0",
                 "main: polished_blackstone_bricks 6, blackstone 2, cracked_polished_blackstone_bricks 2 | edge: polished_blackstone | line: gilded_blackstone 1, polished_basalt 4 | deck: polished_blackstone_bricks | rail: polished_blackstone_wall | fill: blackstone");
-        style(k, "quartz_promenade", "White promenade", "width=7,edgeUp=1,line=1,lamp=Quartz lamp,deco=0.2",
+        style(k, "quartz_promenade", "White promenade", "bridge=12,width=7,edgeUp=1,line=1,lamp=Quartz lamp,deco=0.2",
                 "main: smooth_quartz 4, calcite 4, polished_diorite 4 | edge: quartz_block | line: light_gray_concrete | plants: azure_bluet 4, white_tulip 4, oak_leaves 2, short_grass 6 | deck: smooth_quartz | rail: diorite_wall | fill: diorite");
-        style(k, "neon_lane", "Neon lane", "width=7,edgeUp=2,line=2,lamp=Light strip,deco=0,lights=10",
+        style(k, "neon_lane", "Neon lane", "bridge=12,width=7,edgeUp=2,line=2,lamp=Light strip,deco=0,lights=10",
                 "main: light_gray_concrete 6, polished_andesite 2 | edge: gray_concrete | line: verdant_froglight | deck: light_gray_concrete | rail: cyan_stained_glass_pane | fill: gray_concrete");
         // ---------------------------------------------------------------- walls
         k = Kind.WALL;
@@ -384,6 +405,43 @@ public final class RouteStyles {
         style(Kind.ROW, "row", "Blueprint in a row", "", "");
     }
 
+    // ------------------------------------------------------------------ blocks that belong together
+    private static final String[][] CUT = {{"_planks", ""}, {"bricks", "brick"}, {"tiles", "tile"}, {"_block", ""}, {"_wood", ""}, {"_log", ""}, {"_hyphae", ""}, {"_stem", ""}};
+
+    /**
+     * Another form of a block: "slab", "stairs", "fence", "wall", "trapdoor", "fence_gate" (of a fence), "log", "stripped"
+     * (of planks), "full" (the whole block of a wall, fence, slab or stairs). Null when there is none.
+     */
+    static String variant(String id, String kind, java.util.function.Predicate<String> known) {
+        List<String> names = new ArrayList<>();
+        switch (kind) {
+            case "fence_gate" -> { if (id.endsWith("_fence")) names.add(id + "_gate"); }
+            case "log", "stripped" -> {
+                String w = id.replace("minecraft:stripped_", "minecraft:");
+                for (String e : new String[]{"_planks", "_fence", "_slab", "_stairs", "_wood", "_log", "_hyphae", "_stem", "_mosaic", "_block"}) if (w.endsWith(e)) { w = w.substring(0, w.length() - e.length()); break; }
+                String p = kind.equals("stripped") ? w.replace("minecraft:", "minecraft:stripped_") : w;
+                names.add(p + "_log"); names.add(p + "_stem");
+                if (w.equals("minecraft:bamboo")) names.add(p + "_block");
+            }
+            case "full" -> {
+                for (String e : new String[]{"_wall", "_fence", "_slab", "_stairs"}) if (id.endsWith(e)) {
+                    String b = id.substring(0, id.length() - e.length());
+                    names.add(b); names.add(b + "s"); names.add(b + "_planks"); names.add(b + "_block");
+                }
+                names.add(id);
+            }
+            default -> {
+                names.add(id + "_" + kind);
+                for (String[] c : CUT) if (id.endsWith(c[0])) names.add(id.substring(0, id.length() - c[0].length()) + c[1] + "_" + kind);
+                String s = id.replace("minecraft:stripped_", "minecraft:");
+                if (!s.equals(id)) for (String[] c : CUT) if (s.endsWith(c[0])) names.add(s.substring(0, s.length() - c[0].length()) + c[1] + "_" + kind);
+                if (id.endsWith("_mosaic")) names.add(id.replace("_mosaic", "") + "_" + kind);
+            }
+        }
+        for (String n : names) if (known.test(n)) return n;
+        return null;
+    }
+
     public static Style get(String id) {
         Style s = STYLES.get(id);
         return s == null ? STYLES.get("country_lane") : s;
@@ -400,7 +458,7 @@ public final class RouteStyles {
     /** Groups of options in panel order for a kind. */
     public static List<String> groups(Kind k) {
         List<String> l = new ArrayList<>();
-        for (String g : Arrays.asList(SHAPE, EDGE, BESIDE, TOWERS, LINE)) for (Opt o : OPTS.values()) if (o.fits(k) && o.group().equals(g)) { l.add(g); break; }
+        for (String g : Arrays.asList(LINE, SLOPE, BRIDGES, SHAPE, EDGE, BESIDE, TOWERS)) for (Opt o : OPTS.values()) if (o.fits(k) && o.group().equals(g)) { l.add(g); break; }
         return l;
     }
 }

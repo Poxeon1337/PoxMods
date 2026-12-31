@@ -67,7 +67,7 @@ public final class Materials {
     /** Text for the clipboard / a file: everything still to get. */
     public static String shoppingList(Shape s, List<Row> rows, boolean useChests) {
         StringBuilder b = new StringBuilder();
-        b.append("Shopping list - ").append(s.name).append('\n');
+        b.append("Shopping list - ").append(s.name).append(Part.on(s) ? " (" + Part.label(s) + ")" : "").append('\n');
         int total = 0;
         for (Row r : rows) {
             int n = useChests ? r.toGetAfterChests() : r.toGet();

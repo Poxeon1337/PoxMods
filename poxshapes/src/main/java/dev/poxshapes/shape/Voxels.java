@@ -44,12 +44,49 @@ public final class Voxels {
         o.error = error;
         if (size == 0) return o;
         // pivot: the origin, or the half-block centre when the shape sits symmetric around -0.5
-        double px = Math.abs(minX + maxX) <= 1 ? (minX + maxX) / 2.0 : 0;
-        double pz = Math.abs(minZ + maxZ) <= 1 ? (minZ + maxZ) / 2.0 : 0;
+        double px = pivotX(), pz = pivotZ();
         int[] p = new int[2];
         for (int i = 0; i < size; i++) {
             place(x(i), z(i), px, pz, turn, mirrorX, mirrorZ, p);
             if (tags != null) o.addTagged(p[0], y(i), p[1], tag(i)); else o.add(p[0], y(i), p[1]);
+        }
+        return o;
+    }
+
+    /** What the shape turns around: its origin, or the half-block centre when it sits symmetric around it. */
+    public double pivotX() { return size > 0 && Math.abs(minX + maxX) <= 1 ? (minX + maxX) / 2.0 : 0; }
+    public double pivotZ() { return size > 0 && Math.abs(minZ + maxZ) <= 1 ? (minZ + maxZ) / 2.0 : 0; }
+
+    /** A box {x0, y0, z0, x1, y1, z1} turned and mirrored like the blocks of a shape ({@link Shape#facing}); {@code back}: the other way round. */
+    public static int[] turned(int[] b, double px, double pz, int facing, boolean back) {
+        int[] p = new int[2], q = new int[2];
+        if (!back) {
+            place(b[0], b[2], px, pz, facing & 3, (facing & 4) != 0, (facing & 8) != 0, p);
+            place(b[3], b[5], px, pz, facing & 3, (facing & 4) != 0, (facing & 8) != 0, q);
+        } else {
+            unplace(b[0], b[2], px, pz, facing, p);
+            unplace(b[3], b[5], px, pz, facing, q);
+        }
+        return new int[]{Math.min(p[0], q[0]), b[1], Math.min(p[1], q[1]), Math.max(p[0], q[0]), b[4], Math.max(p[1], q[1])};
+    }
+
+    private static void unplace(int x0, int z0, double px, double pz, int facing, int[] out) {
+        double x = x0 - px, z = z0 - pz;
+        if ((facing & 8) != 0) z = -z;
+        if ((facing & 4) != 0) x = -x;
+        for (int t = 0; t < (facing & 3); t++) { double ox = z; z = -x; x = ox; }
+        out[0] = (int) Math.floor(x + px + 0.5);
+        out[1] = (int) Math.floor(z + pz + 0.5);
+    }
+
+    /** Only the blocks inside a box (both ends included). */
+    public Voxels within(int[] b) {
+        Voxels o = new Voxels();
+        o.error = error;
+        for (int i = 0; i < size; i++) {
+            int x = x(i), y = y(i), z = z(i);
+            if (x < b[0] || x > b[3] || y < b[1] || y > b[4] || z < b[2] || z > b[5]) continue;
+            if (tags != null) o.addTagged(x, y, z, tag(i)); else o.add(x, y, z);
         }
         return o;
     }

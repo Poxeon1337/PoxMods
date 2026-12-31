@@ -199,6 +199,7 @@ public final class Stats {
         double best = 0.9;
         for (var e : b.extras) {
             double[] q = b.place(e, pick.turn, pick.mirrorX, pick.mirrorZ);
+            if (pick.part != null && !Part.holds(pick, pick.x + q[0], pick.y + q[1], pick.z + q[2])) continue;
             double dx = pick.x + q[0] - eye.x, dy = pick.y + q[1] + 0.5 - eye.y, dz = pick.z + q[2] - eye.z;
             double along = dx * look.x + dy * look.y + dz * look.z;
             if (along < 0.3 || along > 10) continue;
@@ -452,8 +453,9 @@ public final class Stats {
                 Integer prev = lastLeft.put(s, left);
                 if (prev != null && prev > 0 && left == 0) {
                     Sounds.shapeDone();
-                    toast(s.name + " complete!");
-                    if (!BuildGuide.on(s.rt)) Celebrate.shapeDone(s.name);
+                    if (Part.on(s)) hint(s.name + ", " + Part.label(s) + ": complete! The next part: Edit shape > Build a part");
+                    else toast(s.name + " complete!");
+                    if (!BuildGuide.on(s.rt)) Celebrate.shapeDone(Part.on(s) ? s.name + " \u00b7 " + Part.label(s) : s.name);
                 }
             }
         }

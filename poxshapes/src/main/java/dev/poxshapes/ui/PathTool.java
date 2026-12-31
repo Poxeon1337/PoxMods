@@ -23,7 +23,8 @@ import static dev.poxshapes.ui.Theme.*;
 import static dev.poxshapes.ui.Widgets.*;
 
 /**
- * The live editor's Path tool: click points on the ground, pull points or the line itself, choose what it becomes
+ * The live editor's Path tool: left click sets points on the ground and pulls points or the line itself, right click on a
+ * point or a bridge opens its menu; the box on the left says what it becomes
  * (path, road, wall, fence, river, bridge, railway, tunnel, a row of builds). Everything is shown right away.
  */
 final class PathTool {
@@ -82,6 +83,12 @@ final class PathTool {
     void hover(double mx, double my, boolean off) {
         Routes.toolOpen = true;
         Route r = Routes.current();
+        if (menuOpen) {          // the menu belongs to one place: that one stays marked
+            Routes.hot = menuPoint;
+            Routes.hotLine = menuPlace;
+            aim = null;
+            return;
+        }
         if (held >= 0) {
             Routes.hot = held;
             Routes.hotLine = null;
@@ -103,7 +110,7 @@ final class PathTool {
         lineAt = -1;
         aim = null;
         if (off || Routes.hot >= 0) return;
-        findLine(r, mx, my);
+        findLine(r, mx, my, 6);
         if (lineAt >= 0) return;
         aim = ed.groundAt(mx, my, r.points.isEmpty() ? Double.NaN : r.points.get(r.points.size() - 1).y);
         LiveRender.target = aim;
@@ -134,10 +141,10 @@ final class PathTool {
         return hit;
     }
 
-    private void findLine(Route r, double mx, double my) {
+    private void findLine(Route r, double mx, double my, double near) {
         RouteMaker.Result res = Routes.result();
         if (res == null || res.line.size() < 2) return;
-        double best = 6;
+        double best = near;
         int at = -1;
         double[] prev = null;
         for (int i = 0; i < res.line.size(); i++) {
@@ -170,18 +177,16 @@ final class PathTool {
         Routes.hotLine = q;
     }
 
-    /** @return true when the click was used */
+    /** Left button: set a point, pull a point or the line. Right button: the menu of a point or a bridge. @return true when the click was used */
     boolean press(int button, double mx, double my) {
         Route r = Routes.current();
-        boolean creative = dev.poxshapes.Settings.liveCreative;
-        int use = creative ? 1 : 0;
-        hover(mx, my, false);
-        if (creative && button == 0) {         // left button removes, like everywhere in the editor
-            if (Routes.hot >= 0) remove(Routes.hot);
-            else ed.say(r.points.isEmpty() ? LiveEditorScreen.useButton() + " on the ground: the first point" : "Aim at a point to take it away", TEXT_DIM);
+        if (button == 1) {
+            if (!dev.poxshapes.Settings.liveCreative) return false;      // the right button turns the view: the menu opens when it is let go
+            context(mx, my);
             return true;
         }
-        if (button != use) return false;
+        if (button != 0) return false;
+        hover(mx, my, false);
         if (Routes.shape() != null && Routes.shape().locked) { ed.say("This one is locked", CONFLICT); return true; }
         before = Routes.state();
         if (Routes.hot >= 0) { held = Routes.hot; heldButton = button; Sounds.click(); return true; }
@@ -205,6 +210,195 @@ final class PathTool {
         if (r.points.size() == 1) ed.say("Now the next point");
         ed.buildPanel();
         return true;
+    }
+
+    // ================================================================== the menu of a point or a bridge
+    private final Panel menu = new Panel();
+    private boolean menuOpen;
+    /** The point it belongs to (-1: only a bridge) and the place on the line that was clicked. */
+    private int menuPoint = -1;
+    private double[] menuPlace;
+    private int menuX, menuY;
+
+    boolean menuOpen() { return menuOpen; }
+    Panel menu() { return menu; }
+
+    void closeMenu() { menuOpen = false; menu.clear(); menuPoint = -1; menuPlace = null; }
+
+    /** Right click: what is there? */
+    void context(double mx, double my) {
+        closeMenu();
+        Route r = Routes.current();
+        int p = pointAt(r, mx, my);
+        double[] place = null;
+        if (p < 0) { Routes.hotLine = null; findLine(r, mx, my, 16); place = Routes.hotLine; }
+        if (p < 0 && place == null) {
+            ed.say(r.points.isEmpty() ? "Left click on the ground: the first point" : "Right click a point or a bridge to change it", TEXT_DIM);
+            return;
+        }
+        if (Routes.shape() != null && Routes.shape().locked) { ed.say("This one is locked", CONFLICT); return; }
+        menuPoint = p;
+        menuPlace = place;
+        menuOpen = true;
+        menuX = (int) mx; menuY = (int) my;
+        Sounds.click();
+        buildMenu();
+    }
+
+    /** The bridge at (or next to) the menu's place: {first sample, last sample, design}, or null. */
+    private int[] bridge() {
+        RouteMaker.Result q = Routes.result();
+        if (q == null || q.bridges.isEmpty() || q.line.isEmpty()) return null;
+        Route r = Routes.current();
+        double x, z;
+        if (menuPoint >= 0 && menuPoint < r.points.size()) { x = r.points.get(menuPoint).x; z = r.points.get(menuPoint).z; }
+        else if (menuPlace != null) { x = menuPlace[0]; z = menuPlace[2]; }
+        else return null;
+        int[] best = null;
+        double least = menuPoint >= 0 ? 14 : 5;
+        for (int[] b : q.bridges) for (int i = b[0] / 2; i <= b[1] / 2 && i < q.line.size(); i++) {
+            double d = Math.hypot(q.line.get(i)[0] - x, q.line.get(i)[2] - z);
+            if (d < least) { least = d; best = b; }
+        }
+        // the first one between this point and the next
+        if (best == null && menuPoint >= 0 && q.at != null && menuPoint < q.at.length - 1)
+            for (int[] b : q.bridges) if (b[0] >= q.at[menuPoint] && b[0] <= q.at[menuPoint + 1]) { best = b; break; }
+        return best;
+    }
+
+    private static double[] middle(int[] b) {
+        List<double[]> l = Routes.result().line;
+        return l.get(Math.max(0, Math.min(l.size() - 1, (b[0] + b[1]) / 4)));
+    }
+
+    /** Its own design (0 = like the others + 1 ...), looked up like the generator does. */
+    private static int ownDesign(int[] b) {
+        Route.Own best = null;
+        double least = 20 * 20;
+        List<double[]> l = Routes.result().line;
+        for (Route.Own o : Routes.current().bridges) for (int i = b[0] / 2; i <= b[1] / 2 && i < l.size(); i++) {
+            double d = Math.pow(l.get(i)[0] - o.x(), 2) + Math.pow(l.get(i)[2] - o.z(), 2);
+            if (d < least) { least = d; best = o; }
+        }
+        return best == null ? 0 : best.design() + 1;
+    }
+
+    private void setDesign(int[] b, int choice) {
+        double[] m = middle(b);
+        List<double[]> l = new ArrayList<>(Routes.result().line);
+        change(r -> {
+            r.bridges.removeIf(o -> {
+                for (int i = b[0] / 2; i <= b[1] / 2 && i < l.size(); i++) if (Math.hypot(l.get(i)[0] - o.x(), l.get(i)[2] - o.z()) < 20) return true;
+                return false;
+            });
+            if (choice > 0) r.bridges.add(new Route.Own((int) Math.round(m[0]), (int) Math.round(m[2]), choice - 1));
+        });
+    }
+
+    private void buildMenu() {
+        Route r = Routes.current();
+        if (menuPoint >= r.points.size() || menuPoint < 0 && menuPlace == null) { closeMenu(); return; }
+        double keep = menu.scroll;
+        menu.clear();
+        int w = 204;
+        menu.bounds(0, 0, w, 40);
+        int[] br = bridge();
+        int i = menuPoint;
+        menu.add(new MenuTitle(i >= 0 ? "Point " + (i + 1) + " of " + r.points.size() : br != null ? "Bridge" : "The line here"), 12);
+        RouteStyles.Kind k = r.kind();
+        boolean way = k == RouteStyles.Kind.PATH || k == RouteStyles.Kind.ROAD || k == RouteStyles.Kind.RAIL;
+        if (i >= 0) {
+            if (RouteStyles.opt("width").fits(k)) menu.add(new Slider("Width here", () -> point(i).w, v -> { if (point(i).w != v) slide("w" + i, x -> x.points.get(i).w = v); }, 0.2, 4, 0.1,
+                    d -> num(d * Routes.current().get("width"))).tip("How wide it is at this point; it changes softly towards the next ones  [mouse wheel on the point]"), 16);
+            if (freeHeight(r)) menu.add(new Num("Height", () -> point(i).y, v -> { lifted.add(i); slide("y" + i, x -> x.points.get(i).y = Math.round(v)); }, 1, true)
+                    .tip("Height of the line at this point  [mouse wheel on the point]"), 16);
+            else if (way) menu.add(new Slider("Higher by", () -> point(i).up, v -> { if (point(i).up != (int) v) slide("u" + i, x -> x.points.get(i).up = (int) v); }, -16, 16, 1,
+                    d -> d == 0 ? "on the ground" : (d > 0 ? "+" : "") + Math.round(d)).tip("The way runs higher or lower than the ground here: built up or on a bridge, or dug in"), 16);
+            menu.add(new Toggle("Sharp corner", () -> point(i).sharp, v -> change(x -> x.points.get(i).sharp = v)).tip("A corner at this point instead of a curve"), 16);
+            if (RouteStyles.opt("gateW").fits(k)) menu.add(new Toggle("Gate", () -> point(i).gate, v -> change(x -> x.points.get(i).gate = v)).tip("The " + k.label.toLowerCase(Locale.ROOT) + " opens here  [H]"), 16);
+            if (way && (i < r.points.size() - 1 || r.closed)) menu.add(new Dropdown("To the next", () -> GO, () -> point(i).go, v -> { change(x -> x.points.get(i).go = v); buildMenu(); })
+                    .tip("How it goes on to the next point. Automatic: straight on, with curves where it is too steep, a bridge over water and gaps"), 16);
+        }
+        if (way && br != null) {
+            String[] names = new String[RouteStyles.designs().length + 1];
+            names[0] = "Like the others";
+            System.arraycopy(RouteStyles.designs(), 0, names, 1, names.length - 1);
+            menu.add(new Dropdown(i >= 0 ? "Bridge" : "Design", () -> names, () -> { int[] q = bridge(); return q == null ? 0 : ownDesign(q); }, v -> {
+                int[] q = bridge();
+                if (q != null) setDesign(q, v);
+                buildMenu();
+            }).tip("The design of this bridge. Now: " + RouteStyles.designs()[br[2]] + " - " + RouteStyles.designTip(br[2])), 16);
+            menu.add(new Btn("Blocks of the bridges...", () -> { closeMenu(); open.add(RouteStyles.BRIDGES); ed.showBox(); }).icon(Icon.CUBE).tip("Design and blocks of all bridges of this line, in the box on the left"), 16);
+        }
+        if (i >= 0) {
+            boolean last = i == r.points.size() - 1 && !r.closed;
+            DangerBtn d = new DangerBtn("Delete", () -> { closeMenu(); remove(i); });
+            d.tip("Takes this point away  [Delete]");
+            menu.row(16, new Btn(last ? "Go on here" : "Point after it", () -> {
+                if (last) { closeMenu(); ed.say("Left click: the next point"); return; }
+                insertAfter(i);
+            }).tip(last ? "The next left click sets another point" : "One more point halfway to the next"), d);
+        } else if (menuPlace != null) {
+            double[] q = menuPlace;
+            int at = lineAt;
+            if (at >= 0) menu.add(new Btn("Add a point here", () -> {
+                change(x -> x.points.add(Math.min(at, x.points.size()), new Route.P(Math.round(q[0]), Math.round(q[1]), Math.round(q[2]))));
+                lifted.clear();
+                menuPoint = at;
+                menuPlace = null;
+                Sounds.click();
+                ed.buildPanel();
+                buildMenu();
+            }).icon(Icon.PLUS).tip("Then this place can be pulled and changed by itself"), 16);
+        }
+        // beside the place that was clicked, inside the window
+        int hgt = Math.min(ed.height - 30, menu.contentH), px = menuX + 14 + w > ed.width - 4 ? menuX - 14 - w : menuX + 14, py = Math.max(4, Math.min(ed.height - 26 - hgt, menuY - 20));
+        List<W> all = new ArrayList<>(menu.ws);
+        px = Math.max(4, px);
+        for (W q : all) q.at(q.x + px, q.baseY + py, q.w, q.h);
+        menu.bounds(px, py, w, hgt);
+        menu.scroll = keep;
+    }
+
+    private static final String[] GO = {"Automatic", "As drawn", "Winding", "Bridge"};
+
+    private static Route.P point(int i) {
+        List<Route.P> l = Routes.current().points;
+        return i >= 0 && i < l.size() ? l.get(i) : new Route.P(0, 0, 0);
+    }
+
+    private static String num(double v) { return Math.abs(v - Math.rint(v)) < 0.05 ? Long.toString(Math.round(v)) : String.format(Locale.ROOT, "%.1f", v); }
+
+    private void insertAfter(int i) {
+        Route r = Routes.current();
+        RouteMaker.Result q = Routes.result();
+        int next = (i + 1) % r.points.size();
+        Route.P a = r.points.get(i), b = r.points.get(next);
+        double x = (a.x + b.x) / 2, y = (a.y + b.y) / 2, z = (a.z + b.z) / 2;
+        if (q != null && q.at != null && next > 0 && next < q.at.length) {      // on the line, not beside its curve
+            double[] l = q.line.get(Math.min(q.line.size() - 1, (q.at[i] + q.at[next]) / 4));
+            x = l[0]; y = l[1]; z = l[2];
+        }
+        Route.P n = new Route.P(Math.round(x), Math.round(y), Math.round(z));
+        change(t -> t.points.add(i + 1, n));
+        lifted.clear();
+        menuPoint = i + 1;
+        Sounds.click();
+        ed.buildPanel();
+        buildMenu();
+    }
+
+    /** Title with a cross to close it. */
+    private final class MenuTitle extends W {
+        private final String text;
+        MenuTitle(String text) { this.text = text; }
+        @Override public void render(DrawContext c, int mx, int my, boolean hover) {
+            Ui.text(c, text, x, y + 2, WHITE);
+            boolean on = hover && mx >= x + w - 14;
+            Ui.icon(c, Icon.CLOSE, x + w - 10, y + 1, 9, on ? WHITE : TEXT_DIM, on ? WHITE : TEXT_DIM);
+            c.fill(x, y + h, x + w, y + h + 1, a(PANEL_BORDER));
+        }
+        @Override public boolean click(double mx, double my, int b) { if (mx >= x + w - 14) { Sounds.click(); closeMenu(); } return true; }
     }
 
     boolean release(int button) {
@@ -265,6 +459,7 @@ final class PathTool {
 
     /** Done with this line: the next click starts another one. */
     private void fresh() {
+        closeMenu();
         Routes.begin();
         lifted.clear();
         held = -1;
@@ -274,6 +469,7 @@ final class PathTool {
     }
 
     void close() {
+        closeMenu();
         if (held >= 0) { held = -1; Routes.apply(); }
         Routes.toolOpen = false;
         Routes.hot = -1;
@@ -282,15 +478,11 @@ final class PathTool {
     }
 
     String hint(boolean lookMode) {
-        boolean cr = dev.poxshapes.Settings.liveCreative;
-        String use = cr ? "Right click" : "Left click", hold = cr ? "Hold right" : "Hold left";
-        if (Routes.hot >= 0) {
-            Route r = Routes.current();
-            return hold + " and move: pull the point  \u00b7  " + (freeHeight(r) ? "Wheel: height  \u00b7  Shift + wheel: width" : "Wheel: width here")
-                    + (RouteStyles.opt("gateW").fits(r.kind()) ? "  \u00b7  H: gate" : "") + "  \u00b7  " + (cr ? "Left click" : "Delete") + ": take it away";
-        }
-        if (Routes.hotLine != null) return hold + " and move: pull the line here";
-        return use + ": next point  \u00b7  Pull a point or the line to bend it  \u00b7  Wheel: width  \u00b7  Enter: new line  \u00b7  " + (lookMode ? "Alt: cursor" : "Esc: done");
+        if (menuOpen) return "Click beside the menu or press Esc to close it";
+        Route r = Routes.current();
+        if (Routes.hot >= 0) return "Hold left and move: pull the point  \u00b7  Right click: change it  \u00b7  " + (freeHeight(r) ? "Wheel: height, with Shift: width" : "Wheel: width here") + "  \u00b7  Delete: take it away";
+        if (Routes.hotLine != null) return "Hold left and move: pull the line here  \u00b7  Right click: bridge, new point";
+        return "Left click: " + (r.points.isEmpty() ? "first point" : "next point") + "  \u00b7  Right click a point: change it  \u00b7  Wheel: width  \u00b7  Enter: new line  \u00b7  " + (lookMode ? "Alt: cursor" : "Esc: done");
     }
 
     // ================================================================== the box
@@ -337,16 +529,25 @@ final class PathTool {
             RouteMaker.Result q = Routes.result();
             return q == null ? "" : q.dug > 0 ? Ui.num(q.dug) + " blocks to dig away" : "Nothing to dig away";
         }, () -> TEXT_DIM);
+        RouteMaker.Result now = Routes.result();
+        if (now != null && now.steep >= 0.1) p.label(() -> {
+            RouteMaker.Result q = Routes.result();
+            return q == null || q.steep < 0.1 ? "" : "Steepest: 1 up in " + num(1 / q.steep);
+        }, () -> Routes.result() != null && Routes.result().steep > 0.8 ? CONFLICT : TEXT_DIM);
+        if (r.old && (r.kind() == RouteStyles.Kind.PATH || r.kind() == RouteStyles.Kind.ROAD || r.kind() == RouteStyles.Kind.RAIL))
+            p.add(new Btn("New slopes and bridges", () -> { change(x -> x.old = false); Sounds.click(); ed.buildPanel(); }).accent()
+                    .tip("This line was drawn in an older version and stays as it was. Click: it winds up steep slopes by itself and gets the new bridges (Ctrl+Z takes it back)"), 16);
         for (RouteStyles.Opt o : RouteStyles.opts(r.kind())) if (o.group().isEmpty()) option(p, o);
         for (String g : RouteStyles.groups(r.kind())) {
             fold(p, g);
             if (!open.contains(g)) continue;
             for (RouteStyles.Opt o : RouteStyles.opts(r.kind())) if (o.group().equals(g)) option(p, o);
             if (g.equals(RouteStyles.LINE)) lineButtons(p);
+            blocks(p, r, g);
         }
         if (!r.kind().roles.isEmpty()) {
             fold(p, "Blocks");
-            if (open.contains("Blocks")) blocks(p, r);
+            if (open.contains("Blocks")) blocks(p, r, "");
         }
         p.gap(2);
         p.row(16, new Btn("New line", this::fresh).accent().enabled(() -> !Routes.current().points.isEmpty()).tip("Finish this one and start the next, with the same look  [Enter]"),
@@ -401,7 +602,11 @@ final class PathTool {
     /** Options that do nothing with the ones chosen now stay out of the way. */
     private static boolean hidden(Route r, String k) {
         return switch (k) {
-            case "smooth", "shoulder" -> RouteStyles.opt("height").fits(r.kind()) && r.i("height") != 1 && r.kind() != RouteStyles.Kind.RAIL;
+            case "climb" -> !r.on("uphill");
+            case "bridge", "bridgeOf" -> r.kind() != RouteStyles.Kind.BRIDGE ? !r.on("over") || k.equals("bridgeOf") && r.i("bridge") == 1 && r.bridges.isEmpty() : k.equals("bridgeOf") && r.i("bridge") == 1;
+            case "piers", "under", "railing", "channel", "covered" -> r.i("bridge") != 1;
+            case "shoulder" -> false;
+            case "smooth" -> RouteStyles.opt("height").fits(r.kind()) && r.i("height") != 1 && r.kind() != RouteStyles.Kind.RAIL;
             case "edgeUp", "edgeCover" -> r.i("edge") == 0;
             case "decoW" -> r.get("deco") <= 0;
             case "lightSide", "lamp" -> r.i("lights") == 0;
@@ -420,19 +625,21 @@ final class PathTool {
         return id.substring(c + 1).replace('_', ' ');
     }
 
-    private void blocks(Panel p, Route r) {
+    private void blocks(Panel p, Route r, String group) {
         for (RouteStyles.Role role : r.kind().roles) {
-            String m = r.mix(role.key());
+            if (!RouteStyles.groupOf(r.kind(), role.key()).equals(group)) continue;
+            if (group.equals(RouteStyles.BRIDGES) && (!r.on("over") || !BASIC.contains(role.key()) && r.i("bridge") == 1 && r.bridges.isEmpty())) continue;
+            String m = Routes.mix(role.key());
             if (m == null && !r.blocks.containsKey(role.key())) { if (r.style().blocks().get(role.key()) == null && !optional(role.key())) continue; }
             boolean on = openRole.equals(role.key());
             boolean own = r.blocks.containsKey(role.key());
             Palettes.Pal pal = Palettes.get(m);
-            p.add(new RoleRow(role.label(), pal == null ? "none" : names(pal), own, on, () -> { openRole = on ? "" : role.key(); Sounds.click(); ed.buildPanel(); })
+            p.add(new RoleRow(role.label(), pal == null ? role.key().equals("wall") ? "goes with the way" : "none" : names(pal), own, on, () -> { openRole = on ? "" : role.key(); Sounds.click(); ed.buildPanel(); })
                     .tip(on ? "Click to fold it away" : "Click to change the blocks" + (own ? " (your own choice)" : " (from the style)")), 16);
             if (!on) continue;
             String[] pals = Palettes.names();
             String[] opts = new String[pals.length + 2];
-            opts[0] = "From the style";
+            opts[0] = group.equals(RouteStyles.BRIDGES) ? "As \"Made of\" says" : "From the style";
             opts[1] = "Picked here";
             System.arraycopy(pals, 0, opts, 2, pals.length);
             p.add(new Dropdown("", () -> opts, () -> {
@@ -449,7 +656,7 @@ final class PathTool {
             if (pal != null) for (int i = 0; i < pal.blocks.size() && i < 12; i++) {
                 int k = i;
                 p.add(new Slider(Ui.fit(shortName(pal.blocks.get(i)), 100), () -> weight(role.key(), k), v -> {
-                    Palettes.Pal q = Palettes.get(Routes.current().mix(role.key()));
+                    Palettes.Pal q = Palettes.get(Routes.mix(role.key()));
                     if (q == null || k >= q.weights.size() || q.weights.get(k) == (int) v) return;
                     Palettes.Pal c = q.copy("x");
                     c.weights.set(k, (int) v);
@@ -459,7 +666,7 @@ final class PathTool {
             }
             p.row(16, new Btn("One block...", () -> ed.pickBlock(st -> set(role.key(), one(st)))).tip("Only this block"),
                     new Btn("Add block...", () -> ed.pickBlock(st -> {
-                        Palettes.Pal q = Palettes.get(Routes.current().mix(role.key()));
+                        Palettes.Pal q = Palettes.get(Routes.mix(role.key()));
                         Palettes.Pal c = q == null ? new Palettes.Pal("x") : q.copy("x");
                         c.blocks.add(LiveEditorScreen.idOf(st));
                         c.weights.add(5);
@@ -468,15 +675,17 @@ final class PathTool {
         }
     }
 
+    private static final Set<String> BASIC = Set.of("deck", "rail");
+
     /** Roles a style may leave out but the player can fill. */
-    private static boolean optional(String role) { return role.equals("cap") || role.equals("top") || role.equals("post"); }
+    private static boolean optional(String role) { return role.equals("wall") || role.equals("cap") || role.equals("top") || role.equals("post"); }
 
     private void set(String role, String mix) { change(x -> x.blocks.put(role, mix)); ed.buildPanel(); }
 
     private static String one(net.minecraft.block.BlockState st) { return "=0;" + LiveEditorScreen.idOf(st) + "*10"; }
 
     private static double weight(String role, int k) {
-        Palettes.Pal q = Palettes.get(Routes.current().mix(role));
+        Palettes.Pal q = Palettes.get(Routes.mix(role));
         return q == null || k >= q.weights.size() ? 0 : q.weights.get(k);
     }
 

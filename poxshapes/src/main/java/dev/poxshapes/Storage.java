@@ -215,6 +215,12 @@ public final class Storage {
             for (int i = 0; i + 2 < l.size(); i += 3) s.removed.add(dev.poxshapes.shape.BlueprintModel.pack(l.get(i), l.get(i + 1), l.get(i + 2)));
             s.removedAt = o.has("removedAt") ? o.get("removedAt").getAsInt() : s.facing();
         }
+        if (o.has("part")) try {
+            String[] q = o.get("part").getAsString().split(",");
+            int[] b = new int[6];
+            for (int i = 0; i < 6; i++) b[i] = Integer.parseInt(q[i].trim());
+            s.part = b;
+        } catch (Exception ignored) {}
         if (o.has("params")) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("params").entrySet()) {
                 try { s.values.put(e.getKey(), e.getValue().getAsDouble()); } catch (Exception ignored) {}
@@ -273,6 +279,7 @@ public final class Storage {
                 o.add("removed", ra);
                 if (s.removedAt != s.facing()) o.addProperty("removedAt", s.removedAt);      // turned a moment ago
             }
+            if (s.part != null) { StringBuilder b = new StringBuilder(); for (int v : s.part) b.append(b.length() > 0 ? "," : "").append(v); o.addProperty("part", b.toString()); }
             JsonObject p = new JsonObject();
             for (Map.Entry<String, Double> e : s.values.entrySet()) p.addProperty(e.getKey(), e.getValue());
             o.add("params", p);

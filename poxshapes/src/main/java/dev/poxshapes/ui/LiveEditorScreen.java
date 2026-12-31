@@ -45,7 +45,7 @@ public class LiveEditorScreen extends Screen {
             "Place a saved blueprint there",
             "Click a shape: change its size, turn it, or pull its arrows to move it",
             "Mark an area (hold a wall to push or pull it), then move, clone, stack, smear, turn, fill, replace, copy it or save it as a blueprint",
-            "Paths, roads, walls, fences, rivers, bridges, railways, tunnels: click points on the ground and pull the line where you want it",
+            "Paths, roads, walls, fences, rivers, bridges, railways, tunnels: left click sets points and pulls them, right click on a point or a bridge changes it",
             "Round brush for the ground: raise, lower, smooth, flatten, roughen, cliffs, caves, river beds, paint, plants, scatter trees, rocks and blueprints"};
     static final int[] TOOL_KEYS = {70, 88, 81, 71, 66, 86, 67, 80, 84};   // F X Q G B V C P T
     static final String[] TOOL_KEY_NAMES = {"F", "X", "Q", "G", "B", "V", "C", "P", "T"};
@@ -715,7 +715,7 @@ public class LiveEditorScreen extends Screen {
             "%s: puts a saved blueprint there. Wheel: the next one.",
             "%s a shape, then change or move it.",
             "Click two blocks: the corners. Then hold a wall and move the mouse to push or pull it (wheel: one block).",
-            "%s points on the ground. Pull a point or the line itself to bend it.",
+            "Left click: points on the ground, pull a point or the line to bend it. Right click a point or a bridge to change it.",
             "Hold the button and move over the ground."};
     /** The button the tools work with: left always removes when the buttons are like in the game. */
     static String useButton() { return Settings.liveCreative ? "Right click" : "Click"; }
@@ -879,6 +879,9 @@ public class LiveEditorScreen extends Screen {
     private void wrapLabel(String text, int color) {
         for (String l : Ui.wrap(text, panel.iw())) panel.label(() -> l, () -> color);
     }
+
+    /** Opens the active tool's box when it is folded away. */
+    void showBox() { box = BOX_TOOL; boxOpen = true; buildPanel(); }
 
     void buildPanel() {
         double keep = panel.scroll;
@@ -1191,6 +1194,7 @@ public class LiveEditorScreen extends Screen {
         s.color = from.color; s.alpha = from.alpha; s.visible = from.visible;
         s.x = from.x; s.y = from.y; s.z = from.z;
         s.rep = from.rep; s.repX = from.repX; s.repY = from.repY; s.repZ = from.repZ;
+        s.part = from.part == null ? null : from.part.clone();
         ShapeManager.changed(s, true);
     }
 
@@ -1248,6 +1252,13 @@ public class LiveEditorScreen extends Screen {
                 if (i >= 0 && i < n.length) editShape(s, () -> s.blueprint = n[i], true);
             }).tip("Which blueprint this shape shows"), 18);
         }
+        if (s.rt.full != null && !dev.poxshapes.LiveEdit.isLive(s)) panel.add(new Dropdown("Part", () -> dev.poxshapes.Part.NAMES, () -> dev.poxshapes.Part.choice(s), i -> {
+            if (i == dev.poxshapes.Part.OWN) { say("Own range: menu > Edit shape > Build a part"); return; }
+            int[] was = s.part == null ? null : s.part.clone();
+            dev.poxshapes.Part.choose(s, i);
+            push(() -> { s.part = was; ShapeManager.changed(s, true); });
+            buildPanel();
+        }).tip("Shows and counts only this part of it; the rest waits"), 18);
         if (s.type.id.equals("text"))
             panel.add(new TextInput(() -> s.text, v -> editShape(s, () -> s.text = v.isEmpty() ? " " : v, true), 64).labeled("Text", "type text"), 18);
 
@@ -1917,7 +1928,7 @@ public class LiveEditorScreen extends Screen {
         if (alt && !altWas) { altDownAt = now; altUsed = false; }
         if (!alt && altWas && !altUsed && now - altDownAt < 300) stickyCursor = !stickyCursor;
         altWas = alt;
-        boolean want = Settings.liveCreative && cam != null && !alt && !stickyCursor && !panel.typing() && !panel.overlayOpen()
+        boolean want = Settings.liveCreative && cam != null && !alt && !stickyCursor && !panel.typing() && !panel.overlayOpen() && !path.menuOpen()
                 && client.isWindowFocused() && client.currentScreen == this;
         setLook(want);
         if (lookMode) {
@@ -1977,7 +1988,8 @@ public class LiveEditorScreen extends Screen {
         lastFrame = now;
         fly(dt);
         int ax = (int) aimX(mx0), ay = (int) aimY(my0);
-        boolean overPanel = !lookMode && (panel.inside(mx, my) || panel.overlayOpen() || tool != PATH && hotbarSlotAt(mx, my) >= 0 || overRail(mx, my) || overChip(mx, my));
+        if (path.menuOpen() && tool != PATH) path.closeMenu();
+        boolean overPanel = !lookMode && (path.menuOpen() && (path.menu().inside(mx, my) || path.menu().overlayOpen()) || panel.inside(mx, my) || panel.overlayOpen() || tool != PATH && hotbarSlotAt(mx, my) >= 0 || overRail(mx, my) || overChip(mx, my));
         if (paintButton >= 0) paintTick(ax, ay);
         if (areaDrag >= 0) areaPull(ax, ay);
         if (area.dragging()) area.pull(ax, ay);
@@ -1989,9 +2001,18 @@ public class LiveEditorScreen extends Screen {
         }
 
         if (boxOpen && panel.h != Math.min(height - 30, panel.contentH)) panel.h = Math.min(height - 30, panel.contentH);
-        W hov = panel.h > 0 ? panel.render(c, mx, my, !lookMode) : null;
+        boolean overMenu = path.menuOpen() && !lookMode && (path.menu().inside(mx, my) || path.menu().overlayOpen());
+        W hov = panel.h > 0 ? panel.render(c, mx, my, !lookMode && !overMenu) : null;
         if (panel.h > 0) panel.renderOverlay(c, mx, my, height);
         drawRail(c, mx, my);
+        if (path.menuOpen()) {
+            c.getMatrices().push();
+            c.getMatrices().translate(0f, 0f, 400f);
+            W mh = path.menu().render(c, mx, my, !lookMode);
+            path.menu().renderOverlay(c, mx, my, height);
+            c.getMatrices().pop();
+            if (overMenu) hov = mh;
+        }
         int railHov = lookMode ? -1 : railAt(mx, my);
         if (tool != PATH) drawHotbar(c, mx, my);
         if (lookMode) {   // crosshair
@@ -2000,7 +2021,7 @@ public class LiveEditorScreen extends Screen {
             c.fill(cx, cy - 4, cx + 1, cy + 5, 0xE0FFFFFF);
         }
         // info about the aimed spot
-        if (hit != null && !hit.air() && !overPanel) {
+        if (hit != null && !hit.air() && !overPanel && !path.menuOpen()) {
             String st = stateAt(hit);
             BlockState bs = st == null ? null : BlockStates.parse(st);
             String what = hit.real ? (bs == null ? "Block" : bs.getBlock().getName().getString()) : "Guide: " + (bs == null ? hit.shape.name : bs.getBlock().getName().getString());
@@ -2042,6 +2063,12 @@ public class LiveEditorScreen extends Screen {
         if (altWas) altUsed = true;
         if (button == 3) { undoLast(); return true; }      // mouse "back" button
         if (button == 4) { redoLast(); return true; }      // mouse "forward" button
+        if (path.menuOpen()) {
+            Panel m = path.menu();
+            if (!lookMode && (m.overlayOpen() || m.inside(mx, my))) { m.click(mx, my, button); return true; }
+            path.closeMenu();
+            if (button == 0) return true;      // the click only closes it; a right click opens the next one
+        }
         if (!lookMode) {
             if (panel.overlayOpen() || panel.inside(mx, my)) { panel.click(mx, my, button); return true; }
             int ri = railAt(mx, my);
@@ -2111,6 +2138,7 @@ public class LiveEditorScreen extends Screen {
     @Override
     public boolean mouseDragged(double mx, double my, int button, double dx, double dy) {
         if (lookMode) return true;
+        if (path.menuOpen()) { path.menu().drag(mx, my); return true; }
         panel.drag(mx, my);
         if (pressButton < 0) return true;
         if (!moved && Math.abs(mx - downX) + Math.abs(my - downY) > 3) moved = true;
@@ -2127,6 +2155,7 @@ public class LiveEditorScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         panel.release();
+        if (path.menuOpen()) path.menu().release();
         if (path.release(button) || area.release(button) || terrain.release(button)) return true;
         if (areaDrag >= 0 && button == areaButton) { areaRelease(); return true; }
         if (button == paintButton) { endPaint(); return true; }
@@ -2147,6 +2176,7 @@ public class LiveEditorScreen extends Screen {
             return true;
         }
         if (moved) return true;
+        if (button == 1 && tool == PATH) { path.context(mx, my); return true; }
         Hit h = pick(mx, my);
         if (button == 0) { corner = null; click(h); }
         else if (button == 2 && h != null) pickFrom(h);
@@ -2155,6 +2185,7 @@ public class LiveEditorScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double h, double v) {
+        if (path.menuOpen() && !lookMode && (path.menu().overlayOpen() || path.menu().inside(mx, my))) return path.menu().scroll(mx, my, v);
         if (!lookMode && (panel.overlayOpen() || panel.inside(mx, my))) return panel.scroll(mx, my, v);
         if (Screen.hasControlDown()) {
             Settings.liveSpeed = (float) Math.max(2, Math.min(60, Settings.liveSpeed * Math.pow(1.15, v)));
@@ -2173,6 +2204,11 @@ public class LiveEditorScreen extends Screen {
 
     @Override
     public boolean keyPressed(int key, int scan, int mods) {
+        if (path.menuOpen()) {
+            if (path.menu().key(key, mods)) return true;
+            if (path.menu().typing()) return true;
+            if (key == 256) { path.closeMenu(); return true; }
+        }
         if (panel.key(key, mods)) return true;
         if (panel.typing()) return true;
         if (tool == AREA && area.key(key, Screen.hasControlDown(), letter(key, scan))) return true;
@@ -2225,5 +2261,5 @@ public class LiveEditorScreen extends Screen {
     }
 
     @Override
-    public boolean charTyped(char ch, int mods) { return panel.chr(ch); }
+    public boolean charTyped(char ch, int mods) { return path.menuOpen() && path.menu().chr(ch) || panel.chr(ch); }
 }
