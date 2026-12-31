@@ -91,7 +91,8 @@ public enum Icon {
 	BRIDGE,
 	RAILS,
 	TUNNEL,
-	ROW;
+	ROW,
+	HILL;
 
 	/** Default draw size in GUI pixels. */
 	public static final int SIZE = 12;

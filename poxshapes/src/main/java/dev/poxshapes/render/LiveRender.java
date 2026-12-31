@@ -26,6 +26,10 @@ public final class LiveRender {
     public static List<Long> preview = List.of();
     public static int[] anchor = {0, 0, 0};
     public static int previewColor = 0x34D399, previewVersion;
+    /** Colour of every preview cell (null: all in {@link #previewColor}). */
+    public static int[] previewTint;
+    /** Only the tops of the cells: the ground under a round brush. */
+    public static boolean previewFlat;
     /** Box of the selected shape (x0, y0, z0, x1, y1, z1) or null. */
     public static int[] selBox;
     /** Move gizmo: centre (world), arrow length, hovered / dragged part (0 X, 1 Y, 2 Z, 3 centre, -1 none). */
@@ -55,6 +59,8 @@ public final class LiveRender {
                 previewBuilt = previewVersion;
                 builtAnchor = anchor.clone();
                 List<Long> cells = preview;
+                int[] tint = previewTint;
+                boolean flat = previewFlat;
                 previewEmpty = cells == null || cells.isEmpty();
                 if (!previewEmpty) {
                     HashSet<Long> set = new HashSet<>(cells);
@@ -65,9 +71,10 @@ public final class LiveRender {
                         for (long k : cells) {
                             if (i++ >= n) break;
                             int x = BlueprintModel.x(k), y = BlueprintModel.y(k), z = BlueprintModel.z(k);
+                            if (flat) { face(bb, 1, x + 0.06f, y, z + 0.06f, x + 0.94f, y + 1.04f, z + 0.94f, (120 << 24) | previewColor); continue; }
                             boolean[] hid = new boolean[6];
                             for (int d = 0; d < 6; d++) hid[d] = set.contains(BlueprintModel.pack(x + OFF[d][0], y + OFF[d][1], z + OFF[d][2]));
-                            box(bb, x + 0.04f, y + 0.04f, z + 0.04f, x + 0.96f, y + 0.96f, z + 0.96f, previewColor, 90, hid);
+                            box(bb, x + 0.04f, y + 0.04f, z + 0.04f, x + 0.96f, y + 0.96f, z + 0.96f, tint != null && i <= tint.length ? tint[i - 1] : previewColor, tint != null ? 150 : 90, hid);
                         }
                         BuiltBuffer b = bb.endNullable();
                         previewEmpty = b == null;

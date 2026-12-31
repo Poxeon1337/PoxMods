@@ -351,6 +351,16 @@ final class PathTool {
         p.gap(2);
         p.row(16, new Btn("New line", this::fresh).accent().enabled(() -> !Routes.current().points.isEmpty()).tip("Finish this one and start the next, with the same look  [Enter]"),
                 new Btn("Other mix", () -> { change(x -> x.seed = System.nanoTime() & 0xFFFFFF); Sounds.click(); }).tip("Spreads blocks, plants and bends another way"));
+        if (dev.poxshapes.creative.WorldWriter.creative()) p.add(new Btn("Build it now", () -> {
+            Shape sh = Routes.shape();
+            if (sh == null) return;
+            var e = dev.poxshapes.creative.Placing.shape(sh, null);
+            if (e == null) return;
+            ed.pushEdit(e);
+            lifted.clear();
+            ed.say(sh.name + "...  (Ctrl+Z undoes it)");
+            ed.buildPanel();
+        }).enabled(() -> Routes.shape() != null && dev.poxshapes.creative.WorldWriter.allowed()).tip("Creative: real blocks right away; also digs what is in the way"), 16);
         if (!r.points.isEmpty()) {
             DangerBtn d = new DangerBtn("Delete", () -> {
                 Routes.State b = Routes.state();

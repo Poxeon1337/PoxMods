@@ -52,6 +52,7 @@ public final class LiveEdit {
             Blueprint b = Blueprint.get(live.blueprint);
             model = b == null ? new BlueprintModel(live.blueprint) : BlueprintModel.of(b);
             modelName = live.blueprint;
+            modelVersion = Blueprint.version(live.blueprint);      // else the next edit of the same batch would start from the file again
         }
         return model;
     }
@@ -60,18 +61,37 @@ public final class LiveEdit {
     private static int batch;
     private static Shape batchLive;
     private static BlueprintModel batchModel;
+    /** Shapes that lost or got back blocks during the batch: built again once at its end, not for every block. */
+    private static final Set<Shape> batchShapes = new LinkedHashSet<>();
+
+    private static void changed(Shape s) {
+        if (batch > 0) batchShapes.add(s); else ShapeManager.changed(s, true);
+    }
 
     /** Many edits in a row (fill, brush, painting): the live blueprint is saved once at {@link #end()}. */
     public static void begin() { batch++; }
 
     public static void end() {
-        if (batch > 0 && --batch == 0 && batchLive != null) {
+        if (batch <= 0 || --batch > 0) return;
+        if (batchLive != null) {
             Shape l = batchLive;
             BlueprintModel m = batchModel;
             batchLive = null;
             batchModel = null;
             saveLive(l, m);
         }
+        List<Shape> l = new ArrayList<>(batchShapes);
+        batchShapes.clear();
+        for (Shape s : l) if (ShapeManager.shapes.contains(s)) ShapeManager.changed(s, true);
+    }
+
+    /** In the middle of a batch (a held button): shows what is done so far. */
+    public static void show() {
+        if (batch <= 0) return;
+        int b = batch;
+        batch = 1;
+        end();
+        batch = b;
     }
 
     /** Runs the edits as one batch and returns one undo action for all of them. */
@@ -102,6 +122,15 @@ public final class LiveEdit {
         if (live == null) return -1;
         BlueprintModel m = model(live);
         return m.get(x - live.x, y - live.y, z - live.z);
+    }
+
+    /** The state the live edits want at a place ({@link #AIR} = keep empty), null when they say nothing about it. */
+    public static String stateAt(int x, int y, int z) {
+        Shape live = liveShape();
+        if (live == null) return null;
+        BlueprintModel m = model(live);
+        int i = m.get(x - live.x, y - live.y, z - live.z);
+        return i < 0 ? null : m.palette.get(i);
     }
 
     // ------------------------------------------------------------------ edits (each returns an undo action)
@@ -164,17 +193,17 @@ public final class LiveEdit {
 
     private static void remove(Shape s, int x, int y, int z) {
         s.removed.add(BlueprintModel.pack(x - s.x, y - s.y, z - s.z));
-        ShapeManager.changed(s, true);
+        changed(s);
     }
 
     private static void unremoveFrom(Shape s, int x, int y, int z) {
-        if (s.removed.remove(BlueprintModel.pack(x - s.x, y - s.y, z - s.z))) ShapeManager.changed(s, true);
+        if (s.removed.remove(BlueprintModel.pack(x - s.x, y - s.y, z - s.z))) changed(s);
     }
 
     private static List<Shape> unremove(int x, int y, int z) {
         List<Shape> l = new ArrayList<>();
         for (Shape s : ShapeManager.shapes) {
-            if (s.removed.remove(BlueprintModel.pack(x - s.x, y - s.y, z - s.z))) { ShapeManager.changed(s, true); l.add(s); }
+            if (s.removed.remove(BlueprintModel.pack(x - s.x, y - s.y, z - s.z))) { changed(s); l.add(s); }
         }
         return l;
     }

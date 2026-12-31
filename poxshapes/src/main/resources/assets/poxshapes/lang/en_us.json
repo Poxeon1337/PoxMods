@@ -23,5 +23,7 @@
   "key.poxshapes.copy_props": "Copy the properties of the selected shape (or the one you look at)",
   "key.poxshapes.paste_props": "Paste the copied properties onto the selected shape",
   "key.poxshapes.step_next": "Build guide: next step",
-  "key.poxshapes.step_prev": "Build guide: previous step"
+  "key.poxshapes.step_prev": "Build guide: previous step",
+  "key.poxshapes.place_real": "Creative: build the selected shape or blueprint with real blocks",
+  "key.poxshapes.undo_real": "Creative: take the last real blocks back"
 }

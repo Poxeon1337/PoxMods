@@ -64,6 +64,10 @@ public class LibraryScreen extends Screen {
         top.add(sb.at(sideX - 76, py + 26, 70, 18));
         Btn close = new Btn("", this::close).icon(Icon.CLOSE).tipped("Close  [Esc]");
         top.add(close.at(px + pw - 24, py + 3, 18, 18));
+        Btn dir = new Btn("Open folder", PoxScreen::openBlueprintFolder).icon(Icon.FOLDER);
+        dir.tip("Opens the folder with your blueprint files: copy files in, they show up here");
+        int dw = Ui.width("Open folder") + 26;
+        top.add(dir.at(px + pw - 28 - dw, py + 3, dw, 18));
         buildSide();
     }
 
@@ -146,6 +150,13 @@ public class LibraryScreen extends Screen {
         sideButtons(new Btn("Place here", () -> { ShapeManager.placeBlueprint(n); Stats.toast("Placed " + n); }).icon(Icon.DOWNLOAD).accent()
                         .tipped("Shows the blueprint as guide blocks where you stand"),
                 new Btn("Edit 3D", this::edit).icon(Icon.CUBE).tipped("Opens the 3D editor"));
+        if (dev.poxshapes.creative.WorldWriter.creative()) {
+            Btn now = new Btn("Build it now", () -> PoxScreen.buildNow(n));
+            now.icon(Icon.BOLT).enabled(dev.poxshapes.creative.WorldWriter::allowed).tip("Creative: sets it with real blocks, on the block you looked at (else where you stand)");
+            Btn un = new Btn("Undo", dev.poxshapes.creative.Placing::undo);
+            un.icon(Icon.UNDO).enabled(() -> dev.poxshapes.creative.WorldWriter.last() != null).tip("Takes the last real blocks back");
+            sideButtons(now, un);
+        }
         sideButtons(new Btn(".litematic", () -> export(b, true)).icon(Icon.UPLOAD).tipped("Saves it for Litematica in .minecraft/schematics/PoxShapes"),
                 new Btn(".schem", () -> export(b, false)).icon(Icon.UPLOAD).tipped("Saves it for WorldEdit in .minecraft/schematics/PoxShapes"));
         sideButtons(new Btn("×2", () -> copyAs(b.scaled(free(n + " x2"), true))).tipped("Twice as big: every block becomes 2 x 2 x 2 (as a new blueprint)"),

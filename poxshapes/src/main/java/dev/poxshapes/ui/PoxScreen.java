@@ -1,6 +1,9 @@
 package dev.poxshapes.ui;
 
 import dev.poxshapes.*;
+import dev.poxshapes.creative.Builds;
+import dev.poxshapes.creative.Placing;
+import dev.poxshapes.creative.WorldWriter;
 import dev.poxshapes.shape.Footprint;
 import dev.poxshapes.shape.ParamSpec;
 import dev.poxshapes.shape.Shape;
@@ -1411,19 +1414,65 @@ public class PoxScreen extends Screen {
             add(new DayBars(s).tip("Blocks you placed per day (last 14 days)"), 34);
 
         }
+        if (WorldWriter.creative()) {
+            if (card("real", Icon.BOLT, "Real blocks", () -> WorldWriter.busy() ? WorldWriter.running() + "  " + WorldWriter.progress() + " %" : WorldWriter.why() != null ? WorldWriter.why() : "Creative: build it right away")) realCard(s);
+        }
         endCard();
-        pin(new int[]{3, 2, 2, 2}, btn("Move here", Icon.SELECT, "Puts the shape on the block you looked at (or where you stand)", () -> {
+        Btn now = btn("Build it now", Icon.BOLT, "Creative: sets all its blocks for real" + (PoxShapes.PLACE_REAL.isUnbound() ? "" : "  [" + PoxShapes.keyName(PoxShapes.PLACE_REAL) + "]"),
+                () -> { Placing.shape(s, Builds.hand()); rebuild(); });
+        now.enabled(WorldWriter::allowed);
+        Btn move = btn("Move here", Icon.SELECT, "Puts the shape on the block you looked at (or where you stand)", () -> {
                     int[] b = ShapeManager.crosshairBlock();
                     ClientPlayerEntity p = client.player;
                     if (b != null) setOrigin(s, b[0], b[1] + 1, b[2]);
                     else if (p != null) setOrigin(s, (int) Math.floor(p.getX()), (int) Math.floor(p.getY()), (int) Math.floor(p.getZ()));
                     rebuild();
-                }).accent(),
-                btn("Turn", Icon.RESET, "Turns the shape 90° clockwise around its origin", () -> { s.turn = (s.turn + 1) & 3; ShapeManager.changed(s, true); }),
-                btn("Copy", Icon.COPY, "Makes a copy of this shape", () -> { ShapeManager.duplicate(s); rebuild(); }),
-                btn("Delete", Icon.TRASH, "Deletes this shape (Ctrl+Z brings it back)", () -> { ShapeManager.delete(s); rebuild(); })
-                        .confirm("Delete shape?", "The selected shape will be removed from this world.", "Delete"));
+                });
+        boolean cr = WorldWriter.creative();       // one button more: the others only have their icon then
+        Btn turn = btn(cr ? "" : "Turn", Icon.RESET, "Turns the shape 90° clockwise around its origin", () -> { s.turn = (s.turn + 1) & 3; ShapeManager.changed(s, true); }),
+                copy = btn(cr ? "" : "Copy", Icon.COPY, "Makes a copy of this shape", () -> { ShapeManager.duplicate(s); rebuild(); }),
+                del = btn(cr ? "" : "Delete", Icon.TRASH, "Deletes this shape (Ctrl+Z brings it back)", () -> { ShapeManager.delete(s); rebuild(); })
+                        .confirm("Delete shape?", "The selected shape will be removed from this world.", "Delete");
+        if (cr) pin(new int[]{10, 9, 3, 3, 3}, now.accent(), move, turn, copy, del);
+        else pin(new int[]{3, 2, 2, 2}, move.accent(), turn, copy, del);
     }
+
+    /** Creative: how the shape is set as real blocks. */
+    private void realCard(Shape s) {
+        if (WorldWriter.why() != null) note(WorldWriter.why() + ".");
+        if (Builds.needsBlock(s)) add(new Info("Made of", () -> {
+            var b = Builds.hand();
+            return b == null ? "hold a block in your main hand" : b.getBlock().getName().getString();
+        }, () -> Builds.hand() == null ? CONFLICT : TEXT), 9);
+        dd("Blocks in the way", PLACE_MODE_TIP, Settings.PLACE_MODES, () -> Settings.placeMode, i -> Settings.placeMode = i);
+        placeGrow();
+        sw("Take the guide away", "The guide goes once its blocks are set (undo brings it back)", () -> Settings.placeTakeGuide, v -> Settings.placeTakeGuide = v);
+        buttons(btn("Undo", Icon.UNDO, "Takes the last real blocks back" + (PoxShapes.UNDO_REAL.isUnbound() ? "" : "  [" + PoxShapes.keyName(PoxShapes.UNDO_REAL) + "]"),
+                        () -> { Placing.undo(); rebuild(); }).enabled(() -> WorldWriter.last() != null),
+                btn("Stop", Icon.STOP, "Stops what is being set; what stands already stays", WorldWriter::cancel).enabled(WorldWriter::busy),
+                btn("More...", Icon.SLIDERS, "All settings for real blocks", () -> openSettings("Real blocks")));
+    }
+
+    private void placeGrow() {
+        if (WorldWriter.way() == WorldWriter.Way.COMMANDS) sl("Commands per second", PLACE_RATE_TIP, () -> Settings.placeRate, v -> Settings.placeRate = (int) Math.round(v), 5, 200, 5, d -> Integer.toString(d.intValue()));
+        else sl("Grows in", "0 = all at once. Else the build grows from the bottom up over so many seconds (nice for videos)", () -> Settings.placeGrow,
+                v -> Settings.placeGrow = (float) v, 0, 120, 1, d -> d < 0.5 ? "at once" : Math.round(d) + " s");
+    }
+
+    private static final String PLACE_MODE_TIP = "Replace: blocks of the build take the place of others, the rest stays. Clear: the whole space of the build is emptied first. "
+            + "Only free: nothing that stands there is touched";
+    private static final String PLACE_RATE_TIP = "Servers only: how fast /fill and /setblock are sent. Without operator rights always about one per second, so the server does not take it for spam";
+
+    /** The folder with the saved blueprints, in the computer's own file window. */
+    static void openBlueprintFolder() {
+        try {
+            java.nio.file.Files.createDirectories(dev.poxshapes.shape.Blueprint.dir);
+            net.minecraft.util.Util.getOperatingSystem().open(dev.poxshapes.shape.Blueprint.dir.toFile());
+        } catch (Exception e) { Stats.toast("Could not open the folder"); }
+    }
+
+    /** Creative: the blueprint as real blocks where you look. */
+    static void buildNow(String name) { Placing.blueprintHere(name); }
 
     // ------------------------------------------------------------------ cards (Edit page)
     /** The open card of the Edit page ("" = all closed). */
@@ -1868,7 +1917,8 @@ public class PoxScreen extends Screen {
     private void tabBlueprints(Shape s) {
         header("Saved blueprints (" + bpNames().length + ")");
         buttons(btn("Open library...", Icon.FOLDER, "All blueprints with pictures, search, folders, tags, favourites, export and older versions",
-                () -> client.setScreen(new LibraryScreen(this))).accent());
+                () -> client.setScreen(new LibraryScreen(this))).accent(),
+                btn("Open folder", Icon.FOLDER, "Opens the folder with your blueprint files (config/poxshapes/blueprints): copy files in, they show up here", PoxScreen::openBlueprintFolder));
         if (bpNames().length == 0) {
             note("None yet - capture a build or import a schematic below.");
         } else {
@@ -1884,6 +1934,11 @@ public class PoxScreen extends Screen {
                         rebuild();
                     }).accent(),
                     btn("Edit in 3D", Icon.CUBE, "Opens the editor: add, delete, move and repaint blocks", this::openEditor));
+            if (WorldWriter.creative()) buttons(btn("Build it now", Icon.BOLT, "Creative: sets the blueprint with real blocks, on the block you looked at (else where you stand)", () -> {
+                        String[] n = bpNames();
+                        if (n.length > 0) buildNow(n[Math.min(blueprintIndex, n.length - 1)]);
+                    }).enabled(WorldWriter::allowed),
+                    btn("Undo", Icon.UNDO, "Takes the last real blocks back", Placing::undo).enabled(() -> WorldWriter.last() != null));
             add(new Info("Size", () -> { var b = selectedBp(); return b == null ? "-" : b.sizeX + " × " + b.sizeY + " × " + b.sizeZ; }, () -> TEXT), 9);
             add(new Info("Blocks", () -> { var b = selectedBp(); return b == null ? "-" : Ui.num(b.size()) + "  (" + Hud.stacks(b.size()) + ")"; }, () -> TEXT), 9);
             add(new Info("Block types", () -> { var b = selectedBp(); return b == null ? "-" : Integer.toString(b.palette.length); }, () -> TEXT), 9);
@@ -1969,6 +2024,8 @@ public class PoxScreen extends Screen {
         note("Fly through the world with a free camera. Place shapes");
         note("and blueprints, add single guide blocks or mark spots");
         note("that must stay empty (a block there shows red).");
+        note("In Creative the same tools also change the real world");
+        note("(switch Plan / World at the top of the editor).");
         buttons(btn("Open live editor", Icon.PLAY, "Starts the free camera with the editor menu  [" + PoxShapes.keyName(PoxShapes.LIVE) + "]", this::openLive)
                 .accent().enabled(() -> client != null && client.world != null));
 
@@ -1986,7 +2043,7 @@ public class PoxScreen extends Screen {
                 }).confirm("Clear all live edits?", "All guide blocks you added and all keep-empty spots of this world are removed.", "Clear")
                         .enabled(() -> { int[] c = LiveEdit.counts(); return c[0] + c[1] > 0; }));
 
-        section("Camera", "liveSpeed", "liveFast", "liveMcSens", "liveLook", "liveInvertY", "liveHideHud", "liveCreative", "liveBrush", "liveBrushMode", "liveHoldPaint");
+        section("Camera", "liveSpeed", "liveFast", "liveMcSens", "liveLook", "liveInvertY", "liveHideHud", "liveCreative", "liveBrush", "liveBrushMode", "liveHoldPaint", "brushDoes", "liveAir", "liveAirDist");
         sl("Flight speed", "Blocks per second (Ctrl + mouse wheel in the editor changes it too)", () -> Settings.liveSpeed,
                 v -> Settings.liveSpeed = (float) v, 2, 60, 1, d -> Math.round(d) + " b/s");
         sl("Fast (Ctrl)", "How much faster you fly while holding Ctrl", () -> Settings.liveFast, v -> Settings.liveFast = (float) v, 1, 8, 0.5,
@@ -2007,6 +2064,11 @@ public class PoxScreen extends Screen {
                 () -> Settings.liveBrushMode, i -> Settings.liveBrushMode = i);
         sw("Hold to paint", "Off: every click places / removes once. On: hold the button and turn to paint lines and areas",
                 () -> Settings.liveHoldPaint, v -> Settings.liveHoldPaint = v);
+
+        dd("Brush places", "In front of the clicked face, the clicked blocks one further (extrude), or instead of the clicked block", Settings.BRUSH_DOES,
+                () -> Settings.brushDoes, i -> Settings.brushDoes = i);
+        sw("Place in the air", "Blocks, shapes and blueprints can be placed in the air when nothing is nearer", () -> Settings.liveAir, v -> Settings.liveAir = v);
+        num("Distance in the air", "How far away from you (blocks)", () -> Settings.liveAirDist, v -> Settings.liveAirDist = (int) Math.max(2, Math.min(64, Math.round(v))));
 
         section("Pointer", "liveReach", "liveOutline", "livePreview");
         sl("Reach", "How far away the mouse can pick blocks", () -> Settings.liveReach, v -> Settings.liveReach = (int) Math.round(v), 16, 256, 8,
@@ -2069,8 +2131,11 @@ public class PoxScreen extends Screen {
         keyInfo("Fill a box", "Shift+click two corners");
         keyInfo("Hotbar block", "1-9 / mouse wheel");
         keyInfo("Flight speed", "Ctrl + mouse wheel");
-        keyInfo("Tools", "F Place  X Remove  Q Pick  G Shape  B Blueprint  V Edit  (Tab: next)");
-        keyInfo("Turn shape / blueprint", "R");
+        keyInfo("Tools", "F Place  X Remove  Q Pick  G Shape  B Blueprint");
+        keyInfo("", "V Edit  C Area  P Path  T Terrain  (Tab: next)");
+        keyInfo("Plan / real blocks", "O  (Creative)");
+        keyInfo("Turn block / shape / blueprint", "R  (Shift: upside down)");
+        keyInfo("Area: copy, cut, paste", "Ctrl+C / X / V,  Del takes away");
         keyInfo("Pick block into the hotbar", "Middle mouse");
         keyInfo("Undo", "Ctrl+Z");
         keyInfo("Leave", "Esc");
@@ -2398,6 +2463,20 @@ public class PoxScreen extends Screen {
             num("Light range", "How far the light overlay reaches (blocks)", () -> Settings.lightRange, v -> Settings.lightRange = (int) Math.max(4, Math.min(32, Math.round(v))));
         }
 
+        section("Real blocks", "realBlocks", "placeMode", "placeTakeGuide", "placeGrow", "placeJoin", "placeReact", "placeKeepChests", "placeRate");
+        sw("Real blocks in Creative", "Buttons and live editor tools that set real blocks while you are in Creative. In your own worlds directly, on servers only where you may use /setblock",
+                () -> Settings.realBlocks, v -> { Settings.realBlocks = v; rebuild(); });
+        dd("Blocks in the way", PLACE_MODE_TIP, Settings.PLACE_MODES, () -> Settings.placeMode, i -> Settings.placeMode = i);
+        sw("Take the guide away", "The guide goes once its blocks are set (undo brings it back)", () -> Settings.placeTakeGuide, v -> Settings.placeTakeGuide = v);
+        sl("Grows in", "0 = all at once. Else a build grows from the bottom up over so many seconds (own worlds)", () -> Settings.placeGrow,
+                v -> Settings.placeGrow = (float) v, 0, 120, 1, d -> d < 0.5 ? "at once" : Math.round(d) + " s");
+        sw("Fences and walls join up", "Fences, walls, panes and stairs next to new blocks connect to them", () -> Settings.placeJoin, v -> Settings.placeJoin = v);
+        sw("Blocks react", "Off: nothing happens by itself. On: water flows, sand falls, torches without a wall drop (that is not taken back by undo)",
+                () -> Settings.placeReact, v -> Settings.placeReact = v);
+        sw("Servers: leave chests alone", "On servers undo could not bring back what is in a chest, so chests, barrels, furnaces ... are not replaced",
+                () -> Settings.placeKeepChests, v -> Settings.placeKeepChests = v);
+        sl("Servers: commands per second", PLACE_RATE_TIP + ". Other operators may see them in their chat", () -> Settings.placeRate, v -> Settings.placeRate = (int) Math.round(v), 5, 200, 5, d -> Integer.toString(d.intValue()));
+
         section("Performance", "perfMode");
         sw("Performance mode", "For slow computers: render distance at most 64, no mini blocks, no cube animations, slower block checks",
                 () -> Settings.perfMode, v -> { Settings.perfMode = v; ShapeManager.markAllMeshesDirty(); });
@@ -2582,6 +2661,7 @@ public class PoxScreen extends Screen {
         keyInfo("Adjust shape (hold)", PoxShapes.keyName(PoxShapes.ADJUST) + " + wheel / arrows");
         keyInfo("Copy / paste properties", PoxShapes.keyName(PoxShapes.COPY_PROPS) + " / " + PoxShapes.keyName(PoxShapes.PASTE_PROPS));
         keyInfo("Guide: next / back", PoxShapes.keyName(PoxShapes.STEP_NEXT) + " / " + PoxShapes.keyName(PoxShapes.STEP_PREV));
+        keyInfo("Build the shape now / undo", PoxShapes.keyName(PoxShapes.PLACE_REAL) + " / " + PoxShapes.keyName(PoxShapes.UNDO_REAL));
         keyInfo("Pick a guide block", "Middle mouse");
         keyInfo("In the menu", "Tab, 1-6, Ctrl+Z/Y/C/V/F");
         if (shows("Change keys", "Options > Controls > Key Binds > PoxShapes")) note("Change keys in Options > Controls > Key Binds > PoxShapes");

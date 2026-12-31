@@ -81,7 +81,7 @@ public final class Blueprint {
         if (name == null || name.isEmpty()) return null;
         Blueprint b = ALL.get(name.toLowerCase(Locale.ROOT));
         if (b == null && dir != null) {
-            try { b = read(file(name)); if (b != null) ALL.put(name.toLowerCase(Locale.ROOT), b); } catch (Exception ignored) {}
+            try { b = read(locate(name)); if (b != null) ALL.put(name.toLowerCase(Locale.ROOT), b); } catch (Exception ignored) {}
         }
         return b;
     }
@@ -90,15 +90,7 @@ public final class Blueprint {
 
     public static List<String> names() {
         TreeSet<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        if (dir != null && Files.isDirectory(dir)) {
-            try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "*.pxbp")) {
-                for (Path p : ds) {
-                    try (DataInputStream in = new DataInputStream(new InflaterInputStream(new BufferedInputStream(Files.newInputStream(p))))) {
-                        if (in.readInt() == MAGIC) { in.readInt(); set.add(in.readUTF()); }
-                    } catch (Exception ignored) {}
-                }
-            } catch (IOException ignored) {}
-        }
+        set.addAll(scan());
         for (Blueprint b : ALL.values()) set.add(b.name);
         return new ArrayList<>(set);
     }
@@ -114,7 +106,7 @@ public final class Blueprint {
         VERSION.merge(b.name.toLowerCase(Locale.ROOT), 1, Integer::sum);
         if (dir == null) return;
         Files.createDirectories(dir);
-        Path f = file(b.name);
+        Path f = locate(b.name);
         // keep the old version in the history (last 15 versions per blueprint)
         try {
             if (Files.exists(f) && !b.name.startsWith("~")) {     // no history for the live edits (saved very often)
@@ -190,7 +182,44 @@ public final class Blueprint {
     public static void delete(String name) {
         ALL.remove(name.toLowerCase(Locale.ROOT));
         VERSION.merge(name.toLowerCase(Locale.ROOT), 1, Integer::sum);
-        if (dir != null) try { Files.deleteIfExists(file(name)); } catch (IOException ignored) {}
+        if (dir != null) try { Files.deleteIfExists(locate(name)); FILES.remove(name.toLowerCase(Locale.ROOT)); } catch (IOException ignored) {}
+    }
+
+    /** Files whose file name does not follow from the blueprint's name (renamed by hand, made elsewhere): lower-case name -> file. */
+    private static final Map<String, Path> FILES = new ConcurrentHashMap<>();
+    private static volatile long scanned;
+
+    /** Reads the names of all blueprint files and remembers which file each one is in. */
+    private static List<String> scan() {
+        List<String> l = new ArrayList<>();
+        scanned = System.currentTimeMillis();
+        if (dir == null || !Files.isDirectory(dir)) return l;
+        Map<String, Path> odd = new HashMap<>();
+        try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "*.pxbp")) {
+            for (Path p : ds) {
+                try (DataInputStream in = new DataInputStream(new InflaterInputStream(new BufferedInputStream(Files.newInputStream(p))))) {
+                    if (in.readInt() != MAGIC) continue;
+                    in.readInt();
+                    String n = in.readUTF();
+                    l.add(n);
+                    if (!p.getFileName().toString().equalsIgnoreCase(file(n).getFileName().toString())) odd.put(n.toLowerCase(Locale.ROOT), p);
+                } catch (Exception ignored) {}
+            }
+        } catch (IOException ignored) {}
+        FILES.keySet().retainAll(odd.keySet());
+        FILES.putAll(odd);
+        return l;
+    }
+
+    /** The file a blueprint is in: the one that follows from its name, else the one that holds this name. */
+    private static Path locate(String name) {
+        Path f = file(name);
+        if (Files.exists(f)) return f;
+        String key = name.toLowerCase(Locale.ROOT);
+        Path p = FILES.get(key);
+        // a missing blueprint may be asked for every frame: look through the folder every few seconds at most
+        if (p == null && System.currentTimeMillis() - scanned > 3000) { scan(); p = FILES.get(key); }
+        return p != null && Files.exists(p) ? p : f;
     }
 
     static Path file(String name) {

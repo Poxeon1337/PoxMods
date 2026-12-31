@@ -22,7 +22,7 @@ public final class PoxShapes implements ClientModInitializer {
 
     private static final String CATEGORY = "key.categories.poxshapes";
     public static KeyBinding OPEN, TOGGLE, LAYER_UP, LAYER_DOWN, LAYER_TOGGLE, CHECK_TOGGLE, LAYER_NEXT, MARK_A, MARK_B, LIVE, FOCUS, MATERIALS, NEXT_PROBLEM, IMPORT_CODE, PLANNER, RADIAL, PATH_POINT, SURFACE, LIGHT,
-            ADJUST, COPY_PROPS, PASTE_PROPS, STEP_NEXT, STEP_PREV;
+            ADJUST, COPY_PROPS, PASTE_PROPS, STEP_NEXT, STEP_PREV, PLACE_REAL, UNDO_REAL;
 
     @Override
     public void onInitializeClient() {
@@ -56,7 +56,10 @@ public final class PoxShapes implements ClientModInitializer {
         PASTE_PROPS = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.paste_props", -1, CATEGORY));
         STEP_NEXT = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.step_next", -1, CATEGORY));
         STEP_PREV = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.step_prev", -1, CATEGORY));
+        PLACE_REAL = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.place_real", -1, CATEGORY));
+        UNDO_REAL = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.undo_real", -1, CATEGORY));
         ChatCodes.register();
+        dev.poxshapes.creative.WorldWriter.register();
 
         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((pl, w, hand, hit) ->
                 Inv.blockMerge(pl, w, hand, hit) ? net.minecraft.util.ActionResult.FAIL : net.minecraft.util.ActionResult.PASS);
@@ -117,6 +120,8 @@ public final class PoxShapes implements ClientModInitializer {
             if (sel != null) ShapeManager.copyProps(sel); else Stats.toast("Select a shape or look at one");
         }
         while (PASTE_PROPS.wasPressed()) { var sel = ShapeManager.selected(); if (sel != null) ShapeManager.pasteProps(sel); }
+        while (PLACE_REAL.wasPressed()) dev.poxshapes.creative.Placing.selected();
+        while (UNDO_REAL.wasPressed()) dev.poxshapes.creative.Placing.undo();
         while (STEP_NEXT.wasPressed()) BuildGuide.step(1);
         while (STEP_PREV.wasPressed()) BuildGuide.step(-1);
         // holding "adjust": Page Up / Down move the selected shape instead of the layer
@@ -142,6 +147,8 @@ public final class PoxShapes implements ClientModInitializer {
         ChatCodes.tick(mc);
         Overlays.tick(mc);
         LightOverlay.tick(mc);
+        dev.poxshapes.creative.WorldWriter.tick(mc);
+        dev.poxshapes.creative.Placing.tick();
     }
 
     public static void toggleShown(MinecraftClient mc) {

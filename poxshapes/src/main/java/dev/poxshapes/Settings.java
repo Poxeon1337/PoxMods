@@ -148,6 +148,30 @@ public final class Settings {
     public static int liveBrush = 1;           // brush size (square on the clicked face)
     public static int liveBrushMode = 0;       // Surface.MODES: square, surface (same block), surface (any block)
     public static boolean liveHoldPaint = false; // hold a mouse button to paint lines / areas
+
+    // ------------------------------------------------------------------ real blocks (Creative)
+    /** Shapes, blueprints and the live editor may set real blocks while you are in Creative. */
+    public static boolean realBlocks = true;
+    public static final String[] PLACE_MODES = {"Replace what is in the way", "Clear the space first", "Only where it is free"};
+    public static int placeMode;
+    /** The guide goes away once its blocks stand (undo brings it back). */
+    public static boolean placeTakeGuide = true;
+    /** Water flows, sand falls, torches without a wall drop. */
+    public static boolean placeReact;
+    /** Fences, walls, panes and stairs next to new blocks join up. */
+    public static boolean placeJoin = true;
+    /** Seconds a build takes to grow from the bottom up, 0 = at once. */
+    public static float placeGrow;
+    /** Servers: commands per second (operators; everybody else about one). */
+    public static int placeRate = 40;
+    /** Servers: chests, barrels ... are not overwritten, undo could not bring back what is in them. */
+    public static boolean placeKeepChests = true;
+    /** Live editor: blocks can be placed in the air, so many blocks away. */
+    public static boolean liveAir;
+    public static int liveAirDist = 6;
+    /** Live editor, Place tool: 0 in front, 1 the same block again (extrude), 2 instead of the clicked block. */
+    public static final String[] BRUSH_DOES = {"In front of it", "Extrude: same block again", "Instead of the block"};
+    public static int brushDoes;
     public static int surfaceSize = 5;         // "Surface guide" key in the normal game: area size
     public static int surfaceMode = 1;         // Surface.MODES
     public static int liveSlot = 0;            // selected slot of the live editor hotbar
@@ -295,6 +319,17 @@ public final class Settings {
         o.addProperty("liveBrush", liveBrush);
         o.addProperty("liveBrushMode", liveBrushMode);
         o.addProperty("liveHoldPaint", liveHoldPaint);
+        o.addProperty("realBlocks", realBlocks);
+        o.addProperty("placeMode", placeMode);
+        o.addProperty("placeTakeGuide", placeTakeGuide);
+        o.addProperty("placeReact", placeReact);
+        o.addProperty("placeJoin", placeJoin);
+        o.addProperty("placeGrow", placeGrow);
+        o.addProperty("placeRate", placeRate);
+        o.addProperty("placeKeepChests", placeKeepChests);
+        o.addProperty("liveAir", liveAir);
+        o.addProperty("liveAirDist", liveAirDist);
+        o.addProperty("brushDoes", brushDoes);
         o.addProperty("surfaceSize", surfaceSize);
         o.addProperty("surfaceMode", surfaceMode);
         o.addProperty("liveSlot", liveSlot);
@@ -422,6 +457,17 @@ public final class Settings {
         liveBrush = Math.max(1, Math.min(Surface.MAX_SIZE, i(o, "liveBrush", liveBrush)));
         liveBrushMode = Math.max(0, Math.min(3, i(o, "liveBrushMode", liveBrushMode)));
         liveHoldPaint = b(o, "liveHoldPaint", liveHoldPaint);
+        realBlocks = b(o, "realBlocks", realBlocks);
+        placeMode = Math.max(0, Math.min(PLACE_MODES.length - 1, i(o, "placeMode", placeMode)));
+        placeTakeGuide = b(o, "placeTakeGuide", placeTakeGuide);
+        placeReact = b(o, "placeReact", placeReact);
+        placeJoin = b(o, "placeJoin", placeJoin);
+        placeGrow = clamp(f(o, "placeGrow", placeGrow), 0f, 120f);
+        placeRate = Math.max(1, Math.min(200, i(o, "placeRate", placeRate)));
+        placeKeepChests = b(o, "placeKeepChests", placeKeepChests);
+        liveAir = b(o, "liveAir", liveAir);
+        liveAirDist = Math.max(2, Math.min(64, i(o, "liveAirDist", liveAirDist)));
+        brushDoes = Math.max(0, Math.min(BRUSH_DOES.length - 1, i(o, "brushDoes", brushDoes)));
         surfaceSize = Math.max(1, Math.min(Surface.MAX_SIZE, i(o, "surfaceSize", surfaceSize)));
         surfaceMode = Math.max(0, Math.min(3, i(o, "surfaceMode", surfaceMode)));
         liveSlot = Math.max(0, Math.min(8, i(o, "liveSlot", liveSlot)));

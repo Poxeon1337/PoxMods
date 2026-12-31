@@ -1148,6 +1148,15 @@ public final class ShapeManager {
         addShapes(list);
     }
 
+    /** A shape that was taken away comes back (undo). */
+    public static void putBack(Shape s) {
+        if (shapes.contains(s)) return;
+        shapes.add(s);
+        selected = shapes.size() - 1;
+        rebuild(s);
+        markDirty();
+    }
+
     /** Adds shapes from a code (same coordinates, so friends see the same spot). */
     public static void addShapes(List<Shape> list) {
         for (Shape s : list) { shapes.add(s); rebuild(s); }
@@ -1471,5 +1480,6 @@ public final class ShapeManager {
         shapes.clear();
         selected = -1;
         worldKey = null;
+        dev.poxshapes.creative.WorldWriter.forget();
     }
 }
