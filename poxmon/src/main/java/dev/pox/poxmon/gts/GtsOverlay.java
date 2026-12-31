@@ -38,12 +38,16 @@ public final class GtsOverlay {
 
 		ScreenEvents.beforeRender(screen).register((s, g, mx, my, delta) -> {
 			s.setFocused(null); // its own text fields never take the keys
+			benchT0 = System.nanoTime();
+			if (skips(s)) return; // 1.32.2: it does not draw at all (ScreenRenderMixin), nothing to take away again
 			g.draw();
 			snapshot(mc); // the world as it is before the server's screen paints anything
 		});
 		ScreenEvents.afterRender(screen).register((s, g, mx, my, delta) -> {
 			g.draw();
-			restore(mc); // everything the server's screen painted (also its tooltips and models) is gone again
+			long t1 = System.nanoTime();
+			if (!skips(s)) restore(mc); // everything the server's screen painted (also its tooltips and models) is gone again
+			else com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, MinecraftClient.IS_SYSTEM_MAC);
 			// drag (turning the model): Fabric has no drag event, so follow the mouse while the button is down (from the click to the release)
 			if (down[0] && last[0] >= 0 && (mx != last[0] || my != last[1])) win.mouseDragged(mx, my, 0, mx - last[0], my - last[1]);
 			last[0] = mx;
@@ -52,6 +56,11 @@ public final class GtsOverlay {
 			g.getMatrices().translate(0, 0, 400);
 			win.render(g, mx, my, delta);
 			g.getMatrices().pop();
+			g.draw();
+			long t2 = System.nanoTime();
+			benchServerNs += t1 - benchT0;
+			benchOursNs += t2 - t1;
+			benchFrames++;
 		});
 		ScreenEvents.afterTick(screen).register(s -> win.tick());
 		ScreenMouseEvents.allowMouseClick(screen).register((s, mx, my, b) -> {
@@ -88,6 +97,27 @@ public final class GtsOverlay {
 				});
 			}
 		});
+	}
+
+	/** Test bench only: skip the server's screen even when the setting says otherwise (null: as set). */
+	public static Boolean benchSkip;
+
+	/** Does the server's GTS screen under PoxMon's window skip its own drawing (1.32.2)? */
+	public static boolean skips(Screen s) {
+		return s != null && s == hidingFor && (benchSkip != null ? benchSkip : !Config.get().gtsServerDraws);
+	}
+
+	/** Test bench only: time per frame (the server's screen with putting the world back, PoxMon's window). */
+	private static long benchT0, benchServerNs, benchOursNs, benchFrames;
+
+	public static void benchReset() {
+		benchServerNs = benchOursNs = benchFrames = 0;
+	}
+
+	public static String benchTimes() {
+		double f = Math.max(1, benchFrames);
+		return String.format(java.util.Locale.ROOT, "%d frames, server screen %.2f ms, PoxMon window %.2f ms per frame, fps %d", benchFrames,
+			benchServerNs / f / 1e6, benchOursNs / f / 1e6, MinecraftClient.getInstance().getCurrentFps());
 	}
 
 	private static net.minecraft.client.gl.SimpleFramebuffer snap;

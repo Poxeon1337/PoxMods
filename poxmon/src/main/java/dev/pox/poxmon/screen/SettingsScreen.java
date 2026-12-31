@@ -156,6 +156,8 @@ public final class SettingsScreen extends SettingsView {
 		o.toggle("PoxMon GTS", () -> c.glassGts, v -> c.glassGts = v, true)
 			.tip("PoxMon's window in place of the server's GTS: turnable Pokemon, IVs and EVs, your own background.");
 		o.toggle("Remember search", () -> c.gtsRemember, v -> c.gtsRemember = v, true).tip("Opens the GTS with your last search, filters and sort.");
+		o.toggle("Server's screen draws too", () -> c.gtsServerDraws, v -> c.gtsServerDraws = v, false).adv()
+			.tip("Off (faster): the server's own GTS screen under PoxMon's window does not draw at all.\nOn: it draws every frame and PoxMon paints over it, as before 1.32.2. Only turn it on if something is missing.");
 		o.button("Background", dev.pox.poxmon.gts.Backgrounds.label().equals("None") ? "No background" : dev.pox.poxmon.gts.Backgrounds.label(), () -> {
 				dev.pox.poxmon.gts.Backgrounds.next();
 				rebuild();

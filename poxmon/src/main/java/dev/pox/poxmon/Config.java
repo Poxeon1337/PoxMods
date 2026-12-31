@@ -76,6 +76,11 @@ public final class Config {
 
 	// GTS (owner 2026-12-15): PoxMon's window in place of the server's, and an own picture behind it
 	public boolean glassGts = true;
+	/**
+	 * 1.32.2: off (default) = the server's GTS screen under PoxMon's window does not draw (much faster); on = it draws
+	 * every frame and PoxMon paints it away again, as before (only if something of the server's screen goes missing).
+	 */
+	public boolean gtsServerDraws = false;
 	public String gtsBackground = "";
 	/** How much the GTS background covers the world behind it, 0-100 (owner 2026-12-16). */
 	public int gtsBackgroundOpacity = 100;

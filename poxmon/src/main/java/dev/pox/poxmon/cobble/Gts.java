@@ -170,17 +170,36 @@ public final class Gts {
 	static Object kept;
 	private static String lastLog = "";
 
+	/**
+	 * The last state read and the server's object it came from (1.32.2, owner 2026-12-31: "when I go into the GTS my FPS
+	 * drop a lot"): the window asks for the state some 50 times a frame, and every time all listings were read anew by
+	 * reflection (with 1.32.0 also their special values and marks). The server's client sends a new object with every
+	 * state, so the same object means the same state.
+	 */
+	private static Object readRaw;
+	private static State readDone;
+	private static boolean readKept;
+	/**
+	 * Test bench only: read every time; let the special values fail (as they did in the owner's game, 2026-12-31: an
+	 * exception for every listing at every read).
+	 */
+	public static boolean benchNoCache, benchThrow;
+
 	public static State state() {
 		if (fake != null) return fake;
 		Object s = R.call(hooks(), "getLatestState$DeltaClient");
 		if (s != null) kept = s;
 		Object use = s != null ? s : kept;
+		if (use != null && use == readRaw && (s == null) == readKept && !benchNoCache) return readDone;
 		String now = s != null ? "latest " + describe(s) : kept != null ? "kept " + describe(kept) + " (newest missing, closed=" + lastClosed() + ")" : "none";
 		if (!now.equals(lastLog)) {
 			lastLog = now;
 			dev.pox.poxmon.PoxMon.LOG.info("PoxMon GTS: state {}", now);
 		}
-		return use == null ? null : readState(use);
+		readRaw = use;
+		readKept = s == null;
+		readDone = use == null ? null : readState(use);
+		return readDone;
 	}
 
 	static String describe(Object s) {
@@ -203,11 +222,22 @@ public final class Gts {
 		kept = null;
 	}
 
+	private static Object pcRaw, pcStRaw;
+	private static PcState pcDone;
+
 	public static PcState pcState() {
 		if (fake != null) return fakePc;
 		Object s = R.call(hooks(), "getLatestPcState$DeltaClient");
 		if (s == null) return null;
 		Object st = R.call(hooks(), "getLatestState$DeltaClient");
+		if (s == pcRaw && st == pcStRaw && !benchNoCache) return pcDone; // 1.32.2: same objects, same PC list
+		pcRaw = s;
+		pcStRaw = st;
+		pcDone = readPc(s, st);
+		return pcDone;
+	}
+
+	private static PcState readPc(Object s, Object st) {
 		if (st != null && !java.util.Objects.equals(R.call(st, "getSessionId"), R.call(s, "getSessionId"))) return null; // an older session
 		List<PcMon> list = new ArrayList<>();
 		for (Object o : iter(R.call(s, "getCandidates")))
@@ -423,7 +453,9 @@ public final class Gts {
 				for (java.lang.reflect.Method m : k.getMethods())
 					if (m.getName().equals("listingTraits$default") && m.getParameterCount() == 4) traitsFn = m;
 			}
-			if (traitsFn != null) {
+			// (it reads summary.otherStats: only with one)
+			if (benchThrow) throw new java.lang.reflect.InvocationTargetException(new NullPointerException("bench"));
+			if (traitsFn != null && sum != null) {
 				for (Object t : iter(traitsFn.invoke(null, p, null, 2, null))) {
 					Object meter = R.call(t, "getMeter");
 					out.add(new Trait(R.str(R.call(t, "getLabel")), R.str(R.call(t, "getValue")), R.b(R.call(t, "getSpent")),
@@ -433,7 +465,10 @@ public final class Gts {
 				return out;
 			}
 		} catch (Throwable t) {
-			R.warn("GTS special values " + t);
+			// (1.32.2: the owner's log showed this failing; with the state kept it no longer happens every frame)
+			Throwable c = t instanceof java.lang.reflect.InvocationTargetException && t.getCause() != null ? t.getCause() : t;
+			StackTraceElement[] st = c.getStackTrace();
+			R.warn("GTS special values " + c + (st.length > 0 ? " at " + st[0] : ""));
 			out.clear();
 		}
 		if (sum == null || !has(sum, "getOtherStats")) return out;
@@ -447,6 +482,8 @@ public final class Gts {
 		return out;
 	}
 
+	private static java.lang.reflect.Method markLookup;
+
 	/** Names of Cobblemon marks (from their ids or the mark objects), e.g. "Lunchtime Mark". */
 	public static List<String> markNames(Iterable<?> marks) {
 		List<String> out = new ArrayList<>();
@@ -457,8 +494,9 @@ public final class Gts {
 				net.minecraft.util.Identifier ident = net.minecraft.util.Identifier.tryParse(id);
 				mark = null;
 				try {
-					Class<?> c = Class.forName("com.cobblemon.mod.common.api.mark.Marks");
-					if (ident != null) mark = c.getMethod("getByIdentifier", net.minecraft.util.Identifier.class).invoke(null, ident);
+					if (markLookup == null) markLookup = Class.forName("com.cobblemon.mod.common.api.mark.Marks")
+						.getMethod("getByIdentifier", net.minecraft.util.Identifier.class);
+					if (ident != null) mark = markLookup.invoke(null, ident);
 				} catch (Throwable t) {
 					// no such mark here: the id below
 				}
