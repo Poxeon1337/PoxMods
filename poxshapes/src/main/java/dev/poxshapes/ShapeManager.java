@@ -188,7 +188,8 @@ public final class ShapeManager {
         final boolean check = checkFor(s) && !LiveEdit.isLive(s);
         final int range = Settings.checkWrong ? Math.max(1, Math.min(3, Settings.checkRange)) : 1;
         final boolean auto = check && !Settings.checkWrong;   // automatic blueprint check
-        final java.util.Set<Long> removed = s.removed.isEmpty() ? null : new java.util.HashSet<>(s.removed);
+        final java.util.Set<Long> noted = s.removed.isEmpty() ? null : new java.util.HashSet<>(s.removed);
+        final int notedAt = s.removedAt, facing = s.facing();
         final boolean demolish = s.demolish, level = s.type.id.equals("level");
         final int rep = Math.max(1, Math.min(64, s.rep)), rx = s.repX, ry = s.repY, rz = s.repZ;
         WORKER.submit(() -> {
@@ -197,8 +198,11 @@ public final class ShapeManager {
                 ShapeType.setFoot(foot);
                 ShapeType.BLUEPRINT.set(bpName);
                 BooleanSupplier cancelled = () -> rt.gen != id;
-                Voxels v = cached != null ? cached : ShapeType.generate(type, params, cancelled).transformed(turn, mx, mz).repeated(rep, rx, ry, rz);
+                boolean turned = noted != null && notedAt != facing;       // the blocks taken out turn along
+                Voxels plain = cached != null && !turned ? null : ShapeType.generate(type, params, cancelled);
+                Voxels v = cached != null ? cached : plain.transformed(turn, mx, mz).repeated(rep, rx, ry, rz);
                 if (rt.gen != id) return;
+                final java.util.Set<Long> removed = turned ? plain.moved(noted, notedAt, facing, rep, rx, ry, rz) : noted;
                 String[] extPal = cached != null ? rt.extPalette : null;
                 int[] extGroups = cached != null ? rt.extGroups : null;
                 if (cached == null && (mods.any() || !cutters.isEmpty())) {
@@ -260,6 +264,14 @@ public final class ShapeManager {
                     if (rt.gen != id) return;
                     rt.extPalette = fExtPal;
                     rt.extGroups = fExtGroups;
+                    if (turned && s.facing() == facing && s.removedAt == notedAt) {
+                        java.util.Set<Long> since = new java.util.HashSet<>(s.removed);
+                        since.removeAll(noted);
+                        s.removed.clear();
+                        s.removed.addAll(removed);
+                        s.removed.addAll(since);
+                        s.removedAt = facing;
+                    }
                     install(s, id, key, fv, f, map, ox, oy, oz, anyCheck, total);
                 });
             } catch (Throwable t) {
@@ -517,6 +529,8 @@ public final class ShapeManager {
                 || b instanceof SugarCaneBlock;
     }
 
+    private static final int[] scanFrom = new int[2];
+
     static void tickScan(MinecraftClient mc) {
         ClientWorld w = mc.world;
         ClientPlayerEntity p = mc.player;
@@ -526,19 +540,34 @@ public final class ShapeManager {
         double px = p.getX(), py = p.getY(), pz = p.getZ();
         double near = 40 * 40;
         double far = (Settings.dist() + 48.0) * (Settings.dist() + 48.0);
-        scanning:
-        for (Shape s : shapes) {
-            if (!shown(s) || s.rt.sections.isEmpty()) continue;
-            for (Section sec : s.rt.sections.values()) {
-                if (budget <= 0) break scanning;
-                long age = tickCount - sec.lastScan;
-                if (age < 1) continue;
-                double dx = (sec.sx << 4) + 8 - px, dy = (sec.sy << 4) + 8 - py, dz = (sec.sz << 4) + 8 - pz;
-                double d2 = dx * dx + dy * dy + dz * dz;
-                boolean due;
-                if (d2 <= near) due = sec.count + sec.candCount <= 1024 || age >= 3;   // close by: (almost) every tick
-                else due = d2 <= far && age >= 20;                    // further away: once a second
-                if (due) budget -= scan(w, sec, s, d2 <= near);
+        // when there is too much for one tick the next one goes on where this one stopped, so every part gets its turn
+        // two thirds are for what is close by: that is where the player builds, however much there is further away
+        int all = budget;
+        budget = 0;
+        for (int kind = 0; kind < 2; kind++) {          // 0: close by, 1: further away
+            budget += kind == 0 ? all * 2 / 3 : all / 3;
+            int from = scanFrom[kind];
+            scanFrom[kind] = 0;
+            scanning:
+            for (int pass = 0; pass < 2; pass++) {      // 0: from there to the end, 1: the start up to there
+                int at = 0;
+                for (Shape s : shapes) {
+                    if (!shown(s) || s.rt.sections.isEmpty()) continue;
+                    for (Section sec : s.rt.sections.values()) {
+                        boolean later = at++ >= from;
+                        if (later != (pass == 0)) continue;
+                        if (budget <= 0) { scanFrom[kind] = at - 1; break scanning; }
+                        long age = tickCount - sec.lastScan;
+                        if (age < 1) continue;
+                        double dx = (sec.sx << 4) + 8 - px, dy = (sec.sy << 4) + 8 - py, dz = (sec.sz << 4) + 8 - pz;
+                        double d2 = dx * dx + dy * dy + dz * dz;
+                        if ((d2 <= near) != (kind == 0)) continue;
+                        boolean due;
+                        if (kind == 0) due = sec.count + sec.candCount <= 1024 || age >= 3;   // close by: (almost) every tick
+                        else due = d2 <= far && age >= 20;                    // further away: once a second
+                        if (due) budget -= scan(w, sec, s, kind == 0);
+                    }
+                }
             }
         }
         for (Shape s : shapes) if (s.rt.reachDirty && !s.rt.generating) { s.rt.reachDirty = false; computeReach(s.rt); }
@@ -921,15 +950,66 @@ public final class ShapeManager {
         return s;
     }
 
+    /** The same where the player looks, but always in front of him: nobody wants to stand inside his new house. */
+    public static Shape placeBlueprintAhead(String name) {
+        Shape s = placeBlueprint(name);
+        Blueprint b = s == null ? null : Blueprint.get(name);
+        ClientPlayerEntity p = MinecraftClient.getInstance().player;
+        if (b == null || p == null) return s;
+        double yaw = Math.toRadians(p.getYaw());
+        double fx = -Math.sin(yaw), fz = Math.cos(yaw);
+        int[] at = blockFarAhead();
+        int px = floor(p.getX()), pz = floor(p.getZ());
+        if (at != null) { s.x = at[0]; s.y = groundBelow(at[0], at[1] + 1, at[2]); s.z = at[2]; }
+        else { s.x = px + (int) Math.round(fx * 3); s.z = pz + (int) Math.round(fz * 3); s.y = groundBelow(s.x, floor(p.getY()), s.z); }
+        int[] d = b.bounds();
+        // two blocks of room around the player
+        if (px >= s.x + d[0] - 2 && px <= s.x + d[3] + 2 && pz >= s.z + d[2] - 2 && pz <= s.z + d[5] + 2) {
+            if (Math.abs(fx) > Math.abs(fz)) s.x = fx > 0 ? px + 3 - d[0] : px - 3 - d[3];
+            else s.z = fz > 0 ? pz + 3 - d[2] : pz - 3 - d[5];
+        }
+        changed(s, true);
+        return s;
+    }
+
+    /** What to do with a shape that was just placed. */
+    public static void sayPlaced(Shape s) {
+        String k = PoxShapes.keyName(PoxShapes.ADJUST);
+        Stats.hint(s.name + " placed. Hold " + k + (s.type.id.equals("blueprint") ? " and use the arrow keys to move it" : ": wheel = size, arrow keys = move"));
+    }
+
     /** Adds a shape on the block the player looks at (at the player's place when looking at the sky). */
     public static Shape addWhereLooking(ShapeType type) {
         Shape s = add(type);
-        int[] b = crosshairBlock();
+        int[] b = blockFarAhead();
         if (b != null) {
-            s.x = b[0]; s.y = b[1] + 1; s.z = b[2];
+            s.x = b[0]; s.y = groundBelow(b[0], b[1] + 1, b[2]); s.z = b[2];
             changed(s, true);
+        } else if (MinecraftClient.getInstance().player != null) {
+            int y = groundBelow(s.x, s.y, s.z);
+            if (y != s.y) { s.y = y; changed(s, true); }
         }
         return s;
+    }
+
+    /** The block the player looks at, also out of reach (standing back, flying over the place) but not at the horizon. */
+    private static int[] blockFarAhead() {
+        int[] b = crosshairBlock();
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (b != null || mc.player == null) return b;
+        return mc.player.raycast(48, 1f, false) instanceof net.minecraft.util.hit.BlockHitResult h && h.getType() == net.minecraft.util.hit.HitResult.Type.BLOCK
+                ? new int[]{h.getBlockPos().getX(), h.getBlockPos().getY(), h.getBlockPos().getZ()} : null;
+    }
+
+    /** Where something stands that is let down from y (for players in the air, through grass and flowers); y itself when there is no ground near. */
+    private static int groundBelow(int x, int y, int z) {
+        ClientWorld w = MinecraftClient.getInstance().world;
+        if (w == null) return y;
+        for (int d = 0; d < 120 && y - d > w.getBottomY(); d++) {
+            BlockState st = w.getBlockState(POS.set(x, y - d - 1, z));
+            if (!st.isAir() && !isDecoration(st)) return y - d;
+        }
+        return y;
     }
 
     // ------------------------------------------------------------------ floor plans (roof for a floor plan)
@@ -1047,6 +1127,23 @@ public final class ShapeManager {
             return new int[]{b.getX(), b.getY(), b.getZ()};
         }
         return null;
+    }
+
+    /** The marks (and the beam to a problem) belong to the dimension they were set in: they come back when you do. */
+    private static final Map<String, int[][]> MARKS = new HashMap<>();
+    private static String marksOf;
+
+    private static void tickMarks() {
+        String d = currentDim();
+        if (d.equals(marksOf)) return;
+        if (marksOf != null) {
+            MARKS.put(marksOf, new int[][]{markA, markB});
+            int[][] m = MARKS.get(d);
+            markA = m == null ? null : m[0];
+            markB = m == null ? null : m[1];
+            Problems.pin = null;
+        }
+        marksOf = d;
     }
 
     public static void clearMarks() {
@@ -1456,6 +1553,11 @@ public final class ShapeManager {
     // ------------------------------------------------------------------ lifecycle
     public static void tick(MinecraftClient mc) {
         if (mc.world == null) return;
+        if (!LINES.isEmpty() && mc.player != null && mc.inGameHud != null) {
+            for (String l : LINES) mc.inGameHud.getChatHud().addMessage(net.minecraft.text.Text.literal(l));
+            LINES.clear();
+        }
+        tickMarks();
         tickScan(mc);
         tickCapture(mc);
         Details.tick(mc);
@@ -1473,7 +1575,10 @@ public final class ShapeManager {
     public static void onJoin(MinecraftClient mc) {
         for (Shape s : shapes) { s.rt.gen++; s.rt.closeMeshes(); }
         worldKey = Storage.currentWorldKey(mc);
+        boolean shared = Storage.takeOver(mc, worldKey);
         selected = Storage.loadShapes(worldKey, shapes);
+        if (Storage.damaged != null) { tell("PoxShapes: " + Storage.damaged); Storage.damaged = null; }
+        if (shared) ownCopies();
         if (selected >= shapes.size()) selected = shapes.size() - 1;
         if (selected < 0 && !shapes.isEmpty()) selected = 0;
         for (Shape s : shapes) rebuild(s);
@@ -1482,8 +1587,40 @@ public final class ShapeManager {
         PoxShapes.LOG.info("PoxShapes: loaded {} shapes for {}", shapes.size(), worldKey);
     }
 
+    /** Lines for the chat, shown as soon as there is one. */
+    private static final List<String> LINES = new ArrayList<>();
+
+    /** Something the player has to read (only on this screen, nothing is sent). */
+    static void tell(String line) { LINES.add(line); }
+
+    /** Another world has the same live blocks and lines: this one gets its own, else a change here would change that one too. */
+    private static void ownCopies() {
+        int n = 0;
+        for (Shape s : shapes) {
+            if (!LiveEdit.isLive(s) && s.route.isEmpty()) continue;
+            Blueprint b = Blueprint.get(s.blueprint);
+            if (b == null) continue;
+            String name = LiveEdit.isLive(s) ? LiveEdit.PREFIX + worldKey + "-" + Long.toString(System.currentTimeMillis(), 36) + n++ : Blueprint.free(s.blueprint);
+            try {
+                Blueprint.save(b.renamed(name));
+                if (!s.route.isEmpty()) dev.poxshapes.route.Routes.copyGround(s.blueprint, name);
+                s.blueprint = name;
+            } catch (Exception e) {
+                PoxShapes.LOG.warn("PoxShapes: no own copy of {}: {}", s.blueprint, e.toString());
+            }
+        }
+        markDirty();
+    }
+
     public static void onDisconnect() {
+        BuildWatch.leave();
+        CopyBuild.leave();
         if (worldKey != null) save();
+        markA = markB = null;
+        marksOf = null;
+        MARKS.clear();
+        Problems.pin = null;
+        capture = null;
         Plan.save();
         List<Shape> old = new ArrayList<>(shapes);
         for (Shape s : old) s.rt.gen++;

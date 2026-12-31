@@ -132,19 +132,20 @@ public final class ShapeRenderer {
                         build(s, sec, key, layer);
                         rebuilds++;
                         budgetBlocks -= sec.count;
-                    } else if (sec.mesh == null && sec.wrongMesh == null && sec.modelMesh == null && sec.clearMesh == null && sec.ghostMesh == null) continue;
+                    } else if (sec.mesh == null && sec.wrongMesh == null && sec.modelMesh == null && sec.clearMesh == null && sec.ghostMesh == null && sec.ownMeshes == null) continue;
                 }
                 Matrix4f mv = new Matrix4f(view).translate((float) (bx - cam.x), (float) (by - cam.y), (float) (bz - cam.z));
                 if (!sec.wrongEmpty && sec.wrongMesh != null) wrongPass.add(new Object[]{sec.wrongMesh, mv});
                 if (!sec.modelEmpty && sec.modelMesh != null) modelPass.add(new Object[]{sec.modelMesh, mv, (float) (dx * dx + dy * dy + dz * dz)});
                 if (!sec.clearEmpty && sec.clearMesh != null) clearPass.add(new Object[]{sec.clearMesh, mv, (float) (dx * dx + dy * dy + dz * dz), new org.joml.Vector3f((float) (cam.x - bx), (float) (cam.y - by), (float) (cam.z - bz))});
                 if (!sec.ghostEmpty && sec.ghostMesh != null) ghostPass.add(new Object[]{sec.ghostMesh, mv, (float) (dx * dx + dy * dy + dz * dz)});
+                if (sec.ownMeshes != null) for (OwnLook.Drawn d : sec.ownMeshes) (d.ghost() ? ownGhosts : ownPass).add(new Object[]{d, mv});
                 if (sec.empty || sec.mesh == null) continue;
                 sec.mesh.draw(mv, proj, shader);
             }
         }
         RenderSystem.depthMask(false);
-        if (!modelPass.isEmpty()) {
+        if (!modelPass.isEmpty() || !ownPass.isEmpty()) {
             // nearest sections first: with depth writes this keeps far blocks from showing through near ones
             modelPass.sort((p, q) -> Float.compare((Float) p[2], (Float) q[2]));
             drawModels(ctx, proj);
@@ -154,7 +155,7 @@ public final class ShapeRenderer {
             clearPass.sort((p, q) -> Float.compare((Float) q[2], (Float) p[2]));
             drawClear(ctx, proj);
         }
-        if (!ghostPass.isEmpty()) {
+        if (!ghostPass.isEmpty() || !ownGhosts.isEmpty()) {
             // see-through: far first so blending stacks correctly, no depth writes
             ghostPass.sort((p, q) -> Float.compare((Float) q[2], (Float) p[2]));
             drawGhosts(ctx, proj);
@@ -836,6 +837,7 @@ public final class ShapeRenderer {
         int pv = f.sec.palAt(Section.index((int) f.x & 15, (int) f.y & 15, (int) f.z & 15)) - 1;
         if (pv < 0 || pv >= rt.paletteStates.length || !(rt.paletteStates[pv] instanceof BlockState st)) return null;
         try {
+            if (!OwnLook.of(st).isEmpty()) return st;
             if (st.getRenderType().ordinal() != 2) return null;   // 2 = MODEL
             BakedModel m = MinecraftClient.getInstance().getBlockRenderManager().getModel(st);
             return m == null || m.isBuiltin() ? null : st;
@@ -863,7 +865,7 @@ public final class ShapeRenderer {
         MinecraftClient mc = MinecraftClient.getInstance();
         boolean anyMini = false;
         try (BufferAllocator alloc = new BufferAllocator(Math.min(fades.size(), 40_000) * 6 * 4 * 16 + 1024);
-             BufferAllocator talloc = new BufferAllocator(64 * 1024)) {
+             BufferAllocator talloc = new BufferAllocator(64 * 1024); OwnLook.Batch ownFades = new OwnLook.Batch()) {
             BufferBuilder bb = new BufferBuilder(alloc, Mesh.quads(), VertexFormats.POSITION_COLOR);
             BufferBuilder tb = new BufferBuilder(talloc, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
             MatrixStack ms = new MatrixStack();
@@ -904,9 +906,10 @@ public final class ShapeRenderer {
                     ms.scale(sz, sz, sz);
                     ms.translate(-0.5f, -0.5f, -0.5f);
                     try {
+                        ownFades.add(OwnLook.of(mst), ms.peek().getPositionMatrix(), false, false, ma);
                         BakedModel model = mc.getBlockRenderManager().getModel(mst);
                         int tint = -2;
-                        for (int d = -1; d < 6; d++) {
+                        for (int d = -1; d < 6 && mst.getRenderType().ordinal() == 2; d++) {
                             FADE_RANDOM.setSeed(42L);
                             for (net.minecraft.client.render.model.BakedQuad q : model.getQuads(mst, d < 0 ? null : dirs[d], FADE_RANDOM)) {
                                 float cr = 1f, cg = 1f, cb = 1f;
@@ -945,6 +948,19 @@ public final class ShapeRenderer {
                     ctx.lightmapTextureManager().disable();
                     RenderSystem.setShader(GameRenderer::getPositionColorProgram);
                 }
+            }
+            List<OwnLook.Drawn> od = anyMini ? ownFades.upload() : null;
+            if (od != null) {
+                ShaderProgram tr = GameRenderer.getRenderTypeTranslucentProgram();
+                if (tr != null) {
+                    RenderSystem.setShader(GameRenderer::getRenderTypeTranslucentProgram);
+                    if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);
+                    ctx.lightmapTextureManager().enable();
+                    for (OwnLook.Drawn d : od) OwnLook.draw(d, view, proj, tr);
+                    ctx.lightmapTextureManager().disable();
+                    RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+                }
+                OwnLook.close(od);
             }
         }
     }
@@ -1037,11 +1053,21 @@ public final class ShapeRenderer {
     private static final ArrayList<Object[]> clearPass = new ArrayList<>();
 
     private static final ArrayList<Object[]> ghostPass = new ArrayList<>();
+    /** Chests, signs, beds ... ({@link OwnLook}): mesh with texture, matrix. */
+    private static final ArrayList<Object[]> ownPass = new ArrayList<>(), ownGhosts = new ArrayList<>();
+
+    /** Their faces are thin in places (chains, the back of a banner), so both sides are drawn. */
+    private static void drawOwn(ArrayList<Object[]> l, Matrix4f proj, ShaderProgram tr) {
+        if (l.isEmpty()) return;
+        RenderSystem.disableCull();
+        for (Object[] o : l) OwnLook.draw((OwnLook.Drawn) o[0], (Matrix4f) o[1], proj, tr);
+        RenderSystem.enableCull();
+    }
 
     /** Mini blocks of the ghost layers: the same textured blocks, only see-through. */
     private static void drawGhosts(WorldRenderContext ctx, Matrix4f proj) {
         ShaderProgram tr = GameRenderer.getRenderTypeTranslucentProgram();
-        if (tr == null) { ghostPass.clear(); return; }
+        if (tr == null) { ghostPass.clear(); ownGhosts.clear(); return; }
         try {
             RenderSystem.setShader(GameRenderer::getRenderTypeTranslucentProgram);
             if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);
@@ -1050,10 +1076,12 @@ public final class ShapeRenderer {
             RenderSystem.depthMask(false);
             RenderSystem.setShaderColor(1f, 1f, 1f, Math.max(0.08f, Math.min(1f, Settings.miniAlpha)) * 0.35f);
             for (Object[] o : ghostPass) ((Mesh) o[0]).draw((Matrix4f) o[1], proj, tr);
+            drawOwn(ownGhosts, proj, tr);
         } finally {
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
             ctx.lightmapTextureManager().disable();
             ghostPass.clear();
+            ownGhosts.clear();
         }
     }
 
@@ -1086,7 +1114,7 @@ public final class ShapeRenderer {
      */
     private static void drawModels(WorldRenderContext ctx, Matrix4f proj) {
         ShaderProgram tr = GameRenderer.getRenderTypeCutoutProgram();
-        if (tr == null) { modelPass.clear(); return; }
+        if (tr == null) { modelPass.clear(); ownPass.clear(); return; }
         try {
             RenderSystem.setShader(GameRenderer::getRenderTypeCutoutProgram);
             if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);   // left over from terrain rendering
@@ -1099,12 +1127,14 @@ public final class ShapeRenderer {
             RenderSystem.setShaderColor(1f, 1f, 1f, a);
             if (a >= 1f) RenderSystem.disableBlend();
             for (Object[] o : modelPass) ((Mesh) o[0]).draw((Matrix4f) o[1], proj, tr);
+            drawOwn(ownPass, proj, tr);
         } finally {
             RenderSystem.enableBlend();
             RenderSystem.depthMask(false);
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
             ctx.lightmapTextureManager().disable();
             modelPass.clear();
+            ownPass.clear();
         }
     }
 
@@ -1311,6 +1341,8 @@ public final class ShapeRenderer {
         BufferBuilder cbb = calloc != null ? new BufferBuilder(calloc, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL) : null;
         MatrixStack ms = mini ? new MatrixStack() : null;
         MinecraftClient mc = MinecraftClient.getInstance();
+        own = mini ? new OwnLook.Batch() : null;
+        ownGhost = gbb;
         // other shapes that reach into this section: blocks both have are drawn white (easy to see what lines up)
         List<Shape> others = new ArrayList<>();
         if (Settings.markOverlap) {
@@ -1505,7 +1537,10 @@ public final class ShapeRenderer {
                 if (sec.ghostMesh == null) sec.ghostMesh = new Mesh();
                 sec.ghostMesh.upload(gb);
             }
+            OwnLook.close(sec.ownMeshes);
+            sec.ownMeshes = own == null ? null : own.upload();
         } finally {
+            if (own != null) { own.close(); own = null; ownGhost = null; }
             if (malloc != null) malloc.close();
             if (calloc != null) calloc.close();
             if (galloc != null) galloc.close();
@@ -1572,6 +1607,9 @@ public final class ShapeRenderer {
      * Draws one blueprint block as a small textured model into the model buffer.
      * @return false if the block has no normal model (chests, signs, fluids ...) - then a coloured cube is used
      */
+    private static OwnLook.Batch own;
+    /** The buffer of the faded blocks while a section is built (their {@link OwnLook} is drawn faded too). */
+    private static BufferBuilder ownGhost;
     private static final net.minecraft.util.math.random.Random MINI_RANDOM = net.minecraft.util.math.random.Random.create(42L);
     private static final net.minecraft.util.math.Direction[] MINI_DIRS = net.minecraft.util.math.Direction.values();
 
@@ -1623,12 +1661,18 @@ public final class ShapeRenderer {
                     quads = 0;
                 }
             }
+            if (own != null) {
+                java.util.List<OwnLook.Part> look = OwnLook.of(st);
+                if (!look.isEmpty()) {
+                    own.add(look, ms.peek().getPositionMatrix(), false, mbb == ownGhost, 1f);
+                    return true;
+                }
+            }
             if (quads > 0) return true;
             net.minecraft.client.texture.Sprite sp = null;
             try { sp = model.getParticleSprite(); } catch (Throwable ignored) {}
             if (sp == null) return false;
-            // blocks the game draws with their own renderer (signs, banners, heads, chests, beds ...): their shape in
-            // the block's texture, so a sign looks like a sign and not like a block of planks
+            // blocks with their own renderer whose look we could not get (OwnLook): their shape in the block's texture
             if (!modelOk && shapeBoxes(mbb, ms, st, sp)) return true;
             // fallback: a cube with the block's texture
             spriteTint = st.getFluidState().isIn(net.minecraft.registry.tag.FluidTags.WATER) ? 0x3F76E4 : 0xFFFFFF;

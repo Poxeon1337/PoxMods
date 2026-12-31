@@ -83,12 +83,12 @@ public final class BuildWatch {
     }
 
     private static void placed(int x, int y, int z, BlockState st) {
-        if (recording) record(x, y, z, true);
+        if (recording) record(x, y, z, st);
         if (Settings.mirrorOn) mirror(x, y, z, st);
     }
 
     private static void broken(int x, int y, int z) {
-        if (recording) record(x, y, z, false);
+        if (recording) record(x, y, z, null);
     }
 
     // ------------------------------------------------------------------ mirror helper
@@ -110,13 +110,16 @@ public final class BuildWatch {
     public static int recCount;
     /** Box around everything recorded so far (x0, y0, z0, x1, y1, z1), or null. */
     public static int[] recBox;
-    private static final LinkedHashSet<Long> recPositions = new LinkedHashSet<>();
+    /** Place and block, as it was put down. */
+    private static final LinkedHashMap<Long, BlockState> recPositions = new LinkedHashMap<>();
+    private static String recDim = "";
 
     public static void startRecording(String name) {
         recPositions.clear();
         recBox = null;
         recCount = 0;
         recName = name == null || name.isBlank() ? "Recorded build" : name.trim();
+        recDim = ShapeManager.currentDim();
         recording = true;
         Stats.toast("Recording: build now");
     }
@@ -129,12 +132,14 @@ public final class BuildWatch {
         Stats.toast("Recording cancelled");
     }
 
-    static void record(int x, int y, int z, boolean add) {
+    /** {@code st}: the block that is there now, null when it was broken. */
+    static void record(int x, int y, int z, BlockState st) {
+        if (!recDim.equals(ShapeManager.currentDim())) return;
         long k = ShapeManager.wk(x, y, z);
-        if (add) recPositions.add(k); else recPositions.remove(k);
+        if (st != null) recPositions.put(k, st); else recPositions.remove(k);
         recCount = recPositions.size();
         recBox = null;
-        for (long q : recPositions) {
+        for (long q : recPositions.keySet()) {
             int qx = ShapeManager.wkx(q), qy = ShapeManager.wky(q), qz = ShapeManager.wkz(q);
             if (recBox == null) recBox = new int[]{qx, qy, qz, qx, qy, qz};
             else {
@@ -144,16 +149,24 @@ public final class BuildWatch {
         }
     }
 
-    /** Saves everything placed while recording (as it stands in the world now) as a blueprint. */
+    /** The world is left: what was recorded so far is saved. */
+    static void leave() {
+        pending.clear();
+        if (recording) stopRecording();
+    }
+
+    /** Saves everything placed while recording as a blueprint: as it stands in the world now, far away as it was put down. */
     public static void stopRecording() {
         recording = false;
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (recPositions.isEmpty() || mc.world == null) { Stats.toast("Nothing recorded"); recBox = null; return; }
+        if (recPositions.isEmpty()) { Stats.toast("Nothing recorded"); recBox = null; return; }
+        boolean here = mc.world != null && ShapeManager.worldKey != null && recDim.equals(ShapeManager.currentDim());
         Blueprint.Builder b = new Blueprint.Builder();
         int n = 0;
-        for (long k : recPositions) {
+        for (Map.Entry<Long, BlockState> e : recPositions.entrySet()) {
+            long k = e.getKey();
             int x = ShapeManager.wkx(k), y = ShapeManager.wky(k), z = ShapeManager.wkz(k);
-            BlockState st = mc.world.getBlockState(POS.set(x, y, z));
+            BlockState st = here && mc.world.isChunkLoaded(x >> 4, z >> 4) ? mc.world.getBlockState(POS.set(x, y, z)) : e.getValue();
             if (st.isAir()) continue;
             int col = 0;
             try { col = st.getMapColor(null, null).color; } catch (Exception ignored) {}

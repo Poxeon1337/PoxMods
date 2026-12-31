@@ -14,6 +14,8 @@ public final class LiveEdit {
 
     public static final String PREFIX = "~live-";
     public static final String AIR = "minecraft:air";
+    /** How far the live blocks of a world can lie apart (what {@link BlueprintModel#pack} holds). */
+    private static final int REACH = 1_000_000;
 
     private static BlueprintModel model;
     private static String modelName;
@@ -111,6 +113,7 @@ public final class LiveEdit {
             Blueprint.save(m.toBlueprint(live.blueprint));
             modelVersion = Blueprint.version(live.blueprint);
             ShapeManager.blueprintChanged(live.blueprint);
+            ShapeManager.markDirty();        // a step to undo in the menu
         } catch (Exception e) {
             Stats.toast("Could not save the live edits");
         }
@@ -139,6 +142,7 @@ public final class LiveEdit {
         Shape live = ensureLive(x, y, z);
         BlueprintModel m = model(live);
         int rx = x - live.x, ry = y - live.y, rz = z - live.z;
+        if (Math.abs((long) rx) > REACH || Math.abs((long) rz) > REACH) { Stats.toast("Too far away from your other live blocks"); return () -> {}; }
         int before = m.get(rx, ry, rz);
         String beforeState = before >= 0 ? m.palette.get(before) : null;
         // the spot may have been taken out of a shape: put that back
@@ -192,6 +196,7 @@ public final class LiveEdit {
     }
 
     private static void remove(Shape s, int x, int y, int z) {
+        if (s.removed.isEmpty()) s.removedAt = s.facing();
         s.removed.add(BlueprintModel.pack(x - s.x, y - s.y, z - s.z));
         changed(s);
     }
@@ -203,7 +208,7 @@ public final class LiveEdit {
     private static List<Shape> unremove(int x, int y, int z) {
         List<Shape> l = new ArrayList<>();
         for (Shape s : ShapeManager.shapes) {
-            if (s.removed.remove(BlueprintModel.pack(x - s.x, y - s.y, z - s.z))) { changed(s); l.add(s); }
+            if (ShapeManager.inThisDim(s) && s.removed.remove(BlueprintModel.pack(x - s.x, y - s.y, z - s.z))) { changed(s); l.add(s); }
         }
         return l;
     }
@@ -216,7 +221,7 @@ public final class LiveEdit {
             live.rt.closeMeshes();
             Blueprint.delete(live.blueprint);
         }
-        for (Shape s : ShapeManager.shapes) if (!s.removed.isEmpty()) { s.removed.clear(); ShapeManager.changed(s, true); }
+        for (Shape s : ShapeManager.shapes) if (!s.removed.isEmpty() && ShapeManager.inThisDim(s)) { s.removed.clear(); ShapeManager.changed(s, true); }
         ShapeManager.markDirty();
         model = null;
     }

@@ -87,9 +87,7 @@ public class QuickAddScreen extends Screen {
         Sounds.click();
         Shape s;
         if (h.blueprint != null) {
-            s = ShapeManager.placeBlueprint(h.blueprint);
-            int[] b = ShapeManager.crosshairBlock();
-            if (s != null && b != null) { s.x = b[0]; s.y = b[1] + 1; s.z = b[2]; ShapeManager.changed(s, true); }
+            s = ShapeManager.placeBlueprintAhead(h.blueprint);
         } else {
             ShapePickerScreen.used(h.type);
             s = ShapeManager.addWhereLooking(h.type);
@@ -99,7 +97,7 @@ public class QuickAddScreen extends Screen {
         }
         if (edit) { PoxScreen.openAt(PoxScreen.T_EDIT, null); client.setScreen(new PoxScreen(null)); return; }
         client.setScreen(null);
-        if (s != null) Stats.toast(s.name + " placed  ·  hold " + PoxShapes.keyName(PoxShapes.ADJUST) + ": wheel = size, arrows = move");
+        if (s != null) ShapeManager.sayPlaced(s);
     }
 
     @Override

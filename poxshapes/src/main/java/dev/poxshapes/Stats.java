@@ -89,7 +89,13 @@ public final class Stats {
 
     public static void toast(String msg) {
         toast = msg;
-        toastUntil = System.currentTimeMillis() + 1800;
+        toastUntil = System.currentTimeMillis() + Math.max(1800, msg.length() * 60L);     // long ones need time to read
+    }
+
+    /** Something worth reading: stays a while. */
+    public static void hint(String msg) {
+        toast(msg);
+        toastUntil = System.currentTimeMillis() + 9000;
     }
 
     /** Wrong block types on blueprint positions (exact check) of the picked shape. */

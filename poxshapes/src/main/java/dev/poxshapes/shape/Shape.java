@@ -45,6 +45,11 @@ public final class Shape implements ShapeType.P {
      * These positions must stay empty: a block there shows as wrong.
      */
     public final java.util.Set<Long> removed = new java.util.HashSet<>();
+    /** Which way the shape stood ({@link #facing}) when {@link #removed} was noted; turning the shape turns them along. */
+    public int removedAt;
+
+    /** Quarter turns and mirroring as one number. */
+    public int facing() { return (turn & 3) | (mirrorX ? 4 : 0) | (mirrorZ ? 8 : 0); }
 
     /** Material swaps for this placed shape: block id -> block id (e.g. birch_planks -> cherry_planks). */
     public final Map<String, String> swaps = new LinkedHashMap<>();
@@ -115,6 +120,7 @@ public final class Shape implements ShapeType.P {
         c.foot = foot;
         c.mods.copyFrom(mods);
         c.removed.addAll(removed);
+        c.removedAt = removedAt;
         c.swaps.putAll(swaps);
         c.demolish = demolish;
         c.alone = alone;

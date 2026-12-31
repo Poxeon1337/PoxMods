@@ -39,7 +39,8 @@ public final class Widgets {
         public void blur() {}
         /** Identifies the hovered sub-part, for hover sounds. */
         public Object hoverId(double mx, double my) { return over(mx, my) ? this : null; }
-        public W tip(String t) { this.tip = t; return this; }
+        /** What it does; "[not set]" of a key that has none is left out. */
+        public W tip(String t) { this.tip = t == null ? null : t.replace("  [not set]", ""); return this; }
         W at(int x, int y, int w, int h) { this.x = x; this.y = y; this.baseY = y; this.w = w; this.h = h; return this; }
     }
 

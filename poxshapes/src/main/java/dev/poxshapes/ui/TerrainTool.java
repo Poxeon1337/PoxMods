@@ -370,7 +370,7 @@ final class TerrainTool {
             default -> { }
         }
         if (mode != Terrain.PAINT) p.add(new Toggle("Leave builds alone", () -> natural, v -> { natural = v; shown = null; }).tip("Only changes natural ground: grass, dirt, sand, stone ... Trees always stay"), 16);
-        p.label(() -> ed.real() ? "Real blocks" : "As a plan: add and dig marks", () -> TEXT_MUTED);
+        p.label(() -> ed.real() ? "Real blocks" : "Marks what to add and dig", () -> TEXT_MUTED);
     }
 
     private void rockRows(Panel p, String name, String tip) {

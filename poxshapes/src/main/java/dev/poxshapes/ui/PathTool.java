@@ -178,7 +178,7 @@ final class PathTool {
         hover(mx, my, false);
         if (creative && button == 0) {         // left button removes, like everywhere in the editor
             if (Routes.hot >= 0) remove(Routes.hot);
-            else ed.say(r.points.isEmpty() ? "Right click on the ground: the first point" : "Aim at a point to take it away", TEXT_DIM);
+            else ed.say(r.points.isEmpty() ? LiveEditorScreen.useButton() + " on the ground: the first point" : "Aim at a point to take it away", TEXT_DIM);
             return true;
         }
         if (button != use) return false;
@@ -268,7 +268,7 @@ final class PathTool {
         Routes.begin();
         lifted.clear();
         held = -1;
-        ed.say("New line: click the first point");
+        ed.say("New line: set its first point");
         Sounds.layerDone();
         ed.buildPanel();
     }
@@ -329,8 +329,8 @@ final class PathTool {
         p.label(() -> {
             Route x = Routes.current();
             RouteMaker.Result q = Routes.result();
-            if (x.points.isEmpty()) return "Click the first point on the ground";
-            if (q == null) return "1 point - click the next one";
+            if (x.points.isEmpty()) return "No points yet";
+            if (q == null) return "1 point - set the next one";
             return Math.round(q.length) + " long  \u00b7  " + Ui.num(q.placed) + " blocks";
         }, () -> Routes.result() == null ? TEXT_MUTED : TEXT);
         p.label(() -> {

@@ -133,10 +133,12 @@ public class LibraryScreen extends Screen {
         Blueprint b = n == null ? null : Blueprint.get(n);
         if (b == null) { sideH = 0; return; }
         Library.Meta m = Library.meta(n);
-        addSide(new BlueprintView.Preview(() -> selected, this::edit).tip("Drag to turn, click then scroll to zoom, double click to edit"), 120);
+        addSide(new BlueprintView.Preview(() -> selected, this::edit).tip("Drag to turn, click then scroll to zoom, double click to edit"), Math.max(70, Math.min(120, ph - 190)));
         addSide(new Label(() -> n, () -> WHITE), 9);
         addSide(new Info("Size", () -> b.sizeX + " × " + b.sizeY + " × " + b.sizeZ, () -> TEXT), 9);
         addSide(new Info("Blocks", () -> Ui.num(b.size()) + "  (" + b.palette.length + " types)", () -> TEXT), 9);
+        sideButtons(new Btn("Place it", () -> put(n)).icon(Icon.DOWNLOAD).accent().tipped("Shows the blueprint as guide blocks where you look, in front of you  (or double click its picture)"),
+                new Btn("Edit 3D", this::edit).icon(Icon.CUBE).tipped("Opens the 3D editor"));
         if (!b.extras.isEmpty()) addSide(new Info("Entities / signs", () -> Ui.num(b.extras.size()), () -> TEXT_DIM), 9);
         addSide(new Toggle("Favourite", () -> m.favorite, v -> { m.favorite = v; Library.save(); listAt = 0; }).tip("Favourites come first"), 16);
         addSide(new TextInput(() -> m.folder, v -> { m.folder = v.trim(); Library.save(); listAt = 0; init(); }, 24).labeled("Folder", "none")
@@ -147,9 +149,6 @@ public class LibraryScreen extends Screen {
             Library.save();
             listAt = 0;
         }, 80).labeled("Tags", "e.g. medieval, small").tip("Words to find it with the search, separated by commas"), 16);
-        sideButtons(new Btn("Place here", () -> { ShapeManager.placeBlueprint(n); Stats.toast("Placed " + n); }).icon(Icon.DOWNLOAD).accent()
-                        .tipped("Shows the blueprint as guide blocks where you stand"),
-                new Btn("Edit 3D", this::edit).icon(Icon.CUBE).tipped("Opens the 3D editor"));
         sideButtons(new Btn("Time-lapse", () -> TimelapseScreen.open(this, n)).icon(Icon.PLAY).tipped("Shows how it grows, with a camera ride - only on your screen, also in Survival"));
         if (dev.poxshapes.creative.WorldWriter.creative()) {
             Btn now = new Btn("Build it now", () -> PoxScreen.buildNow(n));
@@ -188,6 +187,13 @@ public class LibraryScreen extends Screen {
         sideH = sy - (py + 24 + 6);
     }
 
+    private void put(String n) {
+        dev.poxshapes.shape.Shape s = ShapeManager.placeBlueprintAhead(n);
+        if (s == null) return;
+        client.setScreen(null);
+        ShapeManager.sayPlaced(s);
+    }
+
     private static String free(String base) {
         List<String> have = Blueprint.names();
         String n = base;
@@ -211,7 +217,7 @@ public class LibraryScreen extends Screen {
     private void export(Blueprint b, boolean lit) {
         try {
             Path dir = PoxScreen.schematicsDir().resolve("PoxShapes");
-            String fn = b.name.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+            String fn = b.name.replaceAll("[^\\p{L}\\p{N}._ -]", "_").trim();
             Path f = dir.resolve(fn + (lit ? ".litematic" : ".schem"));
             String author = client.getSession() != null ? client.getSession().getUsername() : "PoxShapes";
             if (lit) SchematicExport.writeLitematic(b, f, author); else SchematicExport.writeSponge(b, f);
@@ -329,7 +335,7 @@ public class LibraryScreen extends Screen {
             if (col < cols && i >= 0 && i < l.size()) {
                 String n = l.get(i);
                 long now = System.currentTimeMillis();
-                if (n.equals(lastClicked) && now - lastClick < 350) { ShapeManager.placeBlueprint(n); Stats.toast("Placed " + n); close(); return true; }
+                if (n.equals(lastClicked) && now - lastClick < 350) { put(n); return true; }
                 lastClicked = n; lastClick = now;
                 if (!n.equalsIgnoreCase(selected)) { selected = n; sideScroll = 0; buildSide(); }
                 Sounds.click();

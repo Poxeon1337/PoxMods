@@ -16,7 +16,19 @@ import static dev.poxshapes.ui.Theme.*;
  * windows of PoxShapes in a ring around the crosshair.
  */
 public class RadialScreen extends Screen {
-    record Action(String name, Icon icon, BooleanSupplier on, Runnable run, boolean opensScreen) {}
+    record Action(String name, Icon icon, BooleanSupplier on, Runnable run, boolean opensScreen) {
+        /** Short, to stand next to the icon. */
+        String brief() {
+            return switch (name) {
+                case "Show shapes" -> "Shapes";
+                case "Layer mode" -> "Layers";
+                case "Next unfinished layer" -> "Next layer";
+                case "Wrong block check" -> "Check";
+                case "Beam to next problem" -> "Problems";
+                default -> name;
+            };
+        }
+    }
 
     private static List<Action> actions() {
         MinecraftClient mc = MinecraftClient.getInstance();
@@ -80,6 +92,12 @@ public class RadialScreen extends Screen {
             int s = hv ? 30 : 26;
             Ui.box(c, x - s / 2, y - s / 2, s, s, a(hv ? ROW_HOVER : on ? SELECTED : PANEL), a(hv ? ACCENT : on ? ACCENT : PANEL_BORDER));
             Ui.iconIn(c, a.icon(), x - s / 2, y - s / 2, s, s, hv ? 17 : 15, hv || on ? WHITE : TEXT, on || hv ? ACCENT_LIGHT : ACCENT);
+            // its name on the outside: beside it, above or below
+            String label = a.brief();
+            int lw = Ui.width(label), lx = Math.cos(ang) > 0.3 ? x + s / 2 + 4 : Math.cos(ang) < -0.3 ? x - s / 2 - 4 - lw : x - lw / 2;
+            int ly = Math.abs(Math.cos(ang)) > 0.3 ? y - 4 : Math.sin(ang) < 0 ? y - s / 2 - 12 : y + s / 2 + 4;
+            c.fill(lx - 2, ly - 2, lx + lw + 2, ly + 9, a(BG, 0xB0));
+            Ui.text(c, label, lx, ly, hv ? WHITE : TEXT);
         }
         // centre: name of the hovered action
         int bw = 128, bh = 30;

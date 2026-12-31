@@ -1,5 +1,6 @@
 package dev.poxshapes.ui;
 
+import dev.poxshapes.CopyBuild;
 import dev.poxshapes.Settings;
 import dev.poxshapes.ShapeManager;
 import dev.poxshapes.Sounds;
@@ -22,7 +23,7 @@ public class WelcomeScreen extends Screen {
     private static final String[] TITLES = {"Build a shape", "Copy a build", "Show me around"};
     private static final String[] TEXTS = {
             "Circles, domes, roofs, towers. Pick one, set the size, build along the guide.",
-            "Mark two corners of something you built and place it again somewhere else.",
+            "Click two corners of something you built and place it again somewhere else.",
             "A one-minute tour of the menu. You can stop it at any time."};
     private static final String[] BUTTONS = {"Start", "Start", "Take the tour"};
     private static final String[] PICS = {"circle", "house", "castletower"};
@@ -107,8 +108,7 @@ public class WelcomeScreen extends Screen {
             PoxScreen menu = new PoxScreen(null);
             client.setScreen(Settings.addMode == 1 ? new QuickAddScreen(menu) : ShapePickerScreen.place(menu));
         } else if (i == 1) {
-            PoxScreen.openAt(PoxScreen.T_BLUEPRINTS, "Capture a build");
-            client.setScreen(new PoxScreen(null));
+            CopyBuild.start();
         } else {
             PoxScreen.startTour();
             client.setScreen(new PoxScreen(null));

@@ -47,7 +47,7 @@ public final class PoxShapes implements ClientModInitializer {
         NEXT_PROBLEM = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.next_problem", -1, CATEGORY));
         IMPORT_CODE = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.import_code", -1, CATEGORY));
         PLANNER = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.planner", -1, CATEGORY));
-        RADIAL = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.radial", 82, CATEGORY));   // R, hold (Z is often taken by other mods)
+        RADIAL = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.radial", 268, CATEGORY));   // Home, hold (next to Page Up / Down and End; the letters are all taken by other mods)
         PATH_POINT = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.path_point", -1, CATEGORY));
         SURFACE = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.surface", -1, CATEGORY));
         LIGHT = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.light", -1, CATEGORY));
@@ -63,8 +63,12 @@ public final class PoxShapes implements ClientModInitializer {
         dev.poxshapes.creative.WorldWriter.register();
         dev.poxshapes.shape.Blueprint.slanter = Slant::turn;
 
-        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((pl, w, hand, hit) ->
-                Inv.blockMerge(pl, w, hand, hit) ? net.minecraft.util.ActionResult.FAIL : net.minecraft.util.ActionResult.PASS);
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((pl, w, hand, hit) -> {
+            if (Inv.blockMerge(pl, w, hand, hit)) return net.minecraft.util.ActionResult.FAIL;
+            if (w.isClient && pl == MinecraftClient.getInstance().player) Chests.used(w, hit.getBlockPos());
+            return net.minecraft.util.ActionResult.PASS;
+        });
+        ClientTickEvents.START_CLIENT_TICK.register(CopyBuild::tick);
         ClientTickEvents.START_CLIENT_TICK.register(BuildWatch::tick);
         ClientTickEvents.START_CLIENT_TICK.register(PickBlock::tick);
         ClientTickEvents.END_CLIENT_TICK.register(PoxShapes::tick);
@@ -83,7 +87,35 @@ public final class PoxShapes implements ClientModInitializer {
         LOG.info("PoxShapes ready");
     }
 
+    /** The first time in a world: which key opens the menu, and the quick menu does not share its key with another mod. */
+    private static void firstSteps(MinecraftClient mc) {
+        if (mc.player == null || mc.player.age < 60) return;
+        if (!Settings.hinted) {
+            Settings.hinted = true;
+            if (!OPEN.isUnbound()) ShapeManager.tell("PoxShapes: press " + keyName(OPEN) + " to plan circles, domes, roofs or a copy of a build");
+            Storage.saveSettings();
+        }
+        if (!Settings.radialMoved) {
+            Settings.radialMoved = true;
+            // its key was R up to 1.56, which other mods use too (send out a Pokemon, reload the shaders): then only one of them works
+            net.minecraft.client.util.InputUtil.Key home = net.minecraft.client.util.InputUtil.fromKeyCode(268, 0);
+            boolean twice = false, free = true;
+            for (KeyBinding k : mc.options.allKeys) if (k != RADIAL) {
+                twice |= !k.isUnbound() && k.equals(RADIAL);
+                free &= !k.getBoundKeyTranslationKey().equals(home.getTranslationKey());
+            }
+            if (twice && free && RADIAL.getBoundKeyTranslationKey().equals("key.keyboard.r")) {
+                RADIAL.setBoundKey(home);
+                KeyBinding.updateKeysByCode();
+                mc.options.write();
+                ShapeManager.tell("PoxShapes: another mod uses R too, so the quick menu is on the key " + keyName(RADIAL) + " now");
+            }
+            Storage.saveSettings();
+        }
+    }
+
     private static void tick(MinecraftClient mc) {
+        if (!Settings.hinted || !Settings.radialMoved) firstSteps(mc);
         while (OPEN.wasPressed()) {
             if (mc.currentScreen == null) mc.setScreen(new PoxScreen(null));
         }

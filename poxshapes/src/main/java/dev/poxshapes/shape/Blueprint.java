@@ -124,9 +124,18 @@ public final class Blueprint {
         if (slanted(name)) return slantedOf(name);
         Blueprint b = ALL.get(name.toLowerCase(Locale.ROOT));
         if (b == null && dir != null) {
-            try { b = read(locate(name)); if (b != null) ALL.put(name.toLowerCase(Locale.ROOT), b); } catch (Exception ignored) {}
+            try { Path f = locate(name); b = f == null ? null : read(f); if (b != null) ALL.put(name.toLowerCase(Locale.ROOT), b); } catch (Exception ignored) {}
         }
         return b;
+    }
+
+    /** A name nobody has yet: this one, or with a number behind it. */
+    public static String free(String name) {
+        Set<String> have = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        have.addAll(names());
+        String n = name;
+        for (int i = 2; have.contains(n); i++) n = name + " " + i;
+        return n;
     }
 
     public static int version(String name) { return VERSION.getOrDefault(base(name).toLowerCase(Locale.ROOT), 0); }
@@ -149,7 +158,7 @@ public final class Blueprint {
         VERSION.merge(b.name.toLowerCase(Locale.ROOT), 1, Integer::sum);
         if (dir == null) return;
         Files.createDirectories(dir);
-        Path f = locate(b.name);
+        Path f = place(b.name);
         // keep the old version in the history (last 15 versions per blueprint)
         try {
             if (Files.exists(f) && !b.name.startsWith("~")) {     // no history for the live edits (saved very often)
@@ -161,11 +170,18 @@ public final class Blueprint {
             }
         } catch (IOException ignored) {}
         write(b, f);
+        if (!f.equals(file(b.name))) FILES.put(b.name.toLowerCase(Locale.ROOT), f);
     }
 
-    static Path historyDir(String name) {
-        String safe = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_");
-        return dir.resolve(".history").resolve(safe);
+    static Path historyDir(String name) { return dir.resolve(".history").resolve(fileName(name)); }
+
+    /** Name for files that belong to a blueprint (its own file without the ending), different for every blueprint. */
+    public static String fileName(String name) {
+        String safe = safe(name);
+        if (dir == null) return safe;
+        String n = place(name).getFileName().toString().toLowerCase(Locale.ROOT);
+        if (n.endsWith(".pxbp")) n = n.substring(0, n.length() - 5);
+        return n.startsWith(safe + "-") ? n : safe;      // renamed by hand: as before
     }
 
     /** Earlier versions of a blueprint, newest first (file names are save times in ms). */
@@ -225,7 +241,7 @@ public final class Blueprint {
     public static void delete(String name) {
         ALL.remove(name.toLowerCase(Locale.ROOT));
         VERSION.merge(name.toLowerCase(Locale.ROOT), 1, Integer::sum);
-        if (dir != null) try { dev.poxshapes.core.PoxFiles.delete(locate(name)); FILES.remove(name.toLowerCase(Locale.ROOT)); } catch (IOException ignored) {}
+        if (dir != null) try { Path f = locate(name); if (f != null) dev.poxshapes.core.PoxFiles.delete(f); FILES.remove(name.toLowerCase(Locale.ROOT)); } catch (IOException ignored) {}
     }
 
     /** Files whose file name does not follow from the blueprint's name (renamed by hand, made elsewhere): lower-case name -> file. */
@@ -240,13 +256,10 @@ public final class Blueprint {
         Map<String, Path> odd = new HashMap<>();
         try (DirectoryStream<Path> ds = Files.newDirectoryStream(dir, "*.pxbp")) {
             for (Path p : ds) {
-                try (DataInputStream in = new DataInputStream(new InflaterInputStream(new BufferedInputStream(Files.newInputStream(p))))) {
-                    if (in.readInt() != MAGIC) continue;
-                    in.readInt();
-                    String n = in.readUTF();
-                    l.add(n);
-                    if (!p.getFileName().toString().equalsIgnoreCase(file(n).getFileName().toString())) odd.put(n.toLowerCase(Locale.ROOT), p);
-                } catch (Exception ignored) {}
+                String n = nameIn(p);
+                if (n == null) continue;
+                l.add(n);
+                if (!p.getFileName().toString().equalsIgnoreCase(file(n).getFileName().toString())) odd.put(n.toLowerCase(Locale.ROOT), p);
             }
         } catch (IOException ignored) {}
         FILES.keySet().retainAll(odd.keySet());
@@ -254,21 +267,60 @@ public final class Blueprint {
         return l;
     }
 
-    /** The file a blueprint is in: the one that follows from its name, else the one that holds this name. */
+    private record Head(long time, long size, String name) {}
+    private static final Map<Path, Head> HEADS = new ConcurrentHashMap<>();
+
+    /** The name inside a blueprint file, null when there is none to read. Remembered until the file changes. */
+    private static String nameIn(Path p) {
+        try {
+            var a = Files.readAttributes(p, java.nio.file.attribute.BasicFileAttributes.class);
+            Head h = HEADS.get(p);
+            if (h == null || h.time != a.lastModifiedTime().toMillis() || h.size != a.size()) {
+                String n;
+                try (DataInputStream in = new DataInputStream(new InflaterInputStream(new BufferedInputStream(Files.newInputStream(p))))) {
+                    n = in.readInt() == MAGIC && in.readInt() > 0 ? in.readUTF() : null;
+                } catch (Exception e) { n = null; }
+                HEADS.put(p, h = new Head(a.lastModifiedTime().toMillis(), a.size(), n));
+            }
+            return h.name;
+        } catch (IOException e) {
+            HEADS.remove(p);
+            return null;
+        }
+    }
+
+    /**
+     * The file a blueprint is in, or null. Usually the one that follows from its name; different names can ask for the same
+     * file ("T\u00fcr" and "T\u00f6r", every name in letters that are not a-z), so what counts is the name inside the file.
+     */
     private static Path locate(String name) {
         Path f = file(name);
-        if (Files.exists(f)) return f;
+        String in = nameIn(f);
+        if (in != null && in.equalsIgnoreCase(name)) return f;
         String key = name.toLowerCase(Locale.ROOT);
         Path p = FILES.get(key);
         // a missing blueprint may be asked for every frame: look through the folder every few seconds at most
-        if (p == null && System.currentTimeMillis() - scanned > 3000) { scan(); p = FILES.get(key); }
-        return p != null && Files.exists(p) ? p : f;
+        if ((p == null || !Files.exists(p)) && System.currentTimeMillis() - scanned > 3000) { scan(); p = FILES.get(key); }
+        if (p != null && Files.exists(p)) return p;
+        return in != null && !safe(in).equals(safe(name)) ? f : null;       // another file renamed by hand to this name
     }
 
-    static Path file(String name) {
-        String safe = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_");
-        return dir.resolve(safe + ".pxbp");
+    /** The file to save a blueprint in: its own, else one that no other blueprint has. */
+    private static Path place(String name) {
+        Path f = locate(name);
+        if (f != null) return f;
+        f = file(name);
+        if (!Files.exists(f)) return f;
+        scan();                      // it may have come into the folder a moment ago
+        Path p = locate(name);
+        if (p != null) return p;
+        for (int i = 2; Files.exists(f); i++) f = dir.resolve(safe(name) + "-" + i + ".pxbp");
+        return f;
     }
+
+    private static String safe(String name) { return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_"); }
+
+    static Path file(String name) { return dir.resolve(safe(name) + ".pxbp"); }
 
     // ------------------------------------------------------------------ file format
     private static final int MAGIC = 0x50584250; // "PXBP"
@@ -277,15 +329,19 @@ public final class Blueprint {
     public static void write(Blueprint b, Path f) throws IOException {
         Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
         try (DataOutputStream out = new DataOutputStream(new DeflaterOutputStream(new BufferedOutputStream(Files.newOutputStream(tmp))))) {
+            // offsets are 2 bytes each; a few builds reach further (live blocks on both ends of a big server): 4 bytes, version 3
+            boolean far = false;
+            for (int v : b.xyz) if (v != (short) v) { far = true; break; }
             out.writeInt(MAGIC);
-            out.writeInt(2);
+            out.writeInt(far ? 3 : 2);
             out.writeUTF(b.name);
             out.writeInt(b.sizeX); out.writeInt(b.sizeY); out.writeInt(b.sizeZ);
             out.writeInt(b.palette.length);
             for (int i = 0; i < b.palette.length; i++) { out.writeUTF(b.palette[i]); out.writeInt(b.colors[i]); }
             out.writeInt(b.pal.length);
             for (int i = 0; i < b.pal.length; i++) {
-                out.writeShort(b.xyz[3 * i]); out.writeShort(b.xyz[3 * i + 1]); out.writeShort(b.xyz[3 * i + 2]);
+                if (far) { out.writeInt(b.xyz[3 * i]); out.writeInt(b.xyz[3 * i + 1]); out.writeInt(b.xyz[3 * i + 2]); }
+                else { out.writeShort(b.xyz[3 * i]); out.writeShort(b.xyz[3 * i + 1]); out.writeShort(b.xyz[3 * i + 2]); }
                 out.writeShort(b.pal[i]);
             }
             out.writeInt(b.extras.size());
@@ -319,7 +375,8 @@ public final class Blueprint {
             int[] xyz = new int[3 * n];
             short[] pal = new short[n];
             for (int i = 0; i < n; i++) {
-                xyz[3 * i] = in.readShort(); xyz[3 * i + 1] = in.readShort(); xyz[3 * i + 2] = in.readShort();
+                if (ver >= 3) { xyz[3 * i] = in.readInt(); xyz[3 * i + 1] = in.readInt(); xyz[3 * i + 2] = in.readInt(); }
+                else { xyz[3 * i] = in.readShort(); xyz[3 * i + 1] = in.readShort(); xyz[3 * i + 2] = in.readShort(); }
                 pal[i] = in.readShort();
             }
             Blueprint b = new Blueprint(name, palette, colors, xyz, pal, sx, sy, sz);

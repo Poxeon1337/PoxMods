@@ -46,15 +46,40 @@ public final class Voxels {
         // pivot: the origin, or the half-block centre when the shape sits symmetric around -0.5
         double px = Math.abs(minX + maxX) <= 1 ? (minX + maxX) / 2.0 : 0;
         double pz = Math.abs(minZ + maxZ) <= 1 ? (minZ + maxZ) / 2.0 : 0;
+        int[] p = new int[2];
         for (int i = 0; i < size; i++) {
-            double x = x(i) - px, z = z(i) - pz;
-            for (int t = 0; t < turn; t++) { double nx = -z; z = x; x = nx; } // north -> east -> south -> west
-            if (mirrorX) x = -x;
-            if (mirrorZ) z = -z;
-            int nx = (int) Math.floor(x + px + 0.5), nz = (int) Math.floor(z + pz + 0.5);
-            if (tags != null) o.addTagged(nx, y(i), nz, tag(i)); else o.add(nx, y(i), nz);
+            place(x(i), z(i), px, pz, turn, mirrorX, mirrorZ, p);
+            if (tags != null) o.addTagged(p[0], y(i), p[1], tag(i)); else o.add(p[0], y(i), p[1]);
         }
         return o;
+    }
+
+    private static void place(int x0, int z0, double px, double pz, int turn, boolean mirrorX, boolean mirrorZ, int[] out) {
+        double x = x0 - px, z = z0 - pz;
+        for (int t = 0; t < turn; t++) { double nx = -z; z = x; x = nx; } // north -> east -> south -> west
+        if (mirrorX) x = -x;
+        if (mirrorZ) z = -z;
+        out[0] = (int) Math.floor(x + px + 0.5);
+        out[1] = (int) Math.floor(z + pz + 0.5);
+    }
+
+    /**
+     * Single spots of this shape (before it is turned), noted while it stood one way ({@link Shape#facing}), for another way.
+     * Spots the shape does not have any more stay as they are.
+     */
+    public java.util.Set<Long> moved(java.util.Set<Long> spots, int from, int to, int n, int dx, int dy, int dz) {
+        double px = Math.abs(minX + maxX) <= 1 ? (minX + maxX) / 2.0 : 0;
+        double pz = Math.abs(minZ + maxZ) <= 1 ? (minZ + maxZ) / 2.0 : 0;
+        java.util.Set<Long> out = new java.util.HashSet<>(), left = new java.util.HashSet<>(spots);
+        int[] p = new int[2];
+        for (int k = 0; k < Math.max(1, n); k++) for (int i = 0; i < size && !left.isEmpty(); i++) {
+            place(x(i), z(i), px, pz, from & 3, (from & 4) != 0, (from & 8) != 0, p);
+            if (!left.remove(BlueprintModel.pack(p[0] + k * dx, y(i) + k * dy, p[1] + k * dz))) continue;
+            place(x(i), z(i), px, pz, to & 3, (to & 4) != 0, (to & 8) != 0, p);
+            out.add(BlueprintModel.pack(p[0] + k * dx, y(i) + k * dy, p[1] + k * dz));
+        }
+        out.addAll(left);
+        return out;
     }
 
     /** The blocks repeated {@code n} times, each copy moved by (dx, dy, dz). */

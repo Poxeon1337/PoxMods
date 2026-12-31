@@ -127,9 +127,10 @@ public final class Hud {
         p.header("BUILD GUIDE", n == 0 ? "" : (cur + 1) + " / " + n);
         var s = dev.poxshapes.BuildGuide.shape;
         if (s != null) text(p, "shape", s.name, WHITE);
-        line(p, "step", "Step " + (cur + 1), "Y " + dev.poxshapes.BuildGuide.layerOf(cur), ACCENT_LIGHT);
-        line(p, "left", "Left in this step", left + " / " + size, left == 0 ? GOOD : WHITE);
-        float prog = size == 0 ? 1 : (size - left) / (float) size;
+        if (n == 0) text(p, "wait", "One moment...", TEXT_MUTED);
+        else line(p, "step", "Step " + (cur + 1), "Y " + dev.poxshapes.BuildGuide.layerOf(cur), ACCENT_LIGHT);
+        if (n > 0) line(p, "left", "Left in this step", left + " / " + size, left == 0 ? GOOD : WHITE);
+        float prog = size == 0 ? 0 : (size - left) / (float) size;
         p.custom("bar", 6, (cc, x, y, iw) -> {
             Ui.pill(cc, x, y, iw, 4, a(PANEL_LIGHT));
             int fw = Math.round(iw * Math.max(0, Math.min(1, prog)));
@@ -221,6 +222,7 @@ public final class Hud {
                 c.fill(x, y + 12, x + w, y + 13, a(ACCENT));
                 Ui.text(c, adj, x + 5, y + 3, WHITE);
             });
+            if (dev.poxshapes.CopyBuild.active()) dev.poxshapes.core.PoxHud.draw(c, "poxshapes:copy", "Copy a build", () -> dev.poxshapes.CopyBuild.render(c));
             if (dev.poxshapes.BuildGuide.active()) dev.poxshapes.core.PoxHud.draw(c, GUIDE, "Build guide", () -> drawGuide(c));
         }
         Data d = live();
@@ -366,7 +368,7 @@ public final class Hud {
         }
         if (d.toast != null) {
             if (d.hasShape) p.separator();
-            text(p, null, d.toast, GOOD);
+            for (String l : Ui.wrap(d.toast, width() - 14)) text(p, null, l, GOOD);
         }
         return p;
     }
@@ -418,7 +420,7 @@ public final class Hud {
                 Ui.textRight(c, cnt, x + iw, y, TEXT);
             });
         } else {
-            line(p, "left", "Next", Ui.num(layer ? d.layerLeft : left) + (layer ? " in this layer" : " blocks"), WHITE);
+            line(p, "left", "Left", Ui.num(layer ? d.layerLeft : left) + (layer ? " in this layer" : left == 1 ? " block" : " blocks"), WHITE);
         }
         if (d.layerActive && left > 0) {
             String lay = d.layerLo == d.layerHi ? "Layer Y " + d.layerLo : "Layers " + d.layerLo + ".." + d.layerHi;

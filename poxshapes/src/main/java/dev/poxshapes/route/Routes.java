@@ -309,7 +309,12 @@ public final class Routes {
     private static final Map<String, Map<Long, int[]>> grounds = new HashMap<>();
 
     private static Path file(String name) {
-        return Blueprint.dir.resolveSibling("paths").resolve(name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", "_") + ".ground");
+        return Blueprint.dir.resolveSibling("paths").resolve(Blueprint.fileName(name) + ".ground");
+    }
+
+    /** The line has a copy under another name. */
+    public static void copyGround(String from, String to) throws java.io.IOException {
+        if (Blueprint.dir != null && Files.exists(file(from))) Files.copy(file(from), file(to), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
     }
 
     private static Map<Long, int[]> ground(String name) {

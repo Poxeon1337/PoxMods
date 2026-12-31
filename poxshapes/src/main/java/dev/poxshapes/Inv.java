@@ -198,6 +198,21 @@ public final class Inv {
             mc.interactionManager.clickSlot(syncId, handlerId(from), 0, pick, p); // what did not fit goes back
     }
 
+    /** May this block be refilled: always, or only when a guide near the player needs it (setting). */
+    private static boolean mayRefill(ClientPlayerEntity p, Item item) {
+        if (!Settings.autoRefill) return false;
+        if (!Settings.refillGuides) return true;
+        for (dev.poxshapes.shape.Shape s : ShapeManager.shapes) {
+            var rt = s.rt;
+            if (!ShapeManager.shown(s) || rt.total == 0) continue;
+            double x = p.getX(), y = p.getY(), z = p.getZ(), r = 24;
+            if (x < rt.minX - r || x > rt.maxX + r || y < rt.minY - r || y > rt.maxY + r || z < rt.minZ - r || z > rt.maxZ + r) continue;
+            if (rt.paletteBlocks == null || rt.paletteAny) return true;       // built from whatever you like
+            for (Object b : rt.paletteBlocks) if (b instanceof net.minecraft.block.Block q && dev.poxshapes.route.Tools.item(q) == item) return true;
+        }
+        return false;
+    }
+
     static void tick(MinecraftClient mc) {
         ticks++;    // counts() is worked out at most once per tick
         ClientPlayerEntity p = mc.player;
@@ -210,9 +225,9 @@ public final class Inv {
             if (!p.isCreative()) gatherLeftover(mc, p);
             else leftoverSlot = -1;
         }
-        if (Settings.autoRefill && Settings.refillEarly && !handEmpty && !p.isCreative() && mc.currentScreen == null
+        if (Settings.refillEarly && !handEmpty && !p.isCreative() && mc.currentScreen == null
                 && slot == lastSlot && hand.getItem() == lastItem && hand.getCount() < lastCount
-                && hand.getCount() <= EARLY_AT && hand.getItem() instanceof BlockItem) {
+                && hand.getCount() <= EARLY_AT && hand.getItem() instanceof BlockItem && mayRefill(p, hand.getItem())) {
             refillEarly(mc, p, hand, slot);
         }
         if (pendingItem != null) {
@@ -222,8 +237,8 @@ public final class Inv {
                 refill(mc, inv, pendingItem);
                 pendingItem = null;
             }
-        } else if (Settings.autoRefill && !p.isCreative() && mc.currentScreen == null && slot == lastSlot && lastItem != null
-                && handEmpty && lastCount <= 2 && lastItem instanceof BlockItem) {
+        } else if (!p.isCreative() && mc.currentScreen == null && slot == lastSlot && lastItem != null
+                && handEmpty && lastCount <= 2 && lastItem instanceof BlockItem && mayRefill(p, lastItem)) {
             // the stack in the hand was used up: bring the next one of the same block
             if (mergesWhenPlacedOnItself(lastItem) && mc.options.useKey.isPressed()) {
                 pendingItem = lastItem;   // e.g. slabs: no double slab by accident, refill once the key is let go

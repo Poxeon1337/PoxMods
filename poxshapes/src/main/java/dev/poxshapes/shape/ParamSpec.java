@@ -18,6 +18,11 @@ public final class ParamSpec {
     /** Puts this property into a section of the properties list. */
     public ParamSpec in(String section) { this.section = section; return this; }
 
+    /** Finer points most people never touch: they are behind "More". */
+    public boolean rare() {
+        return section == null && switch (label) { case "Radius rounding", "Even mode", "Wall style", "Shells", "Gap between shells" -> true; default -> false; };
+    }
+
     /** The section of a property: the given one, or one worked out from what it is. */
     public String sectionName() {
         if (section != null) return section;

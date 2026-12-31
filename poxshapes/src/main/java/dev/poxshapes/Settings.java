@@ -75,6 +75,11 @@ public final class Settings {
     public static boolean doneBanner = true;
     public static String favTypes = "";           // shape gallery: favourite types (ids)
     public static boolean welcomed;               // the welcome window was shown once
+    public static boolean hinted;                 // the chat said once which key opens the menu
+    public static boolean radialMoved;            // the quick menu left a key it shared with another mod (done once)
+    public static boolean liveSeen;               // the live editor explained its controls once
+    public static boolean liveAllTools;           // live editor: every tool in the bar, not only the first ones
+    public static boolean liveNames = true;       // live editor: names next to the icons
     public static int addMode;                    // "New shape" opens: 0 gallery with pictures, 1 search field
     public static final String[] ADD_MODES = {"Gallery with pictures", "Search field"};
     public static int buildPage;                  // Build page: 0 choose how to build (tiles), 1 build hub
@@ -135,6 +140,7 @@ public final class Settings {
     public static boolean perfMode = false;    // performance mode: fewer blocks, slower scans, no effects
 
     // Materials
+    public static boolean refillGuides = true; // ... only blocks a guide near you needs
     public static boolean autoRefill = true;   // refill the hand when a stack of blocks runs out
     public static boolean refillEarly = true;  // swap the next stack in before the hand runs empty
     public static boolean refillGuard = true;  // no double slab (snow layer, candle ...) right after a refill
@@ -265,6 +271,11 @@ public final class Settings {
         o.addProperty("recentTypes", recentTypes);
         o.addProperty("favTypes", favTypes);
         o.addProperty("welcomed", welcomed);
+        o.addProperty("hinted", hinted);
+        o.addProperty("radialMoved", radialMoved);
+        o.addProperty("liveSeen", liveSeen);
+        o.addProperty("liveAllTools", liveAllTools);
+        o.addProperty("liveNames", liveNames);
         o.addProperty("addMode", addMode);
         o.addProperty("buildPage", buildPage);
         o.addProperty("hudStyle", hudStyle);
@@ -317,6 +328,7 @@ public final class Settings {
         o.addProperty("snapGrid", snapGrid);
         o.addProperty("snapMoves", snapMoves);
         o.addProperty("autoRefill", autoRefill);
+        o.addProperty("refillGuides", refillGuides);
         o.addProperty("refillEarly", refillEarly);
         o.addProperty("refillGuard", refillGuard);
         o.addProperty("chestMemory", chestMemory);
@@ -413,6 +425,11 @@ public final class Settings {
         recentTypes = o.has("recentTypes") ? o.get("recentTypes").getAsString() : recentTypes;
         favTypes = o.has("favTypes") ? o.get("favTypes").getAsString() : favTypes;
         welcomed = b(o, "welcomed", welcomed);
+        hinted = b(o, "hinted", welcomed);
+        radialMoved = b(o, "radialMoved", radialMoved);
+        liveSeen = b(o, "liveSeen", welcomed);
+        liveAllTools = b(o, "liveAllTools", liveAllTools);
+        liveNames = b(o, "liveNames", liveNames);
         addMode = Math.max(0, Math.min(1, i(o, "addMode", addMode)));
         buildPage = Math.max(0, Math.min(1, i(o, "buildPage", buildPage)));
         hudStyle = Math.max(0, Math.min(1, i(o, "hudStyle", hudStyle)));
@@ -464,6 +481,7 @@ public final class Settings {
         perfMode = b(o, "perfMode", perfMode);
         snapGrid = Math.max(1, Math.min(256, i(o, "snapGrid", snapGrid)));
         snapMoves = b(o, "snapMoves", snapMoves);
+        refillGuides = b(o, "refillGuides", o.has("autoRefill") ? false : refillGuides);     // as it was for everyone who had the mod before
         autoRefill = b(o, "autoRefill", autoRefill);
         refillEarly = b(o, "refillEarly", refillEarly);
         refillGuard = b(o, "refillGuard", refillGuard);
@@ -510,10 +528,10 @@ public final class Settings {
     public static void reset(String... keys) {
         if (keys.length == 0) {
             // not settings: what you chose before and that you saw the welcome window
-            boolean w = welcomed;
+            boolean w = welcomed, h = hinted, m = radialMoved, l = liveSeen;
             String fav = favTypes, rec = recentTypes;
             fromJson(DEFAULTS);
-            welcomed = w; favTypes = fav; recentTypes = rec;
+            welcomed = w; hinted = h; radialMoved = m; liveSeen = l; favTypes = fav; recentTypes = rec;
             return;
         }
         JsonObject cur = toJson();

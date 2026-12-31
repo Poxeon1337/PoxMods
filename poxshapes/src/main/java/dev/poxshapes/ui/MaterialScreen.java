@@ -110,7 +110,7 @@ public class MaterialScreen extends Screen {
         try {
             java.nio.file.Path dir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("poxshapes").resolve("lists");
             java.nio.file.Files.createDirectories(dir);
-            String fn = shape.name.replaceAll("[^A-Za-z0-9._ -]", "_").trim();
+            String fn = shape.name.replaceAll("[^\\p{L}\\p{N}._ -]", "_").trim();
             java.nio.file.Path f = dir.resolve((fn.isEmpty() ? "shape" : fn) + ".txt");
             java.nio.file.Files.writeString(f, Materials.shoppingList(shape, visible(), useChests));
             Stats.toast("Saved " + f.getFileName());

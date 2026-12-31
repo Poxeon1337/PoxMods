@@ -106,6 +106,8 @@ public final class Section {
     /** Mini blocks of the ghost layers (layer mode), drawn see-through. */
     public Mesh ghostMesh;
     public boolean ghostEmpty = true;
+    /** Chests, signs, beds ...: blocks with textures of their own, null when there are none. */
+    public java.util.List<dev.poxshapes.render.OwnLook.Drawn> ownMeshes;
 
     /** Mesh state (render thread only). */
     public Mesh mesh;
@@ -199,5 +201,7 @@ public final class Section {
         if (modelMesh != null) { modelMesh.close(); modelMesh = null; }
         if (clearMesh != null) { clearMesh.close(); clearMesh = null; }
         if (ghostMesh != null) { ghostMesh.close(); ghostMesh = null; }
+        dev.poxshapes.render.OwnLook.close(ownMeshes);
+        ownMeshes = null;
     }
 }

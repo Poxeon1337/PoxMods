@@ -171,7 +171,7 @@ public class ShapePickerScreen extends Screen {
         }
         Shape s = ShapeManager.addWhereLooking(t);
         client.setScreen(null);
-        Stats.toast(s.name + " placed  ·  hold " + PoxShapes.keyName(PoxShapes.ADJUST) + ": wheel = size, arrows = move");
+        ShapeManager.sayPlaced(s);
     }
 
     @Override

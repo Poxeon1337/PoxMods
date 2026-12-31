@@ -137,7 +137,7 @@ public final class LayerPlan {
             BufferedImage img = render(s.name, rt.vox, rt.ox, rt.oy, rt.oz, rt.paletteNames, rt.paletteColors, s.color & 0xFFFFFF);
             Path dir = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().toAbsolutePath().getParent().resolve("screenshots").resolve("PoxShapes");
             Files.createDirectories(dir);
-            String base = s.name.replaceAll("[^A-Za-z0-9_\\- ]", "").trim();
+            String base = s.name.replaceAll("[^\\p{L}\\p{N}_\\- ]", "").trim();
             if (base.isEmpty()) base = "shape";
             Path f = dir.resolve(base + " layers.png");
             for (int n = 2; Files.exists(f); n++) f = dir.resolve(base + " layers " + n + ".png");

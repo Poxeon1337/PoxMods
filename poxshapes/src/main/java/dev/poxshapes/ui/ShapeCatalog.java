@@ -75,9 +75,20 @@ final class ShapeCatalog {
         return v.transformed(turn & 3, false, false);
     }
 
+    /** Also show the properties that are rarely needed ({@link ParamSpec#rare}). */
+    static boolean more;
+
+    /** The properties to show: the rare ones at the end, or not at all. */
+    static List<ParamSpec> inOrder(ShapeType t) {
+        List<ParamSpec> l = new ArrayList<>();
+        for (ParamSpec s : t.params) if (!s.rare()) l.add(s);
+        if (more) for (ParamSpec s : t.params) if (s.rare()) l.add(s);
+        return l;
+    }
+
     /** Adds parameter widgets for a type to a panel. */
     static void paramWidgets(Panel p, ShapeType t, Runnable changed) {
-        for (ParamSpec s : t.params) {
+        for (ParamSpec s : inOrder(t)) {
             Widgets.W w;
             switch (s.kind) {
                 case BOOL -> w = new Widgets.Toggle(s.label, () -> get(t, s.key) >= 0.5, v -> { set(t, s.key, v ? 1 : 0); changed.run(); });

@@ -30,9 +30,9 @@ import static dev.poxshapes.ui.Widgets.*;
  * visible on the right. Tabs: Shapes (list & add), Edit (the selected shape), Blueprints, Layers, Settings.
  */
 public class PoxScreen extends Screen {
-    static final int T_SHAPES = 0, T_EDIT = 1, T_BLUEPRINTS = 2, T_LAYERS = 3, T_LIVE = 4, T_PLAN = 5, T_CREATE = 6, T_SETTINGS = 7, T_PATHS = 8;
-    private static final String[] TABS = {"Shapes", "Edit", "Blueprints", "Layers", "Live", "Plan", "Create", "Settings", "Paths"};
-    private static final Icon[] TAB_ICONS = {Icon.LIST, Icon.EDIT, Icon.CUBE, Icon.LAYERS, Icon.PLAY, Icon.MAP, Icon.BOLT, Icon.GEAR, Icon.ROUTE};
+    static final int T_SHAPES = 0, T_EDIT = 1, T_BLUEPRINTS = 2, T_LAYERS = 3, T_LIVE = 4, T_PLAN = 5, T_CREATE = 6, T_SETTINGS = 7, T_PATHS = 8, T_HELP = 9;
+    private static final String[] TABS = {"Shapes", "Edit", "Blueprints", "Layers", "Live", "Plan", "Create", "Settings", "Paths", "Help"};
+    private static final Icon[] TAB_ICONS = {Icon.LIST, Icon.EDIT, Icon.CUBE, Icon.LAYERS, Icon.PLAY, Icon.MAP, Icon.BOLT, Icon.GEAR, Icon.ROUTE, Icon.HELP};
     private static final String[] TAB_TIPS = {
             "All shapes of this world: select, show / hide, add, move and share",
             "Everything about the selected shape: position, size, turn, colour",
@@ -42,24 +42,23 @@ public class PoxScreen extends Screen {
             "Planning: top-down planner, projects with check lists, notes in the world, measurements, zones",
             "Generators: pixel art / map art from pictures, 3D models to blocks, block mixes and gradients, follow the terrain",
             "All options: layer mode, look, wrong blocks, HUD, sounds",
-            "Paths, roads, walls, fences, rivers, bridges, railways and tunnels along a line you draw in the world"};
+            "Paths, roads, walls, fences, rivers, bridges, railways and tunnels along a line you draw in the world",
+            "How do I ...? What the colours mean, all keys"};
     private static int tab = T_SHAPES;
 
-    /** Sidebar entry: group ("" = pinned to the bottom), label, icon, tab (-1 = help), header to jump to, help text. */
+    /** Sidebar entry: group ("" = pinned to the bottom), label, icon, tab, header to jump to, help text. */
     private record Nav(String group, String label, Icon icon, int tab, String jump, String tip) {}
     private static final Nav[] NAVS = {
-            new Nav("BUILD", "Shapes", Icon.LIST, T_SHAPES, null, "All shapes of this world: add, select, show or hide"),
-            new Nav("BUILD", "Edit shape", Icon.EDIT, T_EDIT, null, "The selected shape: size, position, look, extras"),
-            new Nav("BUILD", "Build", Icon.LAYERS, T_LAYERS, null, "How to build it: everything, layer by layer or in small steps"),
-            new Nav("BUILD", "Materials", Icon.CUBE, T_LAYERS, "Materials", "Which blocks the shape needs and what you still have to get"),
-            new Nav("MAKE", "Blueprints", Icon.FOLDER, T_BLUEPRINTS, null, "Saved builds: capture something you built and place it again"),
-            new Nav("MAKE", "Live editor", Icon.BRUSH, T_LIVE, null, "Fly around and draw guide blocks freely, like in creative mode"),
-            new Nav("MAKE", "Paths & walls", Icon.ROUTE, T_PATHS, null, "Paths, roads, walls, rivers, bridges, rails, tunnels: draw a line, see it finished"),
-            new Nav("MAKE", "Generators", Icon.BOLT, T_CREATE, null, "Pixel art, 3D models to blocks, block mixes and palettes, follow the terrain"),
-            new Nav("PLAN", "Planner", Icon.MAP, T_PLAN, null, "Map from above, notes in the world, measurements, zones"),
-            new Nav("PLAN", "Projects", Icon.PIN, T_PLAN, "Projects", "Groups of shapes with notes and a to-do list"),
-            new Nav("", "Settings", Icon.GEAR, T_SETTINGS, null, "The basics first, every option behind \"All settings\""),
-            new Nav("", "Help", Icon.HELP, -1, null, "The welcome window and the short tour again"),
+            new Nav("BUILD", "Shapes", Icon.LIST, T_SHAPES, null, "Add, choose, show or hide shapes"),
+            new Nav("BUILD", "Edit shape", Icon.EDIT, T_EDIT, null, "Size, place, look and blocks"),
+            new Nav("BUILD", "Build", Icon.LAYERS, T_LAYERS, null, "How to build it, what you still need"),
+            new Nav("MAKE", "Blueprints", Icon.FOLDER, T_BLUEPRINTS, null, "Copy a build, place it again"),
+            new Nav("MAKE", "Live editor", Icon.BRUSH, T_LIVE, null, "Fly around, place things freely"),
+            new Nav("MAKE", "Paths & walls", Icon.ROUTE, T_PATHS, null, "Paths, walls, rivers as a line"),
+            new Nav("MAKE", "Generators", Icon.BOLT, T_CREATE, null, "Pixel art, 3D models, mixes"),
+            new Nav("PLAN", "Planner", Icon.MAP, T_PLAN, null, "Map, projects, notes, zones"),
+            new Nav("", "Settings", Icon.GEAR, T_SETTINGS, null, "The basics first, then all of it"),
+            new Nav("", "Help", Icon.HELP, T_HELP, null, "How it works, and all keys"),
     };
     private static int nav = 0;
     private static final int SIDE_W = 100, NAV_H = 14;
@@ -141,16 +140,15 @@ public class PoxScreen extends Screen {
 
     // ------------------------------------------------------------------ tour
     /** Sidebar entries the tour walks through, with what to say about each. */
-    private static final int[] TOUR_NAV = {0, 1, 2, 3, 4, 5, 6, 10};
+    private static final int[] TOUR_NAV = {0, 1, 2, 3, 4, 5, 8};
     private static final String[] TOUR_TEXT = {
             "Every shape of this world is in this list. \"New shape\" adds one where you look.",
-            "The selected shape: size, position, look, extras and progress - as cards, one open at a time.",
-            "Choose how to build: everything at once, layer by layer or in small steps.",
-            "Which blocks the shape needs and what is still missing.",
-            "Capture something you built and place it again, or import a schematic.",
+            "The selected shape: size, position, look, blocks and extras - as cards, one open at a time.",
+            "Choose how to build: everything at once, layer by layer or in small steps. Below it: the blocks you still need.",
+            "Copy something you built with two clicks and place it again, or import a schematic.",
             "Fly around and draw guide blocks freely, like in creative mode.",
             "Paths, walls, rivers, bridges: click points on the ground and see the finished way at once.",
-            "The basics first. Everything else is behind \"All settings\"."};
+            "The basics first. Everything else is behind \"All settings\". Stuck? \"Help\" is right below."};
     /** Step of the tour, -1 = off. */
     private static int tour = -1;
 
@@ -360,7 +358,17 @@ public class PoxScreen extends Screen {
         return b;
     }
 
-    private Label note(String text) { return add(new Label(() -> text, () -> TEXT_MUTED), 9); }
+    /** A remark, on as many lines as it needs. */
+    private void note(String text) { note(text, TEXT_MUTED); }
+
+    private void note(String text, int color) {
+        List<String> l = Ui.wrap(text, cw);
+        for (int i = 0; i < l.size(); i++) {
+            String line = l.get(i);
+            add(new Label(() -> line, () -> color), 9);
+            if (i < l.size() - 1) y -= 3;
+        }
+    }
 
     // setting rows (all save at once)
     private void sw(String label, String tip, BooleanSupplier get, Consumer<Boolean> set) {
@@ -414,6 +422,7 @@ public class PoxScreen extends Screen {
             case T_PLAN -> tabPlan();
             case T_CREATE -> tabCreate(s);
             case T_PATHS -> tabPaths();
+            case T_HELP -> tabHelp();
             default -> tabSettings();
         }
         contentH = y;
@@ -445,7 +454,6 @@ public class PoxScreen extends Screen {
     private void showNav(int i) {
         Nav n = NAVS[i];
         Sounds.click();
-        if (n.tab < 0) { client.setScreen(new WelcomeScreen(this)); return; }
         boolean same = tab == n.tab;
         nav = i;
         tab = n.tab;
@@ -471,14 +479,25 @@ public class PoxScreen extends Screen {
             for (int j = 0; j < i; j++) if (NAVS[j].group.isEmpty()) k++;
             return new int[]{px + 1, py + ph - STATUS_H - 4 - (bottomN - k) * NAV_H, side - 1, NAV_H};
         }
-        int yy = top;
+        // small windows: less room between the groups first, then no group names, so nothing runs into the entries at the bottom
+        int rows = NAVS.length - bottomN, groups = 0;
         String g = null;
+        for (Nav n : NAVS) if (!n.group.isEmpty() && !n.group.equals(g)) { g = n.group; groups++; }
+        int room = py + ph - STATUS_H - 4 - bottomN * NAV_H - top - rows * NAV_H, name = side > 24 ? 11 : 0, space = 6;
+        if (groups * name + (groups - 1) * space > room) space = 1;
+        if (groups * name + (groups - 1) * space > room) { name = 0; space = Math.max(0, Math.min(6, room / Math.max(1, groups - 1))); }
+        navNames = name > 0;
+        int yy = top;
+        g = null;
         for (int j = 0; j <= i; j++) {
-            if (!NAVS[j].group.equals(g)) { g = NAVS[j].group; yy += j == 0 ? 0 : 6; if (side > 24) yy += 11; }
+            if (!NAVS[j].group.equals(g)) { g = NAVS[j].group; yy += (j == 0 ? 0 : space) + name; }
             if (j < i) yy += NAV_H;
         }
         return new int[]{px + 1, yy, side - 1, NAV_H};
     }
+
+    /** The names of the groups are shown (there is room for them). */
+    private boolean navNames;
 
     /** Opens the settings tab at a section. */
     private void openSettings(String section) {
@@ -630,7 +649,7 @@ public class PoxScreen extends Screen {
             add(new Info("Shapes", () -> {
                 int t = 0, pl = 0;
                 for (Shape sh : pr.shapes()) { t += sh.rt.total; pl += sh.rt.placed(); }
-                return pr.shapes().size() + (pr.shapes().size() == 1 ? " shape" : " shapes") + "  \u00b7  " + (t == 0 ? "-" : Math.round(100.0 * pl / t) + "% placed");
+                return pr.shapes().size() + (pr.shapes().size() == 1 ? " shape" : " shapes") + "  \u00b7  " + (t == 0 ? "-" : (int) (100.0 * pl / t) + "% placed");
             }, () -> TEXT), 9);
             for (Plan.Item it : new ArrayList<>(pr.checklist))
                 add(new Toggle(it.text, () -> it.done, v -> { it.done = v; Plan.changed(); }).tip("Click to tick off"), ROW);
@@ -1231,36 +1250,25 @@ public class PoxScreen extends Screen {
                 // size right away, so you see what a change does
                 add(new Info("Size", () -> sizeText(s), () -> s.rt.error != null ? CONFLICT : farAway(s) ? CONFLICT : ACCENT_LIGHT)
                         .tip("Width x height x depth, blocks and stacks of 64. Orange: bigger than your render distance"), 9);
-                // many properties: in sections that fold away (rarely used ones start folded)
-                boolean sectioned = s.type.params.size() > 6;
-                java.util.LinkedHashMap<String, List<ParamSpec>> groups = new java.util.LinkedHashMap<>();
-                for (ParamSpec p : s.type.params) groups.computeIfAbsent(sectioned ? p.sectionName() : "", k -> new ArrayList<>()).add(p);
-                if (groups.size() == 1) sectioned = false;
-                // Size first, then the order the type gives its sections, else the order of the properties
-                List<String> order = new ArrayList<>(groups.keySet());
-                final var byName = groups;
-                order.sort(java.util.Comparator.comparingInt(k -> k.equals("Size") ? -1 : byName.get(k).get(0).sectionOrder));
-                java.util.LinkedHashMap<String, List<ParamSpec>> sorted = new java.util.LinkedHashMap<>();
-                for (String k : order) sorted.put(k, byName.get(k));
-                groups = sorted;
-                for (var g : groups.entrySet()) {
-                    if (sectioned && !fold("prop:" + s.type.id + ":" + g.getKey(), g.getKey(),
-                            !(g.getKey().equals("Blocks") || g.getKey().contains("blocks")) || groups.size() <= 2)) continue;
-                    for (ParamSpec p : g.getValue()) {
-                        W w;
-                        switch (p.kind) {
-                            case BOOL -> w = new Toggle(p.label, () -> s.get(p.key) >= 0.5, v -> { s.set(p.key, v ? 1 : 0); ShapeManager.changed(s, true); });
-                            case ENUM -> w = new Dropdown(p.label, () -> p.options, () -> (int) s.get(p.key), i -> { s.set(p.key, i); ShapeManager.changed(s, true); });
-                            default -> w = new Num(p.label, () -> s.get(p.key), v -> {
-                                double old = s.get(p.key);
-                                s.set(p.key, v);
-                                if (s.get(p.key) != old) ShapeManager.changed(s, true);
-                            }, p.step, p.kind == ParamSpec.Kind.INT);
-                        }
-                        w.tip(p.hint);
-                        add(w, ROW);
+                // what most people want first, the rarely used ones behind "More"
+                List<ParamSpec> main = new ArrayList<>(), rare = new ArrayList<>();
+                for (ParamSpec p : s.type.params) (p.rare() ? rare : main).add(p);
+                if (main.size() <= 8) for (ParamSpec p : main) paramRow(s, p);
+                else {
+                    // many properties: in sections that fold away. Size first, then the order the type gives its sections
+                    java.util.LinkedHashMap<String, List<ParamSpec>> groups = new java.util.LinkedHashMap<>();
+                    for (ParamSpec p : main) groups.computeIfAbsent(p.sectionName(), k -> new ArrayList<>()).add(p);
+                    List<String> order = new ArrayList<>(groups.keySet());
+                    order.sort(java.util.Comparator.comparingInt(k -> k.equals("Size") ? -1 : groups.get(k).get(0).sectionOrder));
+                    int shown = 0;
+                    for (String g : order) {
+                        List<ParamSpec> l = groups.get(g);
+                        if (!fold("prop:" + s.type.id + ":" + g, g, shown == 0 || shown + l.size() <= 7 || changed(s, l))) { shown = Math.max(shown, 1); continue; }
+                        shown += l.size();
+                        for (ParamSpec p : l) paramRow(s, p);
                     }
                 }
+                if (!rare.isEmpty() && fold("prop:more", "More (" + rare.size() + ")", changed(s, rare))) for (ParamSpec p : rare) paramRow(s, p);
                 buttons(btn("Reset", Icon.RESET, "Back to the default values of this type", () -> { s.resetParams(); ShapeManager.changed(s, true); }),
                         btn("Copy", Icon.COPY, "Remembers all properties and extras of this shape  [" + PoxShapes.keyName(PoxShapes.COPY_PROPS) + "]",
                                 () -> ShapeManager.copyProps(s)),
@@ -1389,7 +1397,7 @@ public class PoxScreen extends Screen {
             add(new Info("Size", () -> s.rt.generating ? "..." : s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ
                     + "   " + Ui.num(s.rt.total) + " blocks", () -> s.rt.error != null ? CONFLICT : TEXT), 9);
             add(new Info("Placed", () -> Ui.num(s.rt.placed()) + " of " + Ui.num(s.rt.total)
-                    + (s.rt.total > 0 ? "  (" + Math.round(100.0 * s.rt.placed() / s.rt.total) + "%)" : ""),
+                    + (s.rt.total > 0 ? "  (" + (int) (100.0 * s.rt.placed() / s.rt.total) + "%)" : ""),
                     () -> s.rt.total > 0 && s.rt.placed() >= s.rt.total ? GOOD : TEXT), 9);
             add(new Info("Wrong blocks", () -> s == Stats.shape && Stats.wrong >= 0 ? (Stats.wrong == 0 ? "none" : Ui.num(Stats.wrong))
                     : !Settings.checkWrong ? "check is off (Settings)" : "-",
@@ -1441,6 +1449,28 @@ public class PoxScreen extends Screen {
                         .confirm("Delete shape?", "The selected shape will be removed from this world.", "Delete");
         if (cr) pin(new int[]{10, 9, 3, 3, 3}, now.accent(), move, turn, copy, del);
         else pin(new int[]{3, 2, 2, 2}, move.accent(), turn, copy, del);
+    }
+
+    /** One property of a shape. */
+    private void paramRow(Shape s, ParamSpec p) {
+        W w;
+        switch (p.kind) {
+            case BOOL -> w = new Toggle(p.label, () -> s.get(p.key) >= 0.5, v -> { s.set(p.key, v ? 1 : 0); ShapeManager.changed(s, true); });
+            case ENUM -> w = new Dropdown(p.label, () -> p.options, () -> (int) s.get(p.key), i -> { s.set(p.key, i); ShapeManager.changed(s, true); });
+            default -> w = new Num(p.label, () -> s.get(p.key), v -> {
+                double old = s.get(p.key);
+                s.set(p.key, v);
+                if (s.get(p.key) != old) ShapeManager.changed(s, true);
+            }, p.step, p.kind == ParamSpec.Kind.INT);
+        }
+        w.tip(p.hint);
+        add(w, ROW);
+    }
+
+    /** One of these properties is not what the type starts with. */
+    private static boolean changed(Shape s, List<ParamSpec> l) {
+        for (ParamSpec p : l) if (Math.abs(s.get(p.key) - p.def) > 1e-6) return true;
+        return false;
     }
 
     /** Creative: how the shape is set as real blocks. */
@@ -1577,10 +1607,13 @@ public class PoxScreen extends Screen {
         @Override public void render(DrawContext c, int mx, int my, boolean hover) {
             boolean o = open.getAsBoolean();
             Ui.icon(c, o ? Icon.ARROW_DOWN : Icon.ARROW_RIGHT, x, y + 1, 9, hover ? WHITE : TEXT_DIM, hover ? WHITE : TEXT_DIM);
-            Ui.text(c, title.toUpperCase(Locale.ROOT), x + 12, y + 2, hover ? TEXT : TEXT_MUTED);
-            c.fill(x + 12 + Ui.width(title.toUpperCase(Locale.ROOT)) + 4, y + 6, x + w, y + 7, 0xFF000000 | PANEL_BORDER);
+            boolean ask = title.startsWith("...");       // a question on the help page, written like one
+            String t = ask ? title : title.toUpperCase(Locale.ROOT);
+            Ui.text(c, t, x + 12, y + 2, hover ? WHITE : ask ? TEXT : TEXT_MUTED);
+            if (!ask) c.fill(x + 12 + Ui.width(t) + 4, y + 6, x + w, y + 7, 0xFF000000 | PANEL_BORDER);
         }
         @Override public boolean click(double mx, double my, int b) { toggle.run(); return true; }
+        FoldHeader quiet() { tip = null; return this; }
         { tip = "Click to open or fold away"; }
     }
 
@@ -1588,7 +1621,7 @@ public class PoxScreen extends Screen {
         if (s.rt.generating && s.rt.total == 0) return "...";
         if (s.rt.error != null) return s.rt.error;
         int n = s.rt.total;
-        return s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ + "  ·  " + Ui.num(n) + " blocks  ·  " + Ui.num((n + 63) / 64) + " stacks";
+        return s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ + "  ·  " + Ui.num(n) + " blocks" + (n < 64 ? "" : "  ·  " + Ui.num((n + 63) / 64) + " stacks");
     }
 
     /** The shape is wider than the render distance: part of it cannot be seen from one spot. */
@@ -1912,7 +1945,7 @@ public class PoxScreen extends Screen {
                 : ShapeType.ALL.get(Math.min(addTypeIndex, ShapeType.ALL.size() - 1)).description, () -> TEXT_MUTED), 9);
         buttons(btn("Add at my position", Icon.PLUS, "Adds the shape where you stand and opens it in the Edit tab", () -> {
             String[] bps = bpNames();
-            if (addBlueprint >= 0 && addBlueprint < bps.length) ShapeManager.placeBlueprint(bps[addBlueprint]);
+            if (addBlueprint >= 0 && addBlueprint < bps.length) ShapeManager.placeBlueprintAhead(bps[addBlueprint]);
             else if (presetIndex() >= 0) ShapeManager.addPreset(presetIndex());
             else ShapeManager.add(ShapeType.ALL.get(addTypeIndex));
             tab = T_EDIT;
@@ -1923,28 +1956,32 @@ public class PoxScreen extends Screen {
     // ------------------------------------------------------------------ tab: blueprints
     private void tabBlueprints(Shape s) {
         header("Saved blueprints (" + bpNames().length + ")");
-        buttons(btn("Open library...", Icon.FOLDER, "All blueprints with pictures, search, folders, tags, favourites, export and older versions",
-                () -> client.setScreen(new LibraryScreen(this))).accent(),
-                btn("Open folder", Icon.FOLDER, "Opens the folder with your blueprint files (config/poxshapes/blueprints): copy files in, they show up here", PoxScreen::openBlueprintFolder));
+        Btn copy = btn("Copy a build...", Icon.SELECT, "Click two opposite corners of something that stands in the world: it becomes a blueprint you can place again", CopyBuild::start);
+        copy.enabled(() -> client != null && client.world != null);
+        buttons(bpNames().length == 0 ? copy.accent() : copy,
+                btn("Library...", Icon.LIST, "All blueprints with pictures, search, folders, tags, favourites, export and older versions",
+                        () -> client.setScreen(new LibraryScreen(this))),
+                btn("Folder", Icon.FOLDER, "Opens the folder with your blueprint files (config/poxshapes/blueprints): copy files in, they show up here", PoxScreen::openBlueprintFolder));
         if (bpNames().length == 0) {
-            note("None yet - capture a build or import a schematic below.");
+            note("None yet. Copy something you built, or import a schematic below.");
         } else {
             add(new Dropdown("Blueprint", PoxScreen::bpNames, () -> Math.min(blueprintIndex, bpNames().length - 1), i -> blueprintIndex = i)
                     .tip("Your saved blueprints (files in config/poxshapes/blueprints)"), ROW);
-            add(new BlueprintView.Preview(() -> { String[] n = bpNames(); return n.length == 0 ? null : n[Math.min(blueprintIndex, n.length - 1)]; },
-                    this::openEditor).tip("Drag to turn, click then scroll to zoom, double click to edit"), 150);
-            buttons(btn("Place here", Icon.DOWNLOAD, "Shows the blueprint as cubes where you stand (bottom centre = your feet)", () -> {
+            buttons(btn("Place it", Icon.DOWNLOAD, "Shows the blueprint as cubes where you look, in front of you", () -> {
                         String[] n = bpNames();
                         if (n.length == 0) return;
-                        ShapeManager.placeBlueprint(n[Math.min(blueprintIndex, n.length - 1)]);
-                        tab = T_EDIT;
-                        rebuild();
+                        Shape p = ShapeManager.placeBlueprintAhead(n[Math.min(blueprintIndex, n.length - 1)]);
+                        if (p == null) return;
+                        close();
+                        ShapeManager.sayPlaced(p);
                     }).accent(),
                     btn("Edit in 3D", Icon.CUBE, "Opens the editor: add, delete, move and repaint blocks", this::openEditor),
                     btn("Time-lapse", Icon.PLAY, "Shows how it grows, with a camera ride - only on your screen, also in Survival", () -> {
                         String[] n = bpNames();
                         if (n.length > 0) TimelapseScreen.open(this, n[Math.min(blueprintIndex, n.length - 1)]);
                     }));
+            add(new BlueprintView.Preview(() -> { String[] n = bpNames(); return n.length == 0 ? null : n[Math.min(blueprintIndex, n.length - 1)]; },
+                    this::openEditor).tip("Drag to turn, click then scroll to zoom, double click to edit"), Math.max(90, Math.min(150, ch - 70)));
             if (WorldWriter.creative()) buttons(btn("Build it now", Icon.BOLT, "Creative: sets the blueprint with real blocks, on the block you looked at (else where you stand)", () -> {
                         String[] n = bpNames();
                         if (n.length > 0) buildNow(n[Math.min(blueprintIndex, n.length - 1)]);
@@ -1971,8 +2008,8 @@ public class PoxScreen extends Screen {
             }).confirm("Delete blueprint?", "The blueprint file is deleted. Shapes using it stop showing.", "Delete"));
         }
 
-        header("Capture a build");
-        note("Mark two corners, give it a name, capture.");
+        if (!fold("bp:marks", "Area between the marks A and B", false)) { importPart(); return; }
+        note("Look at a block and click Mark A, at the opposite corner Mark B (or give both a key).");
         Btn ma = new Btn(() -> ShapeManager.markLabel(true), () -> ShapeManager.mark(true));
         ma.tip("Look at one corner of the build and click  [" + PoxShapes.keyName(PoxShapes.MARK_A) + "]");
         Btn mb = new Btn(() -> ShapeManager.markLabel(false), () -> ShapeManager.mark(false));
@@ -1992,7 +2029,11 @@ public class PoxScreen extends Screen {
             if (Analysis.start()) client.setScreen(new AnalyzeScreen(this));
         }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null && !Analysis.running));
 
-        header("Import from other mods");
+        importPart();
+    }
+
+    private void importPart() {
+        header("Import a schematic");
         note("Litematica .litematic, WorldEdit .schem, structure .nbt");
         String[] files = importFiles();
         if (files.length == 0) {
@@ -2032,11 +2073,8 @@ public class PoxScreen extends Screen {
     // ------------------------------------------------------------------ tab: live editor
     private void tabLive() {
         header("Live 3D editor");
-        note("Fly through the world with a free camera. Place shapes");
-        note("and blueprints, add single guide blocks or mark spots");
-        note("that must stay empty (a block there shows red).");
-        note("In Creative the same tools also change the real world");
-        note("(switch Plan / World at the top of the editor).");
+        note("Fly through the world with a free camera and place shapes, blueprints and single guide blocks. You see where they go before you click.");
+        if (WorldWriter.creative()) note("In Creative the same tools also change the real world: Plan / World at the top of the editor.");
         buttons(btn("Open live editor", Icon.PLAY, "Starts the free camera with the editor menu  [" + PoxShapes.keyName(PoxShapes.LIVE) + "]", this::openLive)
                 .accent().enabled(() -> client != null && client.world != null));
 
@@ -2377,7 +2415,7 @@ public class PoxScreen extends Screen {
         materialsPart(s);
     }
 
-    /** Materials of the selected shape (the sidebar's "Materials" jumps here). */
+    /** Materials of the selected shape (the "Materials" button jumps here). */
     private void materialsPart(Shape s) {
         if (s.rt.palette == null) {
             header("Materials");
@@ -2539,9 +2577,11 @@ public class PoxScreen extends Screen {
             add(new Num("Surface size", () -> Settings.surfaceSize, v -> { Settings.surfaceSize = (int) Math.max(1, Math.min(Surface.MAX_SIZE, Math.round(v))); ShapeManager.markDirty(); }, 2, true)
                     .tip("Side length of the area (1 - 64)"), ROW);
         }
-        section("Materials & chests", "autoRefill", "refillEarly", "refillGuard", "chestMemory", "chestHighlight");
+        section("Materials & chests", "autoRefill", "refillGuides", "refillEarly", "refillGuard", "chestMemory", "chestHighlight");
         sw("Refill the hand", "When a stack of blocks in your hand runs out, the next one of the same block is taken from the inventory",
                 () -> Settings.autoRefill, v -> Settings.autoRefill = v);
+        sw("Refill only for guides", "Only blocks that a guide near you needs are refilled. Off: every block you build with",
+                () -> Settings.refillGuides, v -> Settings.refillGuides = v);
         sw("Refill early", "While you place blocks and only 4 are left in the hand, a fuller stack of the same block is swapped in from the inventory, so the hand never runs empty (no double slab when clicking fast)",
                 () -> Settings.refillEarly, v -> Settings.refillEarly = v);
         sw("No double slabs after refill", "Right after a refill of slabs, snow layers, candles ...: a click that would put the new one onto the last one (double slab) does nothing for 1.5 seconds",
@@ -2737,7 +2777,7 @@ public class PoxScreen extends Screen {
         sw("Ask before deleting", "Shows a \"Sure?\" popup before shapes, presets or blueprints are deleted", () -> Settings.confirmDanger, v -> Settings.confirmDanger = v);
         gap(2);
         buttons(btn("All settings", Icon.SLIDERS, "Every setting, in groups, with a search field", () -> { settingsAll = true; SCROLL[T_SETTINGS] = 0; rebuild(); }),
-                btn("Keys", Icon.KEYBOARD, "The keys of PoxShapes", () -> { settingsAll = true; openSettings("Keys"); }));
+                btn("Keys", Icon.KEYBOARD, "The keys of PoxShapes", () -> { tab = T_HELP; pendingJump = "Keys"; Sounds.click(); rebuild(); }));
         profilesPart();
     }
 
@@ -2769,6 +2809,55 @@ public class PoxScreen extends Screen {
             }
         }
         endSection();
+    }
+
+    // ------------------------------------------------------------------ tab: help
+    private void tabHelp() {
+        buttons(btn("Welcome window", Icon.CUBE, "Three ways to start", () -> client.setScreen(new WelcomeScreen(this))),
+                btn("Short tour", Icon.PLAY, "Walks through the menu, one minute", () -> { startTour(); rebuild(); }));
+        header("How do I ...");
+        String adj = PoxShapes.keyName(PoxShapes.ADJUST);
+        answer("build a circle, dome or roof?", "Shapes > New shape, then click a picture. The shape appears where you look. Hold " + adj
+                + ": the mouse wheel changes its size, the arrow keys move it.", "New shape...", Icon.PLUS, this::newShape);
+        answer("copy something I built?", "Blueprints > Copy a build. Click one corner at the bottom and the opposite one at the top, give it a name. "
+                + "After that you can place it as often as you like.", "Copy a build...", Icon.SELECT, CopyBuild::start);
+        answer("place a blueprint exactly?", "Blueprints > Place it puts it in front of you; hold " + adj + " and use the arrow keys to move it. "
+                + "In the live editor (tool Blueprint) you see it before you click.", "Live editor...", Icon.BRUSH, this::openLive);
+        answer("see only one layer?", "Build > Layer by layer. " + PoxShapes.keyName(PoxShapes.LAYER_UP) + " and " + PoxShapes.keyName(PoxShapes.LAYER_DOWN) + " go up and down.", null, null, null);
+        answer("use a file from the internet?", "Put .litematic, .schem or .nbt files into .minecraft/schematics, then Blueprints > Import a schematic. "
+                + ".pxbp files go into the blueprint folder.", null, null, null);
+        answer("hide the guides for a while?", "Shapes > Show shapes, or the eye in the quick menu.", null, null, null);
+        answer("take something back?", "Ctrl+Z, in this menu and in the live editor.", null, null, null);
+        header("What the colours mean");
+        add(new Info("Blue cubes", () -> "blocks to place", () -> ACCENT_LIGHT), 9);
+        add(new Info("Red", () -> "wrong block, or it has to go", () -> DANGER), 9);
+        add(new Info("Orange", () -> "right block, turned wrong", () -> CONFLICT), 9);
+        add(new Info("White frame", () -> "two shapes share this block", () -> WHITE), 9);
+        header("Keys");
+        record K(String label, net.minecraft.client.option.KeyBinding key) {}
+        List<K> all = List.of(new K("This menu", PoxShapes.OPEN), new K("Quick menu (hold)", PoxShapes.RADIAL), new K("Size and move (hold)", PoxShapes.ADJUST),
+                new K("Layer or step up", PoxShapes.LAYER_UP), new K("Layer or step down", PoxShapes.LAYER_DOWN), new K("Next unfinished layer", PoxShapes.LAYER_NEXT),
+                new K("Live editor", PoxShapes.LIVE), new K("Show / hide shapes", PoxShapes.TOGGLE), new K("Layer mode on / off", PoxShapes.LAYER_TOGGLE),
+                new K("Material list", PoxShapes.MATERIALS), new K("Beam to the next problem", PoxShapes.NEXT_PROBLEM), new K("Focus on one block", PoxShapes.FOCUS),
+                new K("Wrong block check", PoxShapes.CHECK_TOGGLE), new K("Top-down planner", PoxShapes.PLANNER), new K("Surface guide", PoxShapes.SURFACE),
+                new K("Path point", PoxShapes.PATH_POINT), new K("Light levels", PoxShapes.LIGHT), new K("Mark A", PoxShapes.MARK_A), new K("Mark B", PoxShapes.MARK_B),
+                new K("Copy properties", PoxShapes.COPY_PROPS), new K("Paste properties", PoxShapes.PASTE_PROPS), new K("Guide: next step", PoxShapes.STEP_NEXT),
+                new K("Guide: step back", PoxShapes.STEP_PREV), new K("Take a code from the chat", PoxShapes.IMPORT_CODE), new K("Time-lapse", PoxShapes.TIMELAPSE),
+                new K("Creative: build it now", PoxShapes.PLACE_REAL), new K("Creative: undo it", PoxShapes.UNDO_REAL));
+        for (K k : all) if (!k.key.isUnbound()) add(new Info(k.label, () -> PoxShapes.keyName(k.key), () -> ACCENT_LIGHT), 9);
+        add(new Info("Pick a guide block", () -> "Middle mouse", () -> ACCENT_LIGHT), 9);
+        buttons(btn("Change keys...", Icon.KEYBOARD, "Minecraft's list of all keys (PoxShapes has its own part in it)",
+                () -> client.setScreen(new net.minecraft.client.gui.screen.option.KeybindsScreen(this, client.options))));
+        if (fold("help:unbound", "Without a key", false)) for (K k : all) if (k.key.isUnbound()) add(new Info(k.label, () -> "not set", () -> TEXT_MUTED), 9);
+    }
+
+    /** A question that opens its answer, with a button that goes there. */
+    private void answer(String question, String text, String button, Icon icon, Runnable go) {
+        boolean open = fold("help:" + question, "... " + question, false);
+        if (widgets.get(widgets.size() - 1) instanceof FoldHeader f) f.quiet();
+        if (!open) return;
+        note(text, TEXT);
+        if (button != null) buttons(btn(button, icon, null, go).accent());
     }
 
     private void keyInfo(String label, String key) {
@@ -2835,7 +2924,7 @@ public class PoxScreen extends Screen {
             int done = 0;
             for (int[] r : d) if (r[2] == 0) done++;
             Ui.textRight(c, done + " of " + d.length + " layers", x + w - 6, y + 5, TEXT_DIM);
-            Ui.textRight(c, Math.round(100f * placed / total) + "%", x + w - 6, y + 15, placed >= total ? GOOD : ACCENT_LIGHT);
+            Ui.textRight(c, (int) (100.0 * placed / total) + "%", x + w - 6, y + 15, placed >= total ? GOOD : ACCENT_LIGHT);
             int bw = w - 12;
             c.fill(x + 6, y + h - 9, x + 6 + bw, y + h - 5, a(PANEL_LIGHT));
             int fw = Math.round(bw * Math.min(1f, placed / (float) total));
@@ -3026,7 +3115,7 @@ public class PoxScreen extends Screen {
             int[] nr = navRect(i);
             if (!n.group.isEmpty() && !n.group.equals(grp)) {
                 grp = n.group;
-                if (side > 24) Ui.text(c, grp, nr[0] + 7, nr[1] - 10, TEXT_MUTED);
+                if (navNames) Ui.text(c, grp, nr[0] + 7, nr[1] - 10, TEXT_MUTED);
                 else if (i > 0) c.fill(nr[0] + 4, nr[1] - 4, nr[0] + nr[2] - 4, nr[1] - 3, a(PANEL_BORDER));
             }
             boolean hv = !overlayHover && fmx >= nr[0] && fmx < nr[0] + nr[2] && fmy >= nr[1] && fmy < nr[1] + nr[3];
@@ -3212,7 +3301,7 @@ public class PoxScreen extends Screen {
             if (key == 86) { ShapeManager.pasteFromClipboard(); Sounds.click(); rebuild(); return true; }                 // Ctrl+V
         }
         if (PoxShapes.OPEN.matchesKey(key, scan)) { close(); return true; }
-        if (key >= 49 && key < 49 + TABS.length && mods == 0) { showTab(key - 49); return true; }                         // 1-8
+        if (key >= 49 && key < 58 && mods == 0) { showTab(key - 49); return true; }                         // 1-9
         if (key == 258) { // tab key cycles tabs
             showTab(Math.floorMod(tab + (Screen.hasShiftDown() ? -1 : 1), TABS.length));
             return true;

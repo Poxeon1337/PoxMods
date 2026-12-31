@@ -3,6 +3,7 @@ package dev.poxshapes.ui;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.poxshapes.render.BlockStates;
 import dev.poxshapes.render.Mesh;
+import dev.poxshapes.render.OwnLook;
 import dev.poxshapes.shape.Blueprint;
 import dev.poxshapes.shape.BlueprintModel;
 import net.minecraft.block.BlockState;
@@ -58,6 +59,8 @@ public final class BlueprintView implements AutoCloseable {
 
     /** Per 16^3 chunk: textured blocks, coloured cubes, see-through blocks (glass, ice ...). */
     private final HashMap<Long, Mesh[]> chunks = new HashMap<>();
+    /** Chests, signs, beds ... of the chunks: they have textures of their own. */
+    private final HashMap<Long, List<OwnLook.Drawn>> own = new HashMap<>();
     private final Mesh overlay = new Mesh(), selMesh = new Mesh();
     private boolean selEmpty = true;
     private int selBuiltSel = -1, selBuiltVer = -1;
@@ -167,8 +170,9 @@ public final class BlueprintView implements AutoCloseable {
                 RenderSystem.enableCull();      // only the sides facing the viewer, like in the world
                 RenderSystem.disableBlend();
                 for (Mesh[] m : chunks.values()) if (m[0] != null) m[0].draw(mv, proj, cut);
-                RenderSystem.enableBlend();
                 RenderSystem.disableCull();
+                for (List<OwnLook.Drawn> l : own.values()) for (OwnLook.Drawn d : l) OwnLook.draw(d, mv, proj, cut);
+                RenderSystem.enableBlend();
                 mc.gameRenderer.getLightmapTextureManager().disable();
             }
             ShaderProgram pc = GameRenderer.getPositionColorProgram();
@@ -248,6 +252,13 @@ public final class BlueprintView implements AutoCloseable {
         mc.gameRenderer.getLightmapTextureManager().disable();
     }
 
+    private void closeAll() {
+        for (Mesh[] m : chunks.values()) close(m);
+        chunks.clear();
+        for (List<OwnLook.Drawn> l : own.values()) OwnLook.close(l);
+        own.clear();
+    }
+
     private static void close(Mesh[] m) { for (Mesh q : m) if (q != null) q.close(); }
 
     private void compass(DrawContext c, String s, double px, double py, double pz, int x, int y, int w, int h) {
@@ -269,8 +280,7 @@ public final class BlueprintView implements AutoCloseable {
         String fk = filter();
         if (!fk.equals(filterKey)) {
             filterKey = fk;
-            for (Mesh[] m : chunks.values()) close(m);
-            chunks.clear();
+            closeAll();
             model.allDirty();
         }
         if (model.dirtyChunks.isEmpty()) return;
@@ -294,6 +304,7 @@ public final class BlueprintView implements AutoCloseable {
     private void buildChunk(long ck, ArrayList<Long> list) {
         Mesh[] old = chunks.remove(ck);
         if (old != null) close(old);
+        OwnLook.close(own.remove(ck));
         if (list == null || list.isEmpty()) return;
         MinecraftClient mc = MinecraftClient.getInstance();
         Direction[] dirs = Direction.values();
@@ -301,7 +312,8 @@ public final class BlueprintView implements AutoCloseable {
         int n = list.size();
         try (BufferAllocator ta = new BufferAllocator(Math.min(n, 4096) * 6 * 4 * 32 + 8192);
              BufferAllocator ca = new BufferAllocator(Math.min(n, 4096) * 6 * 4 * 16 + 1024);
-             BufferAllocator ga = new BufferAllocator(8192)) {      // grows on its own when needed
+             BufferAllocator ga = new BufferAllocator(8192);      // grows on its own when needed
+             OwnLook.Batch oa = new OwnLook.Batch()) {
             BufferBuilder tb = new BufferBuilder(ta, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
             BufferBuilder cb = new BufferBuilder(ca, Mesh.quads(), VertexFormats.POSITION_COLOR);
             BufferBuilder gb = new BufferBuilder(ga, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
@@ -329,6 +341,11 @@ public final class BlueprintView implements AutoCloseable {
                     colorBox(cb, x + 0.3f, y + 0.3f, z + 0.3f, x + 0.7f, y + 0.7f, z + 0.7f, DANGER, 150, null);
                     continue;
                 }
+                List<OwnLook.Part> look = OwnLook.of(st);
+                if (!look.isEmpty()) {
+                    oa.add(look, new Matrix4f().translate(x, y, z), true, false, 1f);
+                    if (!textured[p]) continue;
+                }
                 if (textured[p] && st != null && texturedBlock(mc, clear[p] ? gb : tb, ms, st, dirs, hidden, x, y, z, k)) continue;
                 int col = model.colors.get(p);
                 if (col == 0) col = 0x9CA3AF;
@@ -340,6 +357,8 @@ public final class BlueprintView implements AutoCloseable {
             if (cbuilt != null) { out[1] = new Mesh(); out[1].upload(cbuilt); }
             BuiltBuffer gbuilt = gb.endNullable();
             if (gbuilt != null) { out[2] = new Mesh(); out[2].uploadSortable(gbuilt); }
+            List<OwnLook.Drawn> od = oa.upload();
+            if (od != null) own.put(ck, od);
         }
         if (out[0] != null || out[1] != null || out[2] != null) chunks.put(ck, out);
     }
@@ -527,6 +546,7 @@ public final class BlueprintView implements AutoCloseable {
 
     private boolean ghostTextured() {
         if (ghostState == null) return false;
+        if (!OwnLook.of(ghostState).isEmpty()) return true;
         try {
             BakedModel m = MinecraftClient.getInstance().getBlockRenderManager().getModel(ghostState);
             return ghostState.getRenderType().ordinal() == 2 && m != null && !m.isBuiltin();
@@ -538,13 +558,18 @@ public final class BlueprintView implements AutoCloseable {
         if (!ghost || !ghostTextured()) return;
         ShaderProgram tr = GameRenderer.getRenderTypeTranslucentProgram();
         if (tr == null) return;
-        try (BufferAllocator a = new BufferAllocator(64 * 1024)) {
+        List<OwnLook.Drawn> od;
+        boolean plain = false;
+        try (BufferAllocator a = new BufferAllocator(64 * 1024); OwnLook.Batch oa = new OwnLook.Batch()) {
+            oa.add(OwnLook.of(ghostState), new Matrix4f().translate(ghostX, ghostY, ghostZ), true, false, 1f);
+            od = oa.upload();
             BufferBuilder tb = new BufferBuilder(a, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
-            if (!texturedBlock(mc, tb, new MatrixStack(), ghostState, Direction.values(), new boolean[6], ghostX, ghostY, ghostZ, 0L)) return;
-            BuiltBuffer b = tb.endNullable();
-            if (b == null) return;
-            ghostMesh.upload(b);
+            if (ghostState.getRenderType().ordinal() == 2 && texturedBlock(mc, tb, new MatrixStack(), ghostState, Direction.values(), new boolean[6], ghostX, ghostY, ghostZ, 0L)) {
+                BuiltBuffer b = tb.endNullable();
+                if (b != null) { ghostMesh.upload(b); plain = true; }
+            }
         }
+        if (!plain && od == null) return;
         RenderSystem.setShader(GameRenderer::getRenderTypeTranslucentProgram);
         if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);
         RenderSystem.setShaderTexture(0, SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
@@ -552,15 +577,16 @@ public final class BlueprintView implements AutoCloseable {
         RenderSystem.depthMask(false);
         float pulse = 0.55f + 0.15f * (float) Math.sin(System.currentTimeMillis() / 250.0);
         RenderSystem.setShaderColor(1f, 1f, 1f, pulse);
-        ghostMesh.draw(mv, proj, tr);
+        if (plain) ghostMesh.draw(mv, proj, tr);
+        if (od != null) for (OwnLook.Drawn d : od) OwnLook.draw(d, mv, proj, tr);
+        OwnLook.close(od);
         RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
         mc.gameRenderer.getLightmapTextureManager().disable();
     }
 
     @Override
     public void close() {
-        for (Mesh[] m : chunks.values()) close(m);
-        chunks.clear();
+        closeAll();
         overlay.close();
         selMesh.close();
         ghostMesh.close();

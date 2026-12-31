@@ -50,7 +50,7 @@ public final class Profiles {
         return l;
     }
 
-    static String safe(String name) { return name.replaceAll("[^A-Za-z0-9 _\\-]", "").trim(); }
+    static String safe(String name) { return name.replaceAll("[^\\p{L}\\p{N} _\\-]", "").trim(); }
 
     public static boolean save(String name) {
         String n = safe(name);

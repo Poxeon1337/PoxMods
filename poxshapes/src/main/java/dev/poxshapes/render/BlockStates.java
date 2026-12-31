@@ -134,6 +134,14 @@ public final class BlockStates {
         return o.isPresent() ? (BlockState) st.with(p, (Comparable) o.get()) : st;
     }
 
+    /** In the mirror the left half of a double chest is the right one (the game leaves the halves as they are, and the pair falls apart). */
+    private static BlockState mirror(BlockState st, BlockMirror m) {
+        st = st.mirror(m);
+        if (st.contains(net.minecraft.state.property.Properties.CHEST_TYPE))
+            st = st.with(net.minecraft.state.property.Properties.CHEST_TYPE, st.get(net.minecraft.state.property.Properties.CHEST_TYPE).getOpposite());
+        return st;
+    }
+
     /** Same order as the shape transform: quarter turns clockwise, then mirror X (east-west), then mirror Z. */
     public static BlockState transform(BlockState st, int turn, boolean mirrorX, boolean mirrorZ) {
         if (st == null) return null;
@@ -141,8 +149,8 @@ public final class BlockStates {
             BlockRotation[] rots = BlockRotation.values();   // NONE, CLOCKWISE_90, CLOCKWISE_180, COUNTERCLOCKWISE_90
             BlockMirror[] mirrors = BlockMirror.values();    // NONE, LEFT_RIGHT, FRONT_BACK
             if ((turn & 3) != 0) st = st.rotate(rots[turn & 3]);
-            if (mirrorX) st = st.mirror(mirrors[2]);
-            if (mirrorZ) st = st.mirror(mirrors[1]);
+            if (mirrorX) st = mirror(st, mirrors[2]);
+            if (mirrorZ) st = mirror(st, mirrors[1]);
         } catch (Exception ignored) {
         }
         return st;
