@@ -137,7 +137,7 @@ public final class Atlas {
 		if (!Store.loaded()) return;
 		Store.data().atlas.remove(p);
 		try {
-			Files.deleteIfExists(folder().resolve(p.file));
+			dev.pox.poxjournal.core.PoxFiles.delete(folder().resolve(p.file));
 		} catch (Exception ignored) {
 		}
 		Identifier id = TEX.remove(p.file);

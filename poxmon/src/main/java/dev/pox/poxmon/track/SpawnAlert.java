@@ -7,6 +7,7 @@ import dev.pox.poxmon.ui.Theme;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.Tameable;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -59,7 +60,7 @@ public final class SpawnAlert {
 		Config c = Config.get();
 		for (Entity e : mc.world.getEntities()) {
 			if (!R.isInstance(e, ENTITY) || told.contains(e.getUuid())) continue;
-			if (R.call(e, "getOwnerUuid") != null) continue; // someone's own Pokemon
+			if (owned(e)) continue; // someone's own Pokemon
 			Object mon = R.call(e, "getPokemon");
 			if (mon == null) continue;
 			Object sp = R.call(mon, "getSpecies");
@@ -86,8 +87,16 @@ public final class SpawnAlert {
 		for (Iterator<Hit> it = hits.iterator(); it.hasNext(); ) {
 			Hit h = it.next();
 			Entity e = mc.world.getEntityById(h.entityId());
-			if (e == null || !e.getUuid().equals(h.id()) || !e.isAlive() || R.call(e, "getOwnerUuid") != null || now - h.since() > 120_000) it.remove();
+			if (e == null || !e.getUuid().equals(h.id()) || !e.isAlive() || owned(e) || now - h.since() > 120_000) it.remove();
 		}
+	}
+
+	/**
+	 * Somebody's Pokemon, not a wild one. Asked through Minecraft's own class, never by name through R: Minecraft's
+	 * method names are different in the real game, so the name was not found there and every owned shiny was announced.
+	 */
+	static boolean owned(Entity e) {
+		return e instanceof Tameable t && t.getOwnerUuid() != null;
 	}
 
 	static String direction(MinecraftClient mc, Entity e) {

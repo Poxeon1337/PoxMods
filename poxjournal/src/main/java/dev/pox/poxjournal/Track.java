@@ -258,7 +258,7 @@ public final class Track {
 		Store.Data d = Store.data();
 		for (Entity e : w.getEntities()) {
 			if (!Cobble.isPokemon(e) || d.seenRare.contains(e.getUuid().toString())) continue;
-			if (Cobble.call(e, "getOwnerUuid") != null) continue; // someone's own
+			if (e instanceof net.minecraft.entity.Tameable t && t.getOwnerUuid() != null) continue; // someone's own (never by name: other names in the real game)
 			Object mon = Cobble.call(e, "getPokemon");
 			Object sp = Cobble.call(mon, "getSpecies");
 			Object labels = Cobble.call(sp, "getLabels");

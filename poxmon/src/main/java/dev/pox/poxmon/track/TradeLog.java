@@ -66,6 +66,7 @@ public final class TradeLog {
 				}
 				boolean cut = false;
 				for (List<Line> l : lines.values()) {
+					if (once(l)) cut = true;
 					l.sort((a, b) -> Long.compare(a.at(), b.at()));
 					if (l.size() > keep) {
 						l.subList(0, l.size() - keep).clear();
@@ -78,6 +79,16 @@ public final class TradeLog {
 			}
 		}
 		return lines;
+	}
+
+	/** Takes out lines that are there twice (same person, Pokemon and millisecond: the same line read in again). */
+	private static boolean once(List<Line> l) {
+		java.util.Set<Line> set = new java.util.LinkedHashSet<>(l);
+		if (set.size() == l.size()) return false;
+		PoxMon.LOG.info("PoxMon: {}: {} lines were there more than once, taken out", fileName, l.size() - set.size());
+		l.clear();
+		l.addAll(set);
+		return true;
 	}
 
 	/** A line of this server (from WonderTrade). */
@@ -96,6 +107,7 @@ public final class TradeLog {
 		if (more.isEmpty()) return;
 		List<Line> list = data().computeIfAbsent(server, k -> new ArrayList<>());
 		list.addAll(more);
+		once(list);
 		list.sort((a, b) -> Long.compare(a.at(), b.at()));
 		if (list.size() > keep) list.subList(0, list.size() - keep).clear();
 		pending.clear();

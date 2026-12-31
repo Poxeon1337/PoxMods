@@ -8,6 +8,7 @@ import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.text.Text;
+import dev.pox.poxchat.core.PoxFiles;
 
 import java.io.BufferedWriter;
 import java.nio.charset.StandardCharsets;
@@ -181,14 +182,14 @@ public final class History {
 		return LocalDate.ofInstant(Instant.ofEpochMilli(time), ZoneId.systemDefault()).toString();
 	}
 
-	/** Deletes days older than the setting. */
+	/** Deletes days older than the setting (also from a modpack's copy of config/, else they are back at the next start). */
 	public static void cleanUp() {
 		LocalDate oldest = LocalDate.now().minusDays(Config.get().historyDays - 1L);
 		for (Path dir : servers()) {
 			try (Stream<Path> files = Files.list(dir)) {
 				for (Path f : files.toList()) {
 					LocalDate d = dateOf(f);
-					if (d != null && d.isBefore(oldest)) Files.deleteIfExists(f);
+					if (d != null && d.isBefore(oldest)) PoxFiles.delete(f);
 				}
 			} catch (Exception ignored) {
 			}
@@ -265,7 +266,7 @@ public final class History {
 		List<Path> dirs = dir == null ? servers() : List.of(dir);
 		for (Path d : dirs) {
 			try (Stream<Path> s = Files.walk(d)) {
-				for (Path p : s.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
+				for (Path p : s.sorted(Comparator.reverseOrder()).toList()) PoxFiles.delete(p);
 			} catch (Exception ignored) {
 			}
 		}

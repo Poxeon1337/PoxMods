@@ -290,7 +290,7 @@ public final class Store {
 			l.filter(p -> p.getFileName().toString().endsWith(".json")).forEach(all::add);
 		}
 		all.sort((a, b) -> b.getFileName().toString().compareTo(a.getFileName().toString()));
-		for (int i = BACKUPS; i < all.size(); i++) Files.deleteIfExists(all.get(i));
+		for (int i = BACKUPS; i < all.size(); i++) dev.pox.poxjournal.core.PoxFiles.delete(all.get(i));
 	}
 
 	/** The copies of this journal, newest first (file names without ".json", e.g. "2026-12-09"). */

@@ -62,19 +62,29 @@ public final class PoxHub implements ClientModInitializer {
 		dev.pox.poxhub.core.UiPrefs.backdropDim = 65;
 	}
 
+	/**
+	 * The main menu: Minecraft's own title screen, or the screen a modpack puts in its place (Cobblemon Delta draws its
+	 * own), told by its "Singleplayer" and "Multiplayer" buttons while no world is open.
+	 */
+	private static boolean isTitle(MinecraftClient client, Screen screen) {
+		if (screen instanceof TitleScreen) return true;
+		return client.world == null && labelled(screen, "menu.singleplayer") != null && labelled(screen, "menu.multiplayer") != null;
+	}
+
+	/** The button with this translated label, null when the screen has none. */
+	private static ClickableWidget labelled(Screen screen, String key) {
+		for (ClickableWidget b : Screens.getButtons(screen)) {
+			if (b.getMessage() != null && b.getMessage().getContent() instanceof TranslatableTextContent t && key.equals(t.getKey())) return b;
+		}
+		return null;
+	}
+
 	/** The 20x20 PoxHub button: pause menu left of "Back to Game", title screen left of "Singleplayer". */
 	private static void addButton(MinecraftClient client, Screen screen) {
-		boolean title = screen instanceof TitleScreen;
+		boolean title = isTitle(client, screen);
 		if (title ? !Config.titleButton : !(screen instanceof GameMenuScreen menu) || !menu.shouldShowMenu() || !Config.pauseButton) return;
 		List<ClickableWidget> buttons = Screens.getButtons(screen);
-		String anchor = title ? "menu.singleplayer" : "menu.returnToGame";
-		ClickableWidget ref = null;
-		for (ClickableWidget b : buttons) {
-			if (b.getMessage() != null && b.getMessage().getContent() instanceof TranslatableTextContent t && anchor.equals(t.getKey())) {
-				ref = b;
-				break;
-			}
-		}
+		ClickableWidget ref = labelled(screen, title ? "menu.singleplayer" : "menu.returnToGame");
 		int x = ref != null ? ref.getX() - GAP - SIZE : 4, y = ref != null ? ref.getY() : 4;
 		// another mod already sits there: move further left
 		while (x - SIZE - GAP >= 2 && occupied(buttons, x, y)) x -= SIZE + GAP;
