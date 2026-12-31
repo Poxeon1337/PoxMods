@@ -34,8 +34,8 @@ import static dev.poxshapes.ui.Widgets.*;
  * for the panel (hold it, or tap it to keep the cursor). A hotbar with 9 blocks works like the creative hotbar.
  */
 public class LiveEditorScreen extends Screen {
-    static final int ADD = 0, REMOVE = 1, PICK = 2, SHAPE = 3, BLUEPRINT = 4, MOVE = 5, AREA = 6;
-    static final String[] TOOLS = {"Place", "Remove", "Pick", "Shape", "Blueprint", "Edit", "Area"};
+    static final int ADD = 0, REMOVE = 1, PICK = 2, SHAPE = 3, BLUEPRINT = 4, MOVE = 5, AREA = 6, PATH = 7;
+    static final String[] TOOLS = {"Place", "Remove", "Pick", "Shape", "Blueprint", "Edit", "Area", "Path"};
     static final String[] TIPS = {
             "Right click places the hotbar block (left click always removes); hold and turn to paint, Shift+click two corners to fill a box  [F]",
             "Take guide blocks out; that spot must stay empty - a block there shows red. Hold to paint, Shift = box  [X]",
@@ -43,9 +43,10 @@ public class LiveEditorScreen extends Screen {
             "Place a shape there  [G]",
             "Place a saved blueprint there  [B]",
             "Click a shape to edit it: properties, type, size, turn, mirror, colour; drag the arrows (cursor: Alt) or use the buttons to move it  [V]",
-            "Mark an area: click two corners, then hold a wall and move the mouse to push or pull it. Save it as a blueprint, a zone or a measure  [C]"};
-    static final int[] TOOL_KEYS = {70, 88, 81, 71, 66, 86, 67};   // F X Q G B V C
-    static final String[] TOOL_KEY_NAMES = {"F", "X", "Q", "G", "B", "V", "C"};
+            "Mark an area: click two corners, then hold a wall and move the mouse to push or pull it. Save it as a blueprint, a zone or a measure  [C]",
+            "Paths, roads, walls, fences, rivers, bridges, railways, tunnels: click points on the ground and pull the line where you want it  [P]"};
+    static final int[] TOOL_KEYS = {70, 88, 81, 71, 66, 86, 67, 80};   // F X Q G B V C P
+    static final String[] TOOL_KEY_NAMES = {"F", "X", "Q", "G", "B", "V", "C", "P"};
 
     private static int tool = ADD;
     // ------------------------------------------------------------------ hotbar (9 blocks, like the creative hotbar)
@@ -130,6 +131,9 @@ public class LiveEditorScreen extends Screen {
     private static String undoWorld;
     private static final int MAX_UNDO = 300;
 
+    /** For the tools that live in classes of their own ({@link PathTool}). */
+    static void pushUndo(Runnable u, java.util.function.Supplier<Runnable> again) { push(u, again); }
+
     private static void push(Runnable u) { push(u, null); }
 
     private static void push(Runnable u, java.util.function.Supplier<Runnable> again) {
@@ -161,6 +165,25 @@ public class LiveEditorScreen extends Screen {
         MinecraftClient.getInstance().setScreen(new LiveEditorScreen(parent));
     }
 
+    /** Opens the editor with the path tool: a line to change (null: a new one) in a style (null: as last time). */
+    public static void openPathTool(Screen parent, Shape line, String style) {
+        tool = PATH;
+        box = BOX_TOOL;
+        boxOpen = true;
+        if (line != null) {
+            dev.poxshapes.route.Routes.open(line);
+            lookAt = line;
+        } else {
+            dev.poxshapes.route.Routes.begin();
+            if (style != null) dev.poxshapes.route.Routes.current().setStyle(style);
+        }
+        MinecraftClient.getInstance().setScreen(new LiveEditorScreen(parent));
+    }
+
+    /** The camera starts above this shape (when it is in sight). */
+    private static Shape lookAt;
+    private final PathTool path = new PathTool(this);
+
     @Override public boolean shouldPause() { return false; }
 
     // ================================================================== camera
@@ -182,6 +205,8 @@ public class LiveEditorScreen extends Screen {
             try { mc.world.addEntity(cam); } catch (Exception e) { PoxShapes.LOG.warn("PoxShapes: live camera not added to world: {}", e.toString()); }
             eyeH = cam.getStandingEyeHeight();
             cx = eye.x; cy = eye.y - eyeH; cz = eye.z;
+            if (lookAt != null) flyTo(mc, lookAt);
+            lookAt = null;
             place();
             mc.setCameraEntity(cam);
             activeCam = cam;
@@ -192,6 +217,17 @@ public class LiveEditorScreen extends Screen {
         }
         lastFrame = System.nanoTime();
         buildPanel();
+    }
+
+    private void flyTo(MinecraftClient mc, Shape s) {
+        var rt = s.rt;
+        if (rt.total <= 0) return;
+        double mx = (rt.minX + rt.maxX) / 2.0, mz = (rt.minZ + rt.maxZ) / 2.0, far = mc.options.getClampedViewDistance() * 16;
+        if (Math.hypot(mx - cx, mz - cz) > far - 16) { say("Too far away to see it from here", CONFLICT); return; }
+        double d = Math.min(Math.max(rt.maxX - rt.minX, rt.maxZ - rt.minZ) * 0.6 + 14, 90);
+        double a = Math.toRadians(yaw);
+        cx = mx + Math.sin(a) * d; cz = mz - Math.cos(a) * d; cy = rt.maxY + d * 0.75;
+        pitch = 40;
     }
 
     private float eyeH;
@@ -252,6 +288,7 @@ public class LiveEditorScreen extends Screen {
         LiveRender.gizmo = null;
         LiveRender.axes = false;
         ShapeManager.markFace = -1; ShapeManager.markThrough = false;
+        path.close();
     }
 
     @Override
@@ -323,7 +360,7 @@ public class LiveEditorScreen extends Screen {
     }
 
     /** World point to screen pixels, or null when behind the camera. */
-    private double[] toScreen(double x, double y, double z) {
+    double[] toScreen(double x, double y, double z) {
         var camera = client.gameRenderer.getCamera();
         Vec3d o = camera.getPos();
         double ry = Math.toRadians(camera.getYaw()), rp = Math.toRadians(camera.getPitch());
@@ -358,7 +395,7 @@ public class LiveEditorScreen extends Screen {
         return hit;
     }
 
-    private static double segDist(double px, double py, double ax, double ay, double bx, double by) {
+    static double segDist(double px, double py, double ax, double ay, double bx, double by) {
         double vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
         double t = l2 == 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / l2));
         return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
@@ -459,6 +496,33 @@ public class LiveEditorScreen extends Screen {
         return null;
     }
 
+    /** The ground block under the cursor, through plants, leaves and guide cubes; in the open air a place at height {@code y}. */
+    int[] groundAt(double mx, double my, double y) {
+        if (client.world == null) return null;
+        double[] r = mouseRay(mx, my);
+        double reach = Math.max(96, Settings.liveReach);
+        Vec3d from = new Vec3d(r[0], r[1], r[2]), to = new Vec3d(r[0] + r[3] * reach, r[1] + r[4] * reach, r[2] + r[5] * reach);
+        try {
+            BlockHitResult bh = client.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.values()[0], RaycastContext.FluidHandling.values()[2], client.player));
+            if (bh != null && bh.getType().ordinal() == 1) {
+                BlockPos p = bh.getBlockPos();
+                return dev.poxshapes.route.Routes.onGround(new int[]{p.getX(), p.getY(), p.getZ()});
+            }
+        } catch (Exception ignored) {}
+        if (Double.isNaN(y)) return null;
+        double[] g = onGround(mx, my, y + 1);
+        if (g == null || Math.hypot(g[0] - r[0], g[1] - r[2]) > reach) return null;
+        return new int[]{(int) Math.floor(g[0]), (int) Math.round(y), (int) Math.floor(g[1])};
+    }
+
+    static String idOf(BlockState st) { return net.minecraft.registry.Registries.BLOCK.getId(st.getBlock()).toString(); }
+
+    /** All blocks to choose from; the editor stays as it is behind it. */
+    void pickBlock(java.util.function.Consumer<BlockState> then) {
+        openingPicker = true;
+        client.setScreen(new BlockPickerScreen(this, then));
+    }
+
     private static final int[][] OFF = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
 
     /** A shown shape with a missing guide block at this spot (what you see as a cube). */
@@ -504,8 +568,8 @@ public class LiveEditorScreen extends Screen {
     // ================================================================== panel
     // The editor shows a slim rail of icons (tools, undo, view, help) and ONE box: what the active tool needs.
     private static final int BOX_TOOL = 0, BOX_VIEW = 1, BOX_HELP = 2;
-    private static final int R_UNDO = 7, R_REDO = 8, R_VIEW = 9, R_HELP = 10, R_COUNT = 11;
-    private static final Icon[] RAIL_ICONS = {Icon.PLUS, Icon.ERASER, Icon.PICKER, Icon.CUBE, Icon.FOLDER, Icon.MOVE, Icon.SELECT,
+    private static final int R_UNDO = 8, R_REDO = 9, R_VIEW = 10, R_HELP = 11, R_COUNT = 12;
+    private static final Icon[] RAIL_ICONS = {Icon.PLUS, Icon.ERASER, Icon.PICKER, Icon.CUBE, Icon.FOLDER, Icon.MOVE, Icon.SELECT, Icon.ROUTE,
             Icon.UNDO, Icon.REDO, Icon.SLIDERS, Icon.HELP};
     private static final String[] SHORT = {
             "Right click places the block of the hotbar slot.",
@@ -514,12 +578,13 @@ public class LiveEditorScreen extends Screen {
             "Places a whole shape where you click.",
             "Places a saved blueprint where you click.",
             "Click a shape, then change or move it.",
-            "Click two blocks: the corners. Then hold a wall and move the mouse to push or pull it (wheel: one block)."};
+            "Click two blocks: the corners. Then hold a wall and move the mouse to push or pull it (wheel: one block).",
+            "Click points on the ground. Pull a point or the line itself to bend it."};
     /** Which box is open next to the rail, and whether it is open at all (click the active icon to fold it away). */
     private static int box = BOX_TOOL;
     private static boolean boxOpen = true;
 
-    private int railSize() { return height < 290 ? 16 : 20; }
+    private int railSize() { return height < 312 ? 16 : 20; }
 
     /** {x, y, w, h} of a rail button (the tools, then undo, redo, view, help). */
     private int[] railRect(int i) {
@@ -618,7 +683,7 @@ public class LiveEditorScreen extends Screen {
         for (String l : Ui.wrap(text, panel.iw())) panel.label(() -> l, () -> color);
     }
 
-    private void buildPanel() {
+    void buildPanel() {
         double keep = panel.scroll;
         panel.clear();
         int pw = Math.max(150, Math.min(180, width / 4));
@@ -637,6 +702,7 @@ public class LiveEditorScreen extends Screen {
                 case SHAPE -> shapeSection();
                 case BLUEPRINT -> blueprintSection();
                 case AREA -> areaSection();
+                case PATH -> path.section(panel);
                 default -> selectSection();
             }
         }
@@ -670,7 +736,8 @@ public class LiveEditorScreen extends Screen {
                 : new String[][]{{"Right drag", "look around"}, {"Left click", "use the tool"}, {"Middle click", "pick a block"}};
         String[][] more = {{"W A S D", "fly"}, {"Space / Shift", "up / down"}, {"Ctrl", "fast"}, {"Ctrl + wheel", "speed"},
                 {"1-9 / wheel", "hotbar slot"}, {"E", "edit the hotbar"}, {"+ / -", "brush size"}, {"Shift + click", "two corners: box"},
-                {"F X Q G B V C", "tools"}, {"Area: hold a wall", "push / pull it"}, {"Tab", "next tool"}, {"R", "turn"}, {"Ctrl+Z / Y", "undo / redo"}, {"Esc", "done"}};
+                {"F X Q G B V C P", "tools"}, {"Area: hold a wall", "push / pull it"},
+                {"Path: hold a point", "pull it"}, {"Path: hold the line", "bend it"}, {"Path: wheel", "width"}, {"Path: H", "gate at a point"}, {"Path: Enter", "new line"}, {"Tab", "next tool"}, {"R", "turn"}, {"Ctrl+Z / Y", "undo / redo"}, {"Esc", "done"}};
         for (String[][] part : new String[][][]{keys, more}) for (String[] k : part) panel.add(new Info(k[0], () -> k[1], () -> ACCENT_LIGHT), 9);
     }
 
@@ -1001,8 +1068,8 @@ public class LiveEditorScreen extends Screen {
     }
 
     // ================================================================== actions
-    private void say(String m) { say(m, GOOD); }
-    private void say(String m, int c) { message = m; messageColor = c; messageUntil = System.currentTimeMillis() + 2500; }
+    void say(String m) { say(m, GOOD); }
+    void say(String m, int c) { message = m; messageColor = c; messageUntil = System.currentTimeMillis() + 2500; }
 
     private void undoLast() {
         checkWorld();
@@ -1100,6 +1167,7 @@ public class LiveEditorScreen extends Screen {
             case ADD, REMOVE -> { }   // done by startPaint (press)
             case PICK -> pickFrom(h);
             case AREA -> areaCorner(h);
+            case PATH -> { }          // done by the path tool (press)
             case SHAPE -> {
                 ShapeType t = shapeType();
                 Shape s = ShapeManager.add(t);
@@ -1162,6 +1230,8 @@ public class LiveEditorScreen extends Screen {
         LiveRender.hover = hit == null || !Settings.liveOutline ? null : new int[]{hit.x, hit.y, hit.z};
         LiveRender.target = null;
         LiveRender.axes = tool == MOVE;
+        if (tool == PATH) { path.hover(mx, my, overPanel || looking); if (dev.poxshapes.route.Routes.hot >= 0 || dev.poxshapes.route.Routes.hotLine != null) LiveRender.hover = null; }
+        else if (dev.poxshapes.route.Routes.toolOpen) path.close();
         Shape sel = ShapeManager.selected();
         double[] gc = tool == MOVE && !sel_locked(sel) ? (dragAxis >= 0 && dragStartPlane != null ? gizmoCentreDuringDrag(sel) : gizmoCentre(sel)) : null;
         LiveRender.gizmo = gc;
@@ -1495,7 +1565,7 @@ public class LiveEditorScreen extends Screen {
         lastFrame = now;
         fly(dt);
         int ax = (int) aimX(mx0), ay = (int) aimY(my0);
-        boolean overPanel = !lookMode && (panel.inside(mx, my) || panel.overlayOpen() || hotbarSlotAt(mx, my) >= 0 || overRail(mx, my) || overChip(mx, my));
+        boolean overPanel = !lookMode && (panel.inside(mx, my) || panel.overlayOpen() || tool != PATH && hotbarSlotAt(mx, my) >= 0 || overRail(mx, my) || overChip(mx, my));
         if (paintButton >= 0) paintTick(ax, ay);
         if (areaDrag >= 0) areaPull(ax, ay);
         updateOverlays(ax, ay, overPanel);
@@ -1510,7 +1580,7 @@ public class LiveEditorScreen extends Screen {
         if (panel.h > 0) panel.renderOverlay(c, mx, my, height);
         drawRail(c, mx, my);
         int railHov = lookMode ? -1 : railAt(mx, my);
-        drawHotbar(c, mx, my);
+        if (tool != PATH) drawHotbar(c, mx, my);
         if (lookMode) {   // crosshair
             int cx = width / 2, cy = height / 2;
             c.fill(cx - 4, cy, cx + 5, cy + 1, 0xE0FFFFFF);
@@ -1546,6 +1616,7 @@ public class LiveEditorScreen extends Screen {
             if (tool == AREA) hint = "Click: corner  \u00b7  Hold a wall: push or pull it  \u00b7  Wheel on a wall: one block  \u00b7  Right drag: look  \u00b7  Esc: done";
             col = TEXT_MUTED;
         }
+        if (tool == PATH && col == TEXT_MUTED) hint = path.hint(lookMode);
         Ui.text(c, Ui.fit(hint, width - 16), 8, fy, col);
     }
 
@@ -1564,7 +1635,7 @@ public class LiveEditorScreen extends Screen {
                 if (mx >= ch[4] && mx < ch[4] + ch[5]) { Sounds.click(); close(); }
                 return true;
             }
-            int slot = hotbarSlotAt(mx, my);
+            int slot = tool == PATH ? -1 : hotbarSlotAt(mx, my);
             if (slot >= 0) {
                 if (button == 1) { Settings.liveSlot = slot; setBrush(null); }
                 else selectSlot(slot);
@@ -1575,6 +1646,7 @@ public class LiveEditorScreen extends Screen {
         }
         panel.blur();
         double ax = aimX(mx), ay = aimY(my);
+        if (tool == PATH && path.press(button, ax, ay)) return true;
         if (tool == AREA && (button == 0 || (button == 1 && (lookMode || Settings.liveCreative))) && areaGrab(button, ax, ay)) return true;
         if (lookMode) {
             // creative: right = tool (place), left = remove, middle = pick; everything happens on press
@@ -1634,6 +1706,7 @@ public class LiveEditorScreen extends Screen {
     @Override
     public boolean mouseReleased(double mx, double my, int button) {
         panel.release();
+        if (path.release(button)) return true;
         if (areaDrag >= 0 && button == areaButton) { areaRelease(); return true; }
         if (button == paintButton) { endPaint(); return true; }
         if (lookMode) return true;
@@ -1667,6 +1740,7 @@ public class LiveEditorScreen extends Screen {
             say("Flight speed " + Math.round(Settings.liveSpeed) + " blocks/s", TEXT_DIM);
             return true;
         }
+        if (tool == PATH && v != 0) return path.wheel(v);
         if (tool == AREA && v != 0 && areaDrag < 0 && ShapeManager.markFace >= 0) { areaNudge(ShapeManager.markFace, v > 0 ? 1 : -1); return true; }
         if (v != 0) { selectSlot(Settings.liveSlot + (v > 0 ? -1 : 1)); buildPanel(); }
         return true;
@@ -1679,6 +1753,7 @@ public class LiveEditorScreen extends Screen {
         if (key == 256) { close(); return true; }
         if (Screen.hasControlDown() && isLetter(key, scan, 'z')) { if (Screen.hasShiftDown()) redoLast(); else undoLast(); return true; }
         if (Screen.hasControlDown() && isLetter(key, scan, 'y')) { redoLast(); return true; }
+        if (tool == PATH && path.key(key, isLetter(key, scan, 'h') ? 'h' : ' ')) return true;
         if (key == 259) { undoLast(); return true; }                                          // Backspace: undo
         Shape s = ShapeManager.selected();
         if (key >= 49 && key <= 57) { selectSlot(key - 49); buildPanel(); return true; }   // 1-9: hotbar

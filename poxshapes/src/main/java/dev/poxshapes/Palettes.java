@@ -114,6 +114,13 @@ public final class Palettes {
         return n == 0 ? null : b.toString();
     }
 
+    /** Like {@link #inline}, but blocks with share 0 stay in the list (a slider that can be pulled up again). */
+    public static String inlineAll(Pal p) {
+        StringBuilder b = new StringBuilder("=").append(p.pattern).append(';');
+        for (int i = 0; i < p.blocks.size(); i++) b.append(i > 0 ? "," : "").append(p.blocks.get(i)).append('*').append(Math.max(0, p.weights.get(i)));
+        return b.toString();
+    }
+
     public static String[] names() { return all().stream().map(p -> p.name).toArray(String[]::new); }
 
     public static String freeName(String base) {

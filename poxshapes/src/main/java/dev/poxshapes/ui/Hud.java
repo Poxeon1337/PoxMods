@@ -24,6 +24,8 @@ public final class Hud {
         int color, shapes, total, placed, layerLo, layerHi, layerTotal, layerLeft, otherLeft;
         String toast;
         boolean check; int wrong;
+        /** A path, wall, river ...: what stands there is not wrong, it is ground to swap or to dig away. */
+        boolean route, tool;
         String offset, session, note, hint, fix;
         String place, placeName, turn, focus, rec, extra, zone;
         boolean placeOk;
@@ -67,6 +69,8 @@ public final class Hud {
         d.fix = Stats.misHere;
         if (Settings.placeHints && Stats.placeHint != null) { d.place = Stats.placeHint; d.placeName = Stats.aimName; d.placeOk = Stats.placeOk; }
         d.turn = Stats.turnHere;
+        d.tool = Stats.turnTool;
+        d.route = !s.route.isEmpty();
         d.extra = Stats.noteHere != null ? "Note: " + Stats.noteHere : Stats.extraHere;
         d.focus = dev.poxshapes.Focus.name();
         var pl = MinecraftClient.getInstance().player;
@@ -284,7 +288,7 @@ public final class Hud {
                 text(p, null, "Place: " + (d.placeName == null ? "" : d.placeName), TEXT);
                 text(p, null, (d.placeOk ? "\u2713 " : "\u203a ") + d.place, d.placeOk ? GOOD : CONFLICT);
             }
-            if (d.turn != null) text(p, null, "Turn: " + d.turn, CONFLICT);
+            if (d.turn != null) text(p, null, d.tool ? d.turn : "Turn: " + d.turn, CONFLICT);
             if (d.extra != null) text(p, "notes", "\u2139 " + d.extra, ACCENT_LIGHT);
             if (d.zone != null) text(p, null, d.zone, d.zoneColor);
             p.gap();
@@ -351,13 +355,13 @@ public final class Hud {
                 boolean wrong = (d.check || d.ori > 0) && p.shown("wrong");
                 if (wrong) p.gap();
                 if (d.check && wrong) p.custom("wrong", 10, (c, x, y, iw) -> {
-                    if (d.wrong > 0) Ui.icon(c, "warn", x, y + 1, DANGER);
+                    if (d.wrong > 0) Ui.icon(c, d.route ? "swap" : "warn", x, y + 1, d.route ? ACCENT_LIGHT : DANGER);
                     String v = d.wrong > 0 ? Ui.num(d.wrong) : "none";
                     int lx = d.wrong > 0 ? x + 10 : x;
-                    Ui.text(c, Ui.fit("Wrong blocks", x + iw - Ui.width(v) - 4 - lx), lx, y, d.wrong > 0 ? DANGER : TEXT_DIM);
-                    Ui.textRight(c, v, x + iw, y, d.wrong > 0 ? DANGER : GOOD);
+                    Ui.text(c, Ui.fit(d.route ? "Swap or dig" : "Wrong blocks", x + iw - Ui.width(v) - 4 - lx), lx, y, d.wrong > 0 ? d.route ? ACCENT_LIGHT : DANGER : TEXT_DIM);
+                    Ui.textRight(c, v, x + iw, y, d.wrong > 0 ? d.route ? ACCENT_LIGHT : DANGER : GOOD);
                 });
-                if (d.ori > 0 && wrong) line(p, "wrong", "Turned wrong", Ui.num(d.ori), CONFLICT);
+                if (d.ori > 0 && wrong) line(p, "wrong", d.route ? "With a tool" : "Turned wrong", Ui.num(d.ori), CONFLICT);
             }
         }
         if (d.toast != null) {
@@ -426,13 +430,18 @@ public final class Hud {
         // only when you look at a block that needs something
         if (d.fix != null) text(p, null, "Should be: " + d.fix, DANGER);
         if (d.place != null) text(p, null, (d.placeOk ? "\u2713 " : "\u203a ") + d.place, d.placeOk ? GOOD : CONFLICT);
-        if (d.turn != null) text(p, null, "Turn: " + d.turn, CONFLICT);
+        if (d.turn != null) text(p, null, d.tool ? d.turn : "Turn: " + d.turn, CONFLICT);
         if (d.rec != null) p.custom(null, 10, (c, x, y, iw) -> {
             if ((System.currentTimeMillis() / 500) % 2 == 0) c.fill(x, y + 2, x + 5, y + 7, a(DANGER));
             Ui.text(c, d.rec, x + 9, y, DANGER);
         });
         // warnings: only when something is missing or wrong
         if (left > 0 && d.nextMissing && d.nextName != null) warn(p, "materials", "No " + d.nextName + " with you", CONFLICT);
+        if (d.route) {
+            if (d.check && d.wrong > 0) line(p, "wrong", "Swap or dig", Ui.num(d.wrong), ACCENT_LIGHT);
+            if (d.ori > 0) line(p, "wrong", "With a tool", Ui.num(d.ori), CONFLICT);
+            return;
+        }
         if (d.check && d.wrong > 0) warn(p, "wrong", Ui.num(d.wrong) + (d.wrong == 1 ? " wrong block" : " wrong blocks"), DANGER);
         if (d.ori > 0) warn(p, "wrong", Ui.num(d.ori) + " turned the wrong way", CONFLICT);
     }

@@ -67,6 +67,7 @@ public final class ShapeManager {
     public static Shape duplicate(Shape src) {
         Shape c = src.copy();
         c.name = src.name + " copy";
+        c.route = "";      // two lines cannot share one blueprint: the copy is a plain build
         shapes.add(c);
         selected = shapes.size() - 1;
         rebuild(c);
@@ -83,6 +84,7 @@ public final class ShapeManager {
         shapes.remove(i);
         if (selected >= shapes.size()) selected = shapes.size() - 1;
         if (s.mods.cut) uncut(s);
+        dev.poxshapes.route.Routes.gone(s);
         markDirty();
     }
 
@@ -421,6 +423,9 @@ public final class ShapeManager {
                 boolean filled = want != null && Settings.blueprintExact ? right : !empty;
                 // something else stands where the blueprint wants another block: a wrong block type
                 boolean mismatch = want != null && Settings.markMismatch && !empty && !right;
+                // earth that only needs a shovel, a log that only needs an axe: not wrong, there is something to do
+                boolean tool = mismatch && dev.poxshapes.route.Tools.how(want, st.getBlock()) != null;
+                if (tool) mismatch = false;
                 if (sec.setMis(i, mismatch)) {
                     changed = true;
                     misChanged = true;
@@ -430,7 +435,7 @@ public final class ShapeManager {
                 boolean wrongDir = false;
                 if (Settings.markOrientation && (want != null || rt.paletteAny) && !empty && !mismatch && rt.paletteStates != null && pv > 0
                         && pv <= rt.paletteStates.length && rt.paletteStates[pv - 1] instanceof BlockState ws)
-                    wrongDir = PlaceHint.differs(ws, st);
+                    wrongDir = tool || PlaceHint.differs(ws, st);
                 if (sec.setOri(i, wrongDir)) {
                     changed = true;
                     misChanged = true;

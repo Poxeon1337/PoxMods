@@ -24,6 +24,8 @@ public final class Shape implements ShapeType.P {
     public boolean demolish;
     /** Only its own places are judged: what stands beside them belongs to the building and is never marked red. */
     public boolean alone;
+    /** Paths, walls, rivers ...: the line this blueprint was made from (see dev.poxshapes.route.Route), empty for all others. */
+    public String route = "";
     /** Optional group name, e.g. "Castle". */
     public String group = "";
     /** Text for the Text shape. */
@@ -116,6 +118,7 @@ public final class Shape implements ShapeType.P {
         c.swaps.putAll(swaps);
         c.demolish = demolish;
         c.alone = alone;
+        c.route = route;
         c.rep = rep; c.repX = repX; c.repY = repY; c.repZ = repZ;
         c.buildMs = buildMs; c.placedMine = placedMine; c.days.putAll(days);
         return c;

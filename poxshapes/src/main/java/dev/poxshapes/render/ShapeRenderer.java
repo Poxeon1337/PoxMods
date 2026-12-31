@@ -57,7 +57,7 @@ public final class ShapeRenderer {
     public static void render(WorldRenderContext ctx) {
         if (failed) return;
         MinecraftClient mc = MinecraftClient.getInstance();
-        boolean marks = ShapeManager.markA != null || ShapeManager.markB != null || Settings.mirrorOn || BuildWatch.recording;
+        boolean marks = ShapeManager.markA != null || ShapeManager.markB != null || Settings.mirrorOn || BuildWatch.recording || dev.poxshapes.route.Routes.handles();
         if (mc.world == null || ((!Settings.showAll || ShapeManager.shapes.isEmpty()) && !marks)) return;
         checkReload(mc);
         try {
@@ -119,7 +119,7 @@ public final class ShapeRenderer {
 
         for (Shape s : ShapeManager.shapes) {
             if (!ShapeManager.shown(s)) continue;
-            String key = globalKey + "|" + s.color + "|" + s.alpha;
+            String key = globalKey + "|" + s.color + "|" + s.alpha + (s.route.isEmpty() ? "" : "|" + dev.poxshapes.route.Routes.toolOpen);
             for (Section sec : s.rt.sections.values()) {
                 int bx = sec.sx << 4, by = sec.sy << 4, bz = sec.sz << 4;
                 if ((by + sec.maxLy < lo && !Settings.layerCatchUp) || by + sec.minLy > hi) continue;
@@ -250,7 +250,7 @@ public final class ShapeRenderer {
         java.util.List<Shape> cutters = new java.util.ArrayList<>();
         for (Shape s : ShapeManager.shapes) if (s.mods.cut && ShapeManager.shown(s) && s.rt.total > 0) cutters.add(s);
         if (!scaff && !mirror && !rec && chests.isEmpty() && extras.isEmpty() && !plan && !zones && grid.isEmpty() && spawn.isEmpty()
-                && dev.poxshapes.Generators.pathPoints.isEmpty() && cutters.isEmpty()) return;
+                && !dev.poxshapes.route.Routes.handles() && cutters.isEmpty()) return;
         float camYaw = (float) Math.toRadians(MinecraftClient.getInstance().gameRenderer.getCamera().getYaw());
         float rx = (float) -Math.cos(camYaw), rz = (float) -Math.sin(camYaw);
         float pulse = Settings.animations ? 0.75f + 0.25f * (float) Math.sin(now / 300.0) : 1f;
@@ -364,18 +364,7 @@ public final class ShapeRenderer {
                     any = true;
                 }
             }
-            var pp = dev.poxshapes.Generators.pathPoints;
-            for (int i = 0; i < pp.size(); i++) {
-                int[] q = pp.get(i);
-                float x = (float) (q[0] - cam.x), y = (float) (q[1] - cam.y), z = (float) (q[2] - cam.z);
-                edges(bb, x - 0.03f, y - 0.03f, z - 0.03f, x + 1.03f, y + 1.03f, z + 1.03f, 0.05f, 240, 0x22D3EE);
-                pixelText(bb, Integer.toString(i + 1), x + 0.5f, y + 1.4f, z + 0.5f, rx, rz, 0.1f, 0x22D3EE);
-                if (i > 0) {
-                    int[] o = pp.get(i - 1);
-                    beam(bb, (float) (o[0] + 0.5 - cam.x), (float) (o[1] + 1.05 - cam.y), (float) (o[2] + 0.5 - cam.z), x + 0.5f, y + 1.05f, z + 0.5f, 0.04f, 200, 0x22D3EE);
-                }
-                any = true;
-            }
+            if (dev.poxshapes.route.Routes.handles()) any |= routeHandles(bb, cam, rx, rz);
             if (!grid.isEmpty()) {
                 int[] cols = {0x7EB0FF, 0x34D399, 0xF59E0B};
                 for (int[] g : grid) {
@@ -424,6 +413,41 @@ public final class ShapeRenderer {
         HELPERS.draw(view, proj, shader);
         RenderSystem.enableCull();
         forceDepth(Settings.depthTest);
+    }
+
+    /** The line that is being edited: its points to grab, the course between them, the spot under the cursor. */
+    private static boolean routeHandles(BufferBuilder bb, Vec3d cam, float rx, float rz) {
+        var route = dev.poxshapes.route.Routes.current();
+        var res = dev.poxshapes.route.Routes.result();
+        int cyan = 0x22D3EE, yellow = 0xFDE047, green = 0x34D399;
+        if (res != null) {
+            double[] o = null;
+            for (int i = 0; i < res.line.size(); i++) {
+                if (i % 2 == 1 && i != res.line.size() - 1) continue;
+                double[] q = res.line.get(i);
+                if (o != null && Math.abs(q[0] - cam.x) < 200 && Math.abs(q[2] - cam.z) < 200)
+                    beam(bb, (float) (o[0] + 0.5 - cam.x), (float) (o[1] + 1.12 - cam.y), (float) (o[2] + 0.5 - cam.z),
+                            (float) (q[0] + 0.5 - cam.x), (float) (q[1] + 1.12 - cam.y), (float) (q[2] + 0.5 - cam.z), 0.035f, 210, cyan);
+                o = q;
+            }
+        }
+        for (int i = 0; i < route.points.size(); i++) {
+            var q = route.points.get(i);
+            boolean hot = i == dev.poxshapes.route.Routes.hot;
+            float x = (float) (q.x + 0.5 - cam.x), y = (float) (q.y + 1 - cam.y), z = (float) (q.z + 0.5 - cam.z);
+            float d = (float) Math.sqrt(x * x + y * y + z * z), s = Math.max(0.16f, Math.min(0.9f, d * 0.012f)) * (hot ? 1.45f : 1f);
+            int c = hot ? yellow : q.gate ? green : cyan;
+            box(bb, x - 0.03f, y - 0.9f, z - 0.03f, x + 0.03f, y + 0.3f, z + 0.03f, 200, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+            box(bb, x - s, y + 0.3f, z - s, x + s, y + 0.3f + 2 * s, z + s, 235, (c >> 16) & 255, (c >> 8) & 255, c & 255);
+            pixelText(bb, (i + 1) + (q.gate ? " gate" : ""), x, y + 0.6f + 2 * s, z, rx, rz, Math.max(0.05f, Math.min(0.24f, d * 0.004f)), c);
+        }
+        double[] l = dev.poxshapes.route.Routes.hotLine;
+        if (l != null) {
+            float x = (float) (l[0] + 0.5 - cam.x), y = (float) (l[1] + 1.12 - cam.y), z = (float) (l[2] + 0.5 - cam.z);
+            float s = Math.max(0.12f, Math.min(0.7f, (float) Math.sqrt(x * x + y * y + z * z) * 0.009f));
+            box(bb, x - s, y - s, z - s, x + s, y + s, z + s, 240, 0xFD, 0xE0, 0x47);
+        }
+        return !route.points.isEmpty();
     }
 
     static List<String> wrapNote(String t, int max) {
@@ -1057,6 +1081,8 @@ public final class ShapeRenderer {
     /** 0 = no visible wrong block, 1 = normal, 2 = ghost layer. */
     private static boolean wChk;
     private static int wSide;
+    /** The shape is a path, wall, river ...: blocks to swap get a blue outline (kind 2) instead of the red box. */
+    private static boolean wRoute;
 
     private static int wrongAt(ShapeRuntime rt, int x, int y, int z, int[] layer) { return wrongAt(rt, x, y, z, layer, 0); }
 
@@ -1068,8 +1094,8 @@ public final class ShapeRenderer {
         if (kind == 1) {
             if (!(Settings.markOrientation && s.isOri(i))) return 0;
         } else {
-            boolean w = wChk && s.isWrong(i) && Section.sideOk(wSide, s.candInside(i));
-            if (!w && !(markMis() && s.isMis(i))) return 0;
+            boolean w = kind != 2 && wChk && s.isWrong(i) && Section.sideOk(wSide, s.candInside(i));
+            if (!w && !(kind == (wRoute ? 2 : 0) && markMis() && s.isMis(i))) return 0;
         }
         if (Settings.cutMode != 0 && cut(rt, x, y, z)) return 0;
         return clsY(layer, y);
@@ -1088,6 +1114,7 @@ public final class ShapeRenderer {
     private static void buildWrong(Shape shape, Section sec, int[] layer) {
         wChk = true;   // check positions only exist when a check is on (or for "keep empty" spots)
         wSide = ShapeManager.sideFor(shape);
+        wRoute = !shape.route.isEmpty();
         boolean w = wChk && sec.wrong != null && sec.wrongCount > 0;
         boolean m = markMis() && sec.mis != null && sec.misCount > 0;
         boolean o = Settings.markOrientation && sec.ori != null && sec.oriCount > 0;
@@ -1102,14 +1129,15 @@ public final class ShapeRenderer {
         int cnt = (w ? sec.wrongCount : 0) + (m ? sec.misCount : 0) + (o ? sec.oriCount : 0);
         try (BufferAllocator alloc = new BufferAllocator(Math.min(cnt, 4096) * 6 * 5 * 4 * 16 + 1024)) {
             BufferBuilder bb = new BufferBuilder(alloc, Mesh.quads(), VertexFormats.POSITION_COLOR);
-            for (int kind = 0; kind < 2; kind++) {
-                if (kind == 0 && !w && !m) continue;
+            for (int kind = 0; kind < 3; kind++) {
+                if (kind == 0 && !w && !(m && !wRoute)) continue;
                 if (kind == 1 && !o) continue;
-                int base0 = kind == 0 ? Theme.DANGER : Theme.CONFLICT;
+                if (kind == 2 && !(m && wRoute)) continue;
+                int base0 = kind == 0 ? Theme.DANGER : kind == 1 ? Theme.CONFLICT : Theme.ACCENT;
                 int r = (base0 >> 16) & 255, g = (base0 >> 8) & 255, b = base0 & 255;
-                int er = kind == 0 ? 0xFC : 0xFD, eg = kind == 0 ? 0xA5 : 0xD3, eb = kind == 0 ? 0xA5 : 0x8A;   // light outline
+                int er = kind == 0 ? 0xFC : kind == 1 ? 0xFD : 0x7E, eg = kind == 0 ? 0xA5 : kind == 1 ? 0xD3 : 0xB0, eb = kind == 0 ? 0xA5 : kind == 1 ? 0x8A : 0xFF;   // light outline
                 for (int wi = 0; wi < 64; wi++) {
-                    long bits = kind == 1 ? sec.ori[wi] : (w ? sec.wrong[wi] : 0) | (m ? sec.mis[wi] : 0);
+                    long bits = kind == 1 ? sec.ori[wi] : kind == 2 ? sec.mis[wi] : (w ? sec.wrong[wi] : 0) | (m && !wRoute ? sec.mis[wi] : 0);
                     while (bits != 0) {
                         int bit = Long.numberOfTrailingZeros(bits);
                         bits &= bits - 1;
@@ -1119,7 +1147,9 @@ public final class ShapeRenderer {
                         int c = wrongAt(rt, x, y, z, layer, kind);
                         if (c == 0) continue;
                         int fillA = c == 2 ? 22 : 62, edgeA = c == 2 ? 70 : 205;
+                        if (wRoute && kind > 0) fillA = 0;       // the new block is shown there, only the outline says what to do
                         for (int d = 0; d < 6; d++) {
+                            if (wRoute && kind > 0 && d != 2) continue;       // seen from above, like a drawing on the ground
                             int[] n = DIRS[d];
                             if (wrongAt(rt, x + n[0], y + n[1], z + n[2], layer, kind) == c) continue; // inner face
                             int axis = n[0] != 0 ? 0 : n[1] != 0 ? 1 : 2;
@@ -1137,7 +1167,7 @@ public final class ShapeRenderer {
                             float v0 = cont[2] ? 0f : -E, v1 = cont[3] ? 1f : 1f + E;
                             float[] base = {lx, ly, lz};
                             int fill = shadeAlways(fillA, r, g, b, DIR_SHADE[d]);
-                            quad(bb, base, axis, ua, va, plane, u0, u1, v0, v1, sign < 0, fill);
+                            if (fillA > 0) quad(bb, base, axis, ua, va, plane, u0, u1, v0, v1, sign < 0, fill);
                             int edge = (edgeA << 24) | (er << 16) | (eg << 8) | eb;
                             float pl = plane + (sign > 0 ? LIFT : -LIFT);
                             if (!cont[0]) quad(bb, base, axis, ua, va, pl, u0, u0 + LINE, v0, v1, sign < 0, edge);
@@ -1231,7 +1261,9 @@ public final class ShapeRenderer {
         ShapeRuntime rt = s.rt;
         HashSet<Long> hide = hidden.get(s);
         HashMap<Long, Fade> app = appearing.get(s);
-        float size = Settings.cubeSize;
+        // while a line is drawn with the path tool it looks like the finished build: whole blocks without frames
+        boolean finished = !s.route.isEmpty() && dev.poxshapes.route.Routes.toolOpen && Settings.mini();
+        float size = finished ? 1f : Settings.cubeSize;
         boolean cull = size >= 0.999f;
         float a0 = 0.5f - size / 2f, a1 = 0.5f + size / 2f;
         int bx = sec.sx << 4, by = sec.sy << 4, bz = sec.sz << 4;
@@ -1256,7 +1288,7 @@ public final class ShapeRenderer {
         }
         int style = Settings.cubeStyle;
         boolean solid = style == 3;
-        boolean fill = style != 2, edges = style >= 1;
+        boolean fill = style != 2, edges = style >= 1 && !finished;
         float et = Math.max(0.02f, Math.min(0.08f, size * 0.09f));
         if (edges || Settings.markOverlap) cap = cap * 4;
         try (BufferAllocator alloc = new BufferAllocator(cap)) {
@@ -1272,6 +1304,11 @@ public final class ShapeRenderer {
                     int wx = bx + lx, wy = by + ly, wz = bz + lz;
                     int c = cls(rt, hide, app, wx, wy, wz, layer);
                     if (c == 0) continue;
+                    if (!s.route.isEmpty() && mini && (sec.isMis(i) || sec.isOri(i))) {
+                        // a path or a river lies in the ground: the new block is shown right over the old one
+                        miniBlock(mc, c == 1 || gbb == null ? mbb : gbb, ms, rt, sec.pal[i] - 1, lx, ly, lz, 1.008f, true);
+                        continue;
+                    }
                     if (markMis() && sec.isMis(i)) continue;      // shown as a red box instead
                     boolean rem = sec.rem != null && sec.isRem(i);
                     if (rem) {
@@ -1459,7 +1496,11 @@ public final class ShapeRenderer {
      * block's own texture (particle sprite) is drawn instead, so a guide never turns invisible or plain.
      */
     private static boolean miniBlock(MinecraftClient mc, BufferBuilder mbb, MatrixStack ms, ShapeRuntime rt, int pv,
-                                     int lx, int ly, int lz, float size) {
+                                     int lx, int ly, int lz, float size) { return miniBlock(mc, mbb, ms, rt, pv, lx, ly, lz, size, false); }
+
+    /** {@code cover}: right over the block that stands there - blocks that are a little lower (dirt path) are drawn up to its top. */
+    private static boolean miniBlock(MinecraftClient mc, BufferBuilder mbb, MatrixStack ms, ShapeRuntime rt, int pv,
+                                     int lx, int ly, int lz, float size, boolean cover) {
         if (pv < 0 || pv >= rt.paletteStates.length || !(rt.paletteStates[pv] instanceof BlockState st)) return false;
         if (st.isAir()) return false;
         BakedModel model;
@@ -1469,6 +1510,11 @@ public final class ShapeRenderer {
         ms.translate(lx + 0.5f, ly + 0.5f, lz + 0.5f);
         ms.scale(size, size, size);
         ms.translate(-0.5f, -0.5f, -0.5f);
+        if (cover) {
+            double top = 1;
+            try { top = st.getOutlineShape(net.minecraft.world.EmptyBlockView.INSTANCE, net.minecraft.util.math.BlockPos.ORIGIN).getMax(net.minecraft.util.math.Direction.Axis.Y); } catch (Throwable ignored) {}
+            if (top > 0.8 && top < 0.999) ms.scale(1f, (float) (1 / top), 1f);
+        }
         try {
             int quads = 0;
             boolean modelOk = st.getRenderType().ordinal() == 2 && !model.isBuiltin();   // 2 = MODEL
@@ -1499,7 +1545,9 @@ public final class ShapeRenderer {
             // the block's texture, so a sign looks like a sign and not like a block of planks
             if (!modelOk && shapeBoxes(mbb, ms, st, sp)) return true;
             // fallback: a cube with the block's texture
+            spriteTint = st.getFluidState().isIn(net.minecraft.registry.tag.FluidTags.WATER) ? 0x3F76E4 : 0xFFFFFF;
             spriteCube(mbb, ms.peek(), sp);
+            spriteTint = 0xFFFFFF;
             return true;
         } finally {
             ms.pop();
@@ -1583,8 +1631,10 @@ public final class ShapeRenderer {
         sv(bb, e, 1, 0, 0, u1, v1, 1, 0, 0); sv(bb, e, 1, 1, 0, u1, v0, 1, 0, 0); sv(bb, e, 1, 1, 1, u0, v0, 1, 0, 0); sv(bb, e, 1, 0, 1, u0, v1, 1, 0, 0);
     }
 
+    private static int spriteTint = 0xFFFFFF;
+
     private static void sv(BufferBuilder bb, MatrixStack.Entry e, float x, float y, float z, float u, float v, float nx, float ny, float nz) {
-        bb.vertex(e, x, y, z).color(255, 255, 255, 255).texture(u, v).light(FULL_BRIGHT).normal(e, nx, ny, nz);
+        bb.vertex(e, x, y, z).color((spriteTint >> 16) & 255, (spriteTint >> 8) & 255, spriteTint & 255, 255).texture(u, v).light(FULL_BRIGHT).normal(e, nx, ny, nz);
     }
 
     private static final int FULL_BRIGHT = 0xF000F0;

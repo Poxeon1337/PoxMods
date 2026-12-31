@@ -35,7 +35,9 @@ public final class Materials {
             String src = s.rt.paletteSource != null && q[0] < s.rt.paletteSource.length ? s.rt.paletteSource[q[0]] : null;
             if (src != null) { int br = src.indexOf('['); row.sourceId = br < 0 ? src : src.substring(0, br); }
             if (row.block instanceof Block b) {
-                Item it = b.asItem();
+                Item it = dev.poxshapes.route.Tools.item(b);
+                String made = dev.poxshapes.route.Tools.madeOf(b);
+                if (made != null) row.name += " (" + made + ")";
                 if (it != null) {
                     row.itemId = Registries.ITEM.getId(it).toString();
                     row.have = inv.getOrDefault(row.itemId, 0);

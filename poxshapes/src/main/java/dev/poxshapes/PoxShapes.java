@@ -73,7 +73,7 @@ public final class PoxShapes implements ClientModInitializer {
         WorldRenderEvents.LAST.register(dev.poxshapes.render.Projector::capture);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> client.execute(() -> ShapeManager.onJoin(client)));
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ShapeManager.onDisconnect());
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> { ShapeManager.save(); });
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> { dev.poxshapes.route.Routes.flush(); ShapeManager.save(); });
         LOG.info("PoxShapes ready");
     }
 
@@ -106,7 +106,7 @@ public final class PoxShapes implements ClientModInitializer {
         while (RADIAL.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new dev.poxshapes.ui.RadialScreen());
         while (PATH_POINT.wasPressed()) {
             int[] b = ShapeManager.crosshairBlock();
-            if (b != null) Generators.addPathPoint(b); else Stats.toast("Look at a block first");
+            if (b != null) dev.poxshapes.route.Routes.keyPoint(b); else Stats.toast("Look at a block first");
         }
         while (PLANNER.wasPressed()) if (mc.currentScreen == null) mc.setScreen(new dev.poxshapes.ui.PlannerScreen(null));
         while (MARK_A.wasPressed()) ShapeManager.mark(true);
@@ -134,6 +134,7 @@ public final class PoxShapes implements ClientModInitializer {
         Adjust.tick(mc);
         BuildGuide.tick(mc);
         ShapeManager.tick(mc);
+        if (mc.world != null) dev.poxshapes.route.Routes.tick();
         Inv.tick(mc);
         Chests.tick(mc);
         Analysis.tick(mc);

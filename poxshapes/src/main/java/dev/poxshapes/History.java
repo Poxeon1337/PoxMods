@@ -80,7 +80,7 @@ public final class History {
             for (Shape o : old) {
                 if (o.x == n.x && o.y == n.y && o.z == n.z && o.dim.equals(n.dim) && o.geometryKey().equals(n.geometryKey())
                         && o.values.equals(n.values) && o.name.equals(n.name) && o.group.equals(n.group)
-                        && o.note.equals(n.note)) { reuse = o; break; }
+                        && o.note.equals(n.note) && o.route.equals(n.route)) { reuse = o; break; }
             }
             if (reuse != null) {
                 old.remove(reuse);

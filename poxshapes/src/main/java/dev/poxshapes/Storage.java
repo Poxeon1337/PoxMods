@@ -91,6 +91,7 @@ public final class Storage {
             s.note = str(o, "note", "");
             s.demolish = o.has("demolish") && o.get("demolish").getAsBoolean();
             s.alone = o.has("alone") && o.get("alone").getAsBoolean();
+            s.route = str(o, "route", "");
             if (o.has("buildMs")) s.buildMs = o.get("buildMs").getAsLong();
             if (o.has("rep")) { s.rep = o.get("rep").getAsInt(); s.repX = o.get("repX").getAsInt(); s.repY = o.get("repY").getAsInt(); s.repZ = o.get("repZ").getAsInt(); }
             if (o.has("placedMine")) s.placedMine = o.get("placedMine").getAsInt();
@@ -137,6 +138,7 @@ public final class Storage {
             if (s.locked) o.addProperty("locked", true);
             if (s.demolish) o.addProperty("demolish", true);
             if (s.alone) o.addProperty("alone", true);
+            if (!s.route.isEmpty()) o.addProperty("route", s.route);
             if (s.rep > 1) { o.addProperty("rep", s.rep); o.addProperty("repX", s.repX); o.addProperty("repY", s.repY); o.addProperty("repZ", s.repZ); }
             if (s.buildMs > 0) o.addProperty("buildMs", s.buildMs);
             if (s.placedMine != 0) o.addProperty("placedMine", s.placedMine);

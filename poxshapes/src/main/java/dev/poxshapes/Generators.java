@@ -12,7 +12,7 @@ import java.util.function.ToIntFunction;
 
 /**
  * Generators that turn something into a blueprint: pixel art / map art from a picture, a block mix or gradient
- * over a shape, a path through clicked points, and a shape laid over the terrain. The results are normal
+ * over a shape, and a shape laid over the terrain. The results are normal
  * blueprints, placed where they belong, so all guide features work on them.
  */
 public final class Generators {
@@ -276,7 +276,7 @@ public final class Generators {
     }
 
     /** Smooth value noise in -1..1. */
-    static double noise(double x, double y, double z, long seed) {
+    public static double noise(double x, double y, double z, long seed) {
         int x0 = (int) Math.floor(x), y0 = (int) Math.floor(y), z0 = (int) Math.floor(z);
         double fx = x - x0, fy = y - y0, fz = z - z0;
         fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
@@ -288,101 +288,12 @@ public final class Generators {
         return v;
     }
 
-    static double hash(int x, int y, int z, long seed) {
+    public static double hash(int x, int y, int z, long seed) {
         long h = seed ^ (x * 0x9E3779B97F4A7C15L) ^ (y * 0xC2B2AE3D27D4EB4FL) ^ (z * 0x165667B19E3779F9L);
         h = (h ^ (h >>> 31)) * 0xBF58476D1CE4E5B9L;
         h = (h ^ (h >>> 27)) * 0x94D049BB133111EBL;
         h ^= h >>> 31;
         return ((h >>> 11) / (double) (1L << 53)) * 2 - 1;
-    }
-
-    // ================================================================== path through points
-    /** Points marked for the path tool (world coordinates, this dimension). */
-    public static final List<int[]> pathPoints = new ArrayList<>();
-
-    public static void addPathPoint(int[] b) {
-        if (pathPoints.size() >= 200) { Stats.toast("That are enough points"); return; }
-        pathPoints.add(b.clone());
-        Stats.toast("Path point " + pathPoints.size() + " at " + b[0] + " " + b[1] + " " + b[2]);
-    }
-
-    public static double pathLength() {
-        double l = 0;
-        for (int i = 1; i < pathPoints.size(); i++) {
-            int[] a = pathPoints.get(i - 1), b = pathPoints.get(i);
-            l += Math.sqrt((double) (a[0] - b[0]) * (a[0] - b[0]) + (double) (a[1] - b[1]) * (a[1] - b[1]) + (double) (a[2] - b[2]) * (a[2] - b[2]));
-        }
-        return l;
-    }
-
-    public static final String[] PATH_STYLES = {"Path on the ground", "Road with edges", "Wall", "Bridge", "Tunnel"};
-
-    /**
-     * Smooth path through the points (Catmull-Rom). {@code ground} gives the height of the ground surface block at
-     * x, z (or Integer.MIN_VALUE when unknown); with {@code follow} the path sits on the terrain.
-     */
-    public static Blueprint path(List<int[]> pts, String name, int width, int style, int height, String block, String edge,
-                                 boolean follow, ToIntBiFunction<Integer, Integer> ground, ToIntFunction<String> color) {
-        Blueprint.Builder b = new Blueprint.Builder();
-        if (pts.size() < 2) return null;
-        int col = color.applyAsInt(block), ecol = color.applyAsInt(edge);
-        Set<Long> done = new HashSet<>();
-        double half = (width - 1) / 2.0;
-        List<double[]> samples = new ArrayList<>();
-        for (int i = 0; i < pts.size() - 1; i++) {
-            int[] p0 = pts.get(Math.max(0, i - 1)), p1 = pts.get(i), p2 = pts.get(i + 1), p3 = pts.get(Math.min(pts.size() - 1, i + 2));
-            double len = Math.hypot(p2[0] - p1[0], p2[2] - p1[2]) + Math.abs(p2[1] - p1[1]);
-            int steps = Math.max(2, (int) Math.ceil(len * 4));
-            for (int s = 0; s < steps; s++) {
-                double t = s / (double) steps;
-                samples.add(new double[]{cr(p0[0], p1[0], p2[0], p3[0], t), cr(p0[1], p1[1], p2[1], p3[1], t), cr(p0[2], p1[2], p2[2], p3[2], t)});
-            }
-        }
-        int[] last = pts.get(pts.size() - 1);
-        samples.add(new double[]{last[0], last[1], last[2]});
-        for (int i = 0; i < samples.size(); i++) {
-            double[] p = samples.get(i), q = samples.get(Math.min(samples.size() - 1, i + 1)), o = samples.get(Math.max(0, i - 1));
-            double tx = q[0] - o[0], tz = q[2] - o[2], tl = Math.hypot(tx, tz);
-            if (tl < 1e-6) continue;
-            double nx = -tz / tl, nz = tx / tl;
-            int baseY = (int) Math.round(p[1]);
-            if (style == 4) {   // tunnel: ring of blocks around the line, hollow inside
-                double rad = Math.max(1.5, width / 2.0 + 0.5);
-                for (double a = 0; a < Math.PI * 2; a += 0.12) {
-                    double ox = Math.cos(a) * rad, oy = Math.sin(a) * rad;
-                    put(b, done, (int) Math.round(p[0] + nx * ox), baseY + (int) Math.round(oy + rad - 1), (int) Math.round(p[2] + nz * ox), block, col);
-                }
-                continue;
-            }
-            for (double w = -half - (style == 1 || style == 3 ? 1 : 0); w <= half + (style == 1 || style == 3 ? 1 : 0) + 1e-9; w += 0.5) {
-                int x = (int) Math.round(p[0] + nx * w), z = (int) Math.round(p[2] + nz * w);
-                int y = baseY;
-                if (follow) { int g = ground.applyAsInt(x, z); if (g != Integer.MIN_VALUE) y = g; }
-                boolean isEdge = Math.abs(w) > half + 1e-9;
-                switch (style) {
-                    case 0 -> put(b, done, x, y, z, block, col);
-                    case 1 -> put(b, done, x, y + (isEdge ? 1 : 0), z, isEdge ? edge : block, isEdge ? ecol : col);
-                    case 2 -> { for (int k = 0; k < Math.max(1, height); k++) put(b, done, x, y + k, z, block, col); }
-                    case 3 -> {
-                        put(b, done, x, y, z, block, col);
-                        if (isEdge) put(b, done, x, y + 1, z, edge, ecol);
-                    }
-                    default -> {}
-                }
-            }
-        }
-        int[] f = pts.get(0);
-        lastY = b.minY();
-        return b.build(name, f[0], f[2]);
-    }
-
-    private static void put(Blueprint.Builder b, Set<Long> done, int x, int y, int z, String id, int col) {
-        if (done.add(ShapeManager.wk(x, y, z))) b.add(x, y, z, id, col);
-    }
-
-    static double cr(double p0, double p1, double p2, double p3, double t) {
-        double t2 = t * t, t3 = t2 * t;
-        return 0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
     }
 
     // ================================================================== follow terrain

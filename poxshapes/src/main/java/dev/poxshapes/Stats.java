@@ -113,9 +113,16 @@ public final class Stats {
     public static boolean placeOk;
     /** Hint when looking at a block that is turned the wrong way. */
     public static String turnHere;
+    /** {@link #turnHere} says which tool to use (the block is not turned wrong). */
+    public static boolean turnTool;
 
     static void orientationPlaced(ShapeRuntime rt, int pal, int x, int y, int z) {
         if (!Settings.markOrientation || ticks < settleUntil) return;
+        var w = net.minecraft.client.MinecraftClient.getInstance().world;
+        if (w != null && rt.paletteBlocks != null && pal >= 0 && pal < rt.paletteBlocks.length) {
+            String how = dev.poxshapes.route.Tools.how(rt.paletteBlocks[pal], w.getBlockState(new net.minecraft.util.math.BlockPos(x, y, z)).getBlock());
+            if (how != null) { toast(how); return; }
+        }
         if (Settings.wrongSound) Sounds.wrong();
         Object st = rt.paletteStates != null && pal >= 0 && pal < rt.paletteStates.length ? rt.paletteStates[pal] : null;
         PlaceHint.Plan p = PlaceHint.plan(st instanceof net.minecraft.block.BlockState bs ? bs : null);
@@ -133,7 +140,7 @@ public final class Stats {
             for (String id : Focus.ids) {
                 try {
                     var b = net.minecraft.registry.Registries.BLOCK.get(net.minecraft.util.Identifier.of(id));
-                    want.add(net.minecraft.registry.Registries.ITEM.getId(b.asItem()).toString());
+                    want.add(net.minecraft.registry.Registries.ITEM.getId(dev.poxshapes.route.Tools.item(b)).toString());
                 } catch (Exception ignored) {}
             }
         } else if (pick != null) {
@@ -222,7 +229,10 @@ public final class Stats {
                 int pv = sec.palAt(i) - 1;
                 Object st = pick.rt.paletteStates != null && pv >= 0 && pv < pick.rt.paletteStates.length ? pick.rt.paletteStates[pv] : null;
                 PlaceHint.Plan p = PlaceHint.plan(st instanceof net.minecraft.block.BlockState bs ? bs : null);
-                turnHere = p.text.isEmpty() ? "turned the wrong way" : String.join(" \u00b7 ", p.text);
+                String how = mc.world == null || pick.rt.paletteBlocks == null || pv < 0 || pv >= pick.rt.paletteBlocks.length ? null
+                        : dev.poxshapes.route.Tools.how(pick.rt.paletteBlocks[pv], mc.world.getBlockState(bp).getBlock());
+                turnHere = how != null ? how : p.text.isEmpty() ? "turned the wrong way" : String.join(" \u00b7 ", p.text);
+                turnTool = how != null;
             }
         }
     }

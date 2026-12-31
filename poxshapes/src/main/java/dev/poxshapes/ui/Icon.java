@@ -82,7 +82,16 @@ public enum Icon {
 	MOON,
 	POWER,
 	EXTERNAL,
-	LAYERS;
+	LAYERS,
+	ROUTE,
+	ROAD,
+	WALL,
+	FENCE,
+	WAVE,
+	BRIDGE,
+	RAILS,
+	TUNNEL,
+	ROW;
 
 	/** Default draw size in GUI pixels. */
 	public static final int SIZE = 12;

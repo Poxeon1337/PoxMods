@@ -27,9 +27,9 @@ import static dev.poxshapes.ui.Widgets.*;
  * visible on the right. Tabs: Shapes (list & add), Edit (the selected shape), Blueprints, Layers, Settings.
  */
 public class PoxScreen extends Screen {
-    static final int T_SHAPES = 0, T_EDIT = 1, T_BLUEPRINTS = 2, T_LAYERS = 3, T_LIVE = 4, T_PLAN = 5, T_CREATE = 6, T_SETTINGS = 7;
-    private static final String[] TABS = {"Shapes", "Edit", "Blueprints", "Layers", "Live", "Plan", "Create", "Settings"};
-    private static final Icon[] TAB_ICONS = {Icon.LIST, Icon.EDIT, Icon.CUBE, Icon.LAYERS, Icon.PLAY, Icon.MAP, Icon.BOLT, Icon.GEAR};
+    static final int T_SHAPES = 0, T_EDIT = 1, T_BLUEPRINTS = 2, T_LAYERS = 3, T_LIVE = 4, T_PLAN = 5, T_CREATE = 6, T_SETTINGS = 7, T_PATHS = 8;
+    private static final String[] TABS = {"Shapes", "Edit", "Blueprints", "Layers", "Live", "Plan", "Create", "Settings", "Paths"};
+    private static final Icon[] TAB_ICONS = {Icon.LIST, Icon.EDIT, Icon.CUBE, Icon.LAYERS, Icon.PLAY, Icon.MAP, Icon.BOLT, Icon.GEAR, Icon.ROUTE};
     private static final String[] TAB_TIPS = {
             "All shapes of this world: select, show / hide, add, move and share",
             "Everything about the selected shape: position, size, turn, colour",
@@ -37,8 +37,9 @@ public class PoxScreen extends Screen {
             "Build layer by layer: pick a layer, see what is still missing",
             "Live 3D editor: fly through the world and place shapes, blueprints and single blocks",
             "Planning: top-down planner, projects with check lists, notes in the world, measurements, zones",
-            "Generators: pixel art / map art from pictures, 3D models to blocks, block mixes and gradients, paths, follow the terrain",
-            "All options: layer mode, look, wrong blocks, HUD, sounds"};
+            "Generators: pixel art / map art from pictures, 3D models to blocks, block mixes and gradients, follow the terrain",
+            "All options: layer mode, look, wrong blocks, HUD, sounds",
+            "Paths, roads, walls, fences, rivers, bridges, railways and tunnels along a line you draw in the world"};
     private static int tab = T_SHAPES;
 
     /** Sidebar entry: group ("" = pinned to the bottom), label, icon, tab (-1 = help), header to jump to, help text. */
@@ -50,7 +51,8 @@ public class PoxScreen extends Screen {
             new Nav("BUILD", "Materials", Icon.CUBE, T_LAYERS, "Materials", "Which blocks the shape needs and what you still have to get"),
             new Nav("MAKE", "Blueprints", Icon.FOLDER, T_BLUEPRINTS, null, "Saved builds: capture something you built and place it again"),
             new Nav("MAKE", "Live editor", Icon.BRUSH, T_LIVE, null, "Fly around and draw guide blocks freely, like in creative mode"),
-            new Nav("MAKE", "Generators", Icon.BOLT, T_CREATE, null, "Pixel art, 3D models to blocks, block mixes and palettes, paths, follow the terrain"),
+            new Nav("MAKE", "Paths & walls", Icon.ROUTE, T_PATHS, null, "Paths, roads, walls, rivers, bridges, rails, tunnels: draw a line, see it finished"),
+            new Nav("MAKE", "Generators", Icon.BOLT, T_CREATE, null, "Pixel art, 3D models to blocks, block mixes and palettes, follow the terrain"),
             new Nav("PLAN", "Planner", Icon.MAP, T_PLAN, null, "Map from above, notes in the world, measurements, zones"),
             new Nav("PLAN", "Projects", Icon.PIN, T_PLAN, "Projects", "Groups of shapes with notes and a to-do list"),
             new Nav("", "Settings", Icon.GEAR, T_SETTINGS, null, "The basics first, every option behind \"All settings\""),
@@ -136,7 +138,7 @@ public class PoxScreen extends Screen {
 
     // ------------------------------------------------------------------ tour
     /** Sidebar entries the tour walks through, with what to say about each. */
-    private static final int[] TOUR_NAV = {0, 1, 2, 3, 4, 5, 9};
+    private static final int[] TOUR_NAV = {0, 1, 2, 3, 4, 5, 6, 10};
     private static final String[] TOUR_TEXT = {
             "Every shape of this world is in this list. \"New shape\" adds one where you look.",
             "The selected shape: size, position, look, extras and progress - as cards, one open at a time.",
@@ -144,6 +146,7 @@ public class PoxScreen extends Screen {
             "Which blocks the shape needs and what is still missing.",
             "Capture something you built and place it again, or import a schematic.",
             "Fly around and draw guide blocks freely, like in creative mode.",
+            "Paths, walls, rivers, bridges: click points on the ground and see the finished way at once.",
             "The basics first. Everything else is behind \"All settings\"."};
     /** Step of the tour, -1 = off. */
     private static int tour = -1;
@@ -407,6 +410,7 @@ public class PoxScreen extends Screen {
             case T_LIVE -> tabLive();
             case T_PLAN -> tabPlan();
             case T_CREATE -> tabCreate(s);
+            case T_PATHS -> tabPaths();
             default -> tabSettings();
         }
         contentH = y;
@@ -751,9 +755,6 @@ public class PoxScreen extends Screen {
     private static boolean mixHide = true;
     private static final List<String> mixBlocks = new ArrayList<>();
     private static final List<Integer> mixWeights = new ArrayList<>();
-    private static int pathWidth = 3, pathStyle = 0, pathHeight = 3;
-    private static String pathBlock = "minecraft:dirt_path", pathEdge = "minecraft:stone_brick_wall";
-    private static boolean pathFollow = true;
 
     public static java.nio.file.Path imagesDir() {
         return net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("poxshapes").resolve("images");
@@ -876,6 +877,45 @@ public class PoxScreen extends Screen {
 
     private static String pickId(net.minecraft.block.BlockState st) {
         return net.minecraft.registry.Registries.BLOCK.getId(st.getBlock()).toString();
+    }
+
+    // ------------------------------------------------------------------ page: paths, walls, rivers
+    private static final Icon[] KIND_ICONS = {Icon.ROUTE, Icon.ROAD, Icon.WALL, Icon.FENCE, Icon.WAVE, Icon.BRIDGE, Icon.RAILS, Icon.TUNNEL, Icon.ROW};
+
+    private void tabPaths() {
+        header("Draw a line");
+        for (String l : Ui.wrap("Choose what it becomes, then click points on the ground. You see it finished right away and can bend it until it fits.", cw)) note(l);
+        var kinds = dev.poxshapes.route.RouteStyles.Kind.values();
+        for (int i = 0; i < kinds.length; i += 3) {
+            W[] row = new W[3];
+            for (int k = 0; k < 3; k++) {
+                var kind = kinds[i + k];
+                row[k] = btn(kind.label, KIND_ICONS[kind.ordinal()], kind.tip + ". Opens the live editor with the Path tool", () -> {
+                    if (client.world == null) return;
+                    LiveEditorScreen.openPathTool(this, null, dev.poxshapes.route.RouteStyles.of(kind).get(0).id());
+                });
+            }
+            buttons(row);
+        }
+        List<Shape> here = dev.poxshapes.route.Routes.here();
+        header("In this world (" + here.size() + ")");
+        if (here.isEmpty()) note("Nothing drawn yet.");
+        for (Shape l : here) {
+            var r = dev.poxshapes.route.Route.read(l.route);
+            if (r == null) continue;
+            Btn main = btn(() -> l.name + "   " + r.style().name(), KIND_ICONS[r.kind().ordinal()], "Change this line in the live editor", () -> LiveEditorScreen.openPathTool(this, l, null));
+            rowOf3(main, btn("", l.visible ? Icon.EYE : Icon.EYE_OFF, l.visible ? "Hide it" : "Show it", () -> { l.visible = !l.visible; ShapeManager.markDirty(); rebuild(); }),
+                    btn("", Icon.TRASH, "Takes the line and its blocks away", () -> { ShapeManager.delete(l); rebuild(); })
+                            .confirm("Delete " + l.name + "?", "The line and its guide blocks go. Built blocks stay.", "Delete").enabled(() -> !l.locked));
+        }
+        if (!here.isEmpty()) for (String t : Ui.wrap("Materials, layers and the build guide work for them like for every shape.", cw)) note(t);
+        header("While walking");
+        note("Set points where you look, without the editor:");
+        add(new Info("Key \"Add a path point\"", () -> keyOrHint(PoxShapes.PATH_POINT), () -> TEXT), 9);
+        header("Colours in the world");
+        add(new Info("Blue outline", () -> "swap this block", () -> ACCENT_LIGHT), 9);
+        add(new Info("Yellow outline", () -> "use a tool (shovel, axe)", () -> CONFLICT), 9);
+        add(new Info("Red", () -> "dig it away", () -> DANGER), 9);
     }
 
     private void tabCreate(Shape s) {
@@ -1093,35 +1133,6 @@ public class PoxScreen extends Screen {
                     rebuild();
                 }));
 
-        // ---- path
-        header("Path through points");
-        note("Mark points, then make a smooth path.");
-        note("Key for points: " + keyOrHint(PoxShapes.PATH_POINT));
-        List<int[]> pts = Generators.pathPoints;
-        add(new Info("Points", () -> Generators.pathPoints.isEmpty() ? "none yet" : Generators.pathPoints.size() + " points, "
-                + Math.round(Generators.pathLength()) + " blocks long", () -> Generators.pathPoints.isEmpty() ? TEXT_MUTED : TEXT), 9);
-        buttons(btn("At crosshair", Icon.PIN, "Adds the block you look at as the next point", () -> { int[] b = crosshairBlock(); if (b != null) { Generators.addPathPoint(b); rebuild(); } }),
-                btn("Undo point", Icon.UNDO, "Removes the last point", () -> { if (!pts.isEmpty()) pts.remove(pts.size() - 1); rebuild(); }).enabled(() -> !pts.isEmpty()),
-                btn("Clear", Icon.TRASH, "Removes all points", () -> { pts.clear(); rebuild(); }).enabled(() -> !pts.isEmpty()));
-        add(new Dropdown("Style", () -> Generators.PATH_STYLES, () -> pathStyle, i -> { pathStyle = i; rebuild(); }).tip("What to build along the line"), ROW);
-        add(new Num("Width", () -> pathWidth, v -> pathWidth = (int) Math.max(1, Math.min(15, Math.round(v))), 1, true).tip("Width in blocks (tunnel: diameter)"), ROW);
-        if (pathStyle == 2) add(new Num("Height", () -> pathHeight, v -> pathHeight = (int) Math.max(1, Math.min(32, Math.round(v))), 1, true).tip("Height of the wall"), ROW);
-        buttons(btn("Block: " + shortId(pathBlock), Icon.CUBE, "The main block", () -> client.setScreen(new BlockPickerScreen(this, st -> pathBlock = pickId(st)))));
-        if (pathStyle == 1 || pathStyle == 3)
-            buttons(btn((pathStyle == 3 ? "Railing: " : "Edge: ") + shortId(pathEdge), Icon.CUBE, "The block on both sides", () -> client.setScreen(new BlockPickerScreen(this, st -> pathEdge = pickId(st)))));
-        if (pathStyle <= 2) add(new Toggle("Follow the terrain", () -> pathFollow, v -> pathFollow = v).tip("The path goes up and down with the ground; off: straight from point to point"), ROW);
-        buttons(btn("Make path", Icon.PLAY, "Makes a blueprint along the points", () -> {
-            if (pts.size() < 2) { Stats.toast("Mark at least 2 points"); return; }
-            boolean onTop = pathStyle == 2;
-            String name = Generators.freeName("Path");
-            var bp = Generators.path(new ArrayList<>(pts), name, pathWidth, pathStyle, pathHeight, pathBlock, pathEdge, pathFollow && pathStyle <= 2,
-                    (x, z) -> ground(x, z, onTop), ShapeManager::colorOf);
-            if (bp == null || bp.size() == 0) return;
-            int[] f = pts.get(0);
-            if (Generators.place(bp, f[0], Generators.lastY, f[2]) != null) Stats.toast(name + ": " + Ui.num(bp.size()) + " blocks");
-            rebuild();
-        }).accent().enabled(() -> pts.size() >= 2));
-
         // ---- follow terrain
         header("Follow the terrain");
         if (s == null) note("Select a shape first.");
@@ -1163,6 +1174,8 @@ public class PoxScreen extends Screen {
             add(new Info("Size", () -> s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ + "   " + Ui.num(s.rt.total) + " blocks", () -> TEXT), 9);
             return;
         }
+        if (!s.route.isEmpty()) buttons(btn("Change the line", Icon.ROUTE, "Points, width, style and blocks of this path, wall or river - with the Path tool of the live editor",
+                () -> LiveEditorScreen.openPathTool(this, s, null)).accent().enabled(() -> ShapeManager.inThisDim(s)));
         // type with its picture; the grid button opens the gallery to change it
         flushHeader();
         ShapeHead sh = new ShapeHead(s);

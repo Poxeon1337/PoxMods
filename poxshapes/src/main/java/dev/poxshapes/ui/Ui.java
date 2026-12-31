@@ -124,7 +124,7 @@ public final class Ui {
         Icon ic = switch (name) {
             case "eye" -> Icon.EYE; case "eye_off" -> Icon.EYE_OFF; case "left" -> Icon.ARROW_RIGHT;
             case "right" -> Icon.ARROW_RIGHT; case "down" -> Icon.DOWN; case "up" -> Icon.UP;
-            case "minus" -> Icon.MINUS; case "plus" -> Icon.PLUS; case "warn" -> Icon.WARN; default -> null;
+            case "minus" -> Icon.MINUS; case "plus" -> Icon.PLUS; case "warn" -> Icon.WARN; case "swap" -> Icon.SWAP; default -> null;
         };
         if (ic == null) return;
         if (name.equals("left")) {

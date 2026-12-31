@@ -103,6 +103,12 @@ public final class Blueprint {
         return new ArrayList<>(set);
     }
 
+    /** Changes the blueprint in memory only (a line that is being pulled); {@link #save} writes it. */
+    public static void put(Blueprint b) {
+        ALL.put(b.name.toLowerCase(Locale.ROOT), b);
+        VERSION.merge(b.name.toLowerCase(Locale.ROOT), 1, Integer::sum);
+    }
+
     public static void save(Blueprint b) throws IOException {
         ALL.put(b.name.toLowerCase(Locale.ROOT), b);
         VERSION.merge(b.name.toLowerCase(Locale.ROOT), 1, Integer::sum);
