@@ -57,6 +57,7 @@ public final class ShapeRenderer {
     public static void render(WorldRenderContext ctx) {
         if (failed) return;
         MinecraftClient mc = MinecraftClient.getInstance();
+        if (Timelapse.active != null) return;
         boolean marks = ShapeManager.markA != null || ShapeManager.markB != null || Settings.mirrorOn || BuildWatch.recording || dev.poxshapes.route.Routes.handles();
         if (mc.world == null || ((!Settings.showAll || ShapeManager.shapes.isEmpty()) && !marks)) return;
         checkReload(mc);
@@ -231,15 +232,7 @@ public final class ShapeRenderer {
         java.util.List<double[]> extras = new java.util.ArrayList<>();
         if (Settings.showExtras) for (Shape s : ShapeManager.shapes) {
             if (!ShapeManager.shown(s) || !s.type.id.equals("blueprint")) continue;
-            var bp = dev.poxshapes.shape.Blueprint.get(s.blueprint);
-            if (bp == null || bp.extras.isEmpty()) continue;
-            for (var e : bp.extras) {
-                if (e.kind().equals("sign")) continue;
-                double[] q = bp.place(e, s.turn, s.mirrorX, s.mirrorZ);
-                double wx = s.x + q[0], wy = s.y + q[1], wz = s.z + q[2];
-                double ddx = wx - cam.x, ddy = wy - cam.y, ddz = wz - cam.z;
-                if (ddx * ddx + ddy * ddy + ddz * ddz < 64 * 64 && extras.size() < 2000) extras.add(new double[]{wx, wy, wz});
-            }
+            extras.addAll(dev.poxshapes.Details.frames(s, cam));
         }
         String dim = ShapeManager.currentDim();
         boolean plan = Settings.showNotes && (!dev.poxshapes.Plan.notes.isEmpty() || !dev.poxshapes.Plan.measures.isEmpty());
@@ -386,9 +379,9 @@ public final class ShapeRenderer {
                 any = true;
             }
             for (double[] q : extras) {
-                float x = (float) (q[0] - cam.x), y = (float) (q[1] - cam.y), z = (float) (q[2] - cam.z);
-                box(bb, x - 0.18f, y + 0.32f, z - 0.18f, x + 0.18f, y + 0.68f, z + 0.18f, 200, 0xC0, 0x84, 0xFC);
-                edges(bb, x - 0.2f, y + 0.3f, z - 0.2f, x + 0.2f, y + 0.7f, z + 0.2f, 0.02f, 230, 0xFFFFFF);
+                float x0 = (float) (q[0] - cam.x), y0 = (float) (q[1] - cam.y), z0 = (float) (q[2] - cam.z), x1 = (float) (q[3] - cam.x), y1 = (float) (q[4] - cam.y), z1 = (float) (q[5] - cam.z);
+                if (q[6] > 0) box(bb, x0, y0, z0, x1, y1, z1, 200, 0xC0, 0x84, 0xFC);
+                edges(bb, x0, y0, z0, x1, y1, z1, 0.012f, Math.round(200 * pulse), 0xC084FC);
                 any = true;
             }
             for (dev.poxshapes.Chests.Box cb : chests) {

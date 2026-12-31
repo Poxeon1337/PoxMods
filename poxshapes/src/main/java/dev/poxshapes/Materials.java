@@ -16,6 +16,8 @@ public final class Materials {
         public int pv, total, left, have, chest, chests;
         public String name, sourceId, itemId;
         public Object block;
+        /** Not a block: an item frame, an armour stand or something in it. */
+        public Item item;
         /** Still to get after the inventory (and the chests). */
         public int toGet() { return Math.max(0, left - have); }
         public int toGetAfterChests() { return Math.max(0, left - have - chest); }
@@ -45,6 +47,18 @@ public final class Materials {
                     row.chest = c[0]; row.chests = c[1];
                 }
             }
+            out.add(row);
+        }
+        // item frames, armour stands, paintings and what is in and on them
+        if (r == null) for (var e : Details.items(s).entrySet()) {
+            Row row = new Row();
+            row.pv = -1; row.total = e.getValue()[0]; row.left = e.getValue()[1];
+            row.item = e.getKey();
+            row.itemId = Registries.ITEM.getId(row.item).toString();
+            row.name = row.item.getName().getString();
+            row.have = inv.getOrDefault(row.itemId, 0);
+            int[] c = Chests.count(row.itemId);
+            row.chest = c[0]; row.chests = c[1];
             out.add(row);
         }
         return out;

@@ -25,5 +25,6 @@
   "key.poxshapes.step_next": "Build guide: next step",
   "key.poxshapes.step_prev": "Build guide: previous step",
   "key.poxshapes.place_real": "Creative: build the selected shape or blueprint with real blocks",
-  "key.poxshapes.undo_real": "Creative: take the last real blocks back"
+  "key.poxshapes.undo_real": "Creative: take the last real blocks back",
+  "key.poxshapes.timelapse": "Time-lapse of the selected shape"
 }

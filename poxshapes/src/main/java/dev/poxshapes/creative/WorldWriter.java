@@ -102,7 +102,7 @@ public final class WorldWriter {
          * @param seconds more than 0: they appear from the bottom up over that time (own worlds only)
          */
         public Edit add(Changes c, int join, double seconds) {
-            if (c.isEmpty() || !allowed()) return this;
+            if (c.isEmpty() && c.entities.isEmpty() || !allowed()) return this;
             if (way() == Way.COMMANDS && merge(c, join)) return this;
             Job j = new Job(this, c, join, seconds);
             jobs.add(j);
@@ -118,8 +118,8 @@ public final class WorldWriter {
                 Job l = jobs.isEmpty() ? null : jobs.get(jobs.size() - 1);
                 if (l == null || l.src == null || !queue.contains(l)) return false;
                 Changes m = new Changes();
-                m.blocks.putAll(l.src.blocks);
-                m.blocks.putAll(c.blocks);
+                m.all(l.src);
+                m.all(c);
                 Job n = new Job(this, m, Math.max(l.join, join), 0);
                 jobs.set(jobs.size() - 1, n);
                 List<Job> q = new ArrayList<>(queue);
@@ -260,6 +260,8 @@ public final class WorldWriter {
         BlockState[] old;
         NbtCompound[] oldData;
         final Long2ObjectLinkedOpenHashMap<BlockState> around = new Long2ObjectLinkedOpenHashMap<>();
+        /** Entities that came with it. */
+        final List<java.util.UUID> born = new ArrayList<>();
         boolean prepared;
         int phase, ticks;
         volatile int at, changed, refused, kept;
@@ -315,8 +317,10 @@ public final class WorldWriter {
             if (w == null) { done(this); return; }
             if (!prepared) {
                 prepared = true;
-                if (of != null) prepareBack();
-                else if (!src.from.isEmpty() || !src.data.isEmpty()) {
+                if (of != null) {
+                    prepareBack();
+                    for (java.util.UUID u : of.born) { net.minecraft.entity.Entity e = w.getEntity(u); if (e != null) e.discard(); }
+                } else if (!src.from.isEmpty() || !src.data.isEmpty()) {
                     put = new NbtCompound[pos.length];
                     for (int i = 0; i < pos.length; i++) {
                         put[i] = src.data.get(pos[i]);
@@ -348,6 +352,10 @@ public final class WorldWriter {
                 }
                 phase = 2;
                 step = 0;
+                if (of == null && !stop) for (NbtCompound n : src.entities) try {
+                    net.minecraft.entity.Entity e = net.minecraft.entity.EntityType.getEntityFromNbt(n, w).orElse(null);
+                    if (e != null && w.spawnEntity(e)) born.add(e.getUuid());
+                } catch (Exception e) { dev.poxshapes.PoxShapes.LOG.warn("PoxShapes: {} could not be set: {}", n.getString("id"), e.toString()); }
             }
             if (of == null && Settings.placeReact) for (; step < at; step++) {
                 if ((step & 31) == 0 && System.nanoTime() > end) return;
@@ -439,6 +447,7 @@ public final class WorldWriter {
                     old[i] = was;
                 }
                 commands = write(mc, null);
+                details(mc);
             }
             if (sent < commands.size() && !stop) {
                 quiet = 80;
@@ -469,6 +478,27 @@ public final class WorldWriter {
             changed = ok;
             refused += missing.size();
             done(this);
+        }
+
+        /** Texts, patterns and entities, when the server lets us. */
+        private void details(MinecraftClient mc) {
+            var root = mc.getNetworkHandler().getCommandDispatcher().getRoot();
+            List<NbtCompound> all = of != null ? of.src.entities : src.entities;
+            if (of == null && root.getChild("data") != null) for (var e : src.data.long2ObjectEntrySet()) {
+                NbtCompound n = e.getValue().copy();
+                n.remove("id");
+                commands.add("data merge block " + Changes.x(e.getLongKey()) + " " + Changes.y(e.getLongKey()) + " " + Changes.z(e.getLongKey()) + " " + n);
+            }
+            if (root.getChild(of != null ? "kill" : "summon") == null) return;
+            for (NbtCompound e : all) {
+                var p = e.getList("Pos", net.minecraft.nbt.NbtElement.DOUBLE_TYPE);
+                String at = " " + p.getDouble(0) + " " + p.getDouble(1) + " " + p.getDouble(2);
+                if (of != null) { commands.add("kill @e[type=" + e.getString("id") + ",x=" + p.getDouble(0) + ",y=" + p.getDouble(1) + ",z=" + p.getDouble(2) + ",distance=..0.8,limit=1]"); continue; }
+                NbtCompound n = e.copy();
+                n.remove("id");
+                n.remove("Pos");
+                commands.add("summon " + e.getString("id") + at + " " + n);
+            }
         }
 
         /** The commands for everything that has to change: what holds others first, then what hangs on it. */
@@ -515,7 +545,8 @@ public final class WorldWriter {
     }
 
     static boolean ownAnswer(Text m) {
-        return m.getContent() instanceof TranslatableTextContent t && (t.getKey().startsWith("commands.setblock.") || t.getKey().startsWith("commands.fill."));
+        return m.getContent() instanceof TranslatableTextContent t && (t.getKey().startsWith("commands.setblock.") || t.getKey().startsWith("commands.fill.")
+                || t.getKey().startsWith("commands.summon.") || t.getKey().startsWith("commands.data.") || t.getKey().startsWith("commands.kill."));
     }
 
     public static void tick(MinecraftClient mc) {

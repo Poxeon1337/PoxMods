@@ -42,6 +42,11 @@ final class TerrainTool {
     private static boolean natural = true;
     private static int mask, set;
     // scatter
+    // cliff, cave, river bed
+    private static int high = 9, caveLook, deep = 3, fluid;
+    private static boolean terraces, ownRock;
+    private static double rough = 0.45;
+    static final String[] FLUIDS = {"Water", "Nothing (dry)", "Lava"}, CAVES = {"Bare rock", "Dripstone", "Moss and glow berries"};
     static final String[] WHAT = {"Trees", "Rocks", "Blueprints"};
     private static int what;
     private static double gap = 11, sizeLo = 6, sizeHi = 11, rockLo = 1.5, rockHi = 3;
@@ -76,6 +81,7 @@ final class TerrainTool {
             case Terrain.LOWER -> way = Terrain.RAISE;
             case Terrain.FLATTEN -> { level = h.y(); ed.say("Flatten to height " + level); Sounds.click(); ed.buildPanel(); return true; }
             case Terrain.PLANTS -> way = -1;
+            case Terrain.CLIFF, Terrain.CAVE, Terrain.RIVER -> way = Terrain.SMOOTH;
             default -> { ed.say("Right click uses the brush", TEXT_DIM); return true; }
         }
         if (stroke != null) end();
@@ -113,6 +119,13 @@ final class TerrainTool {
                 c = stroke.paint(h.x(), h.y(), h.z(), radius, soft, share >= 0.99 ? 1 : share, mask, paintOn, f);
             }
             case Terrain.SCATTER -> c = scatter(h);
+            case Terrain.CLIFF, Terrain.RIVER -> {
+                Builds.Fill f = null;
+                if (ownRock && (f = ed.filling(new int[]{h.x() - 8, h.y() - 8, h.z() - 8, h.x() + 8, h.y() + 8, h.z() + 8})) == null) { end(); return; }
+                c = way == Terrain.CLIFF ? stroke.cliff(h.x(), h.z(), radius, high, terraces, soft, f)
+                        : stroke.river(h.x(), h.z(), Math.max(1, radius), deep, soft, fluid == 0 ? net.minecraft.block.Blocks.WATER.getDefaultState() : fluid == 2 ? net.minecraft.block.Blocks.LAVA.getDefaultState() : null, f);
+            }
+            case Terrain.CAVE -> c = stroke.cave(h.x(), h.y(), h.z(), Math.max(1, radius), rough, caveLook);
             default -> c = stroke.plants(h.x(), h.z(), radius, soft, share, way < 0 ? null : plants(), ed.real() ? MinecraftClient.getInstance().world : null);
         }
         if (c == null || c.isEmpty()) return;
@@ -257,7 +270,7 @@ final class TerrainTool {
 
     void preview(LiveEditorScreen.Hit h) {
         long now = System.currentTimeMillis();
-        String key = h == null || h.air() ? "terrain-" : "terrain" + h.x() + "," + h.y() + "," + h.z() + "/" + radius + "/" + mode;
+        String key = h == null || h.air() ? "terrain-" : "terrain" + (mode == Terrain.CAVE ? "c" : "") + h.x() + "," + h.y() + "," + h.z() + "/" + radius + "/" + mode;
         if (key.equals(shown) && now - shownTime < 350) return;
         boolean same = key.equals(shown) && stroke == null && now - shownTime < 1500;
         if (same) return;
@@ -265,7 +278,17 @@ final class TerrainTool {
         shownTime = now;
         List<Long> l = new ArrayList<>();
         int[] at = {0, 0, 0};
-        if (h != null && !h.air()) {
+        if (h != null && !h.air() && mode == Terrain.CAVE) {
+            // the hollow: a ring at the height of the aim and one upright
+            at = new int[]{h.x(), h.y(), h.z()};
+            java.util.HashSet<Long> ring = new java.util.HashSet<>();
+            for (int i = 0; i < 160; i++) {
+                double a = Math.PI * 2 * i / 160, c = Math.cos(a) * radius, q = Math.sin(a) * radius;
+                ring.add(BlueprintModel.pack((int) Math.round(c), 0, (int) Math.round(q)));
+                if (q > -radius * 0.45) { ring.add(BlueprintModel.pack((int) Math.round(c), (int) Math.round(q * 0.86), 0)); ring.add(BlueprintModel.pack(0, (int) Math.round(q * 0.86), (int) Math.round(c))); }
+            }
+            l.addAll(ring);
+        } else if (h != null && !h.air()) {
             at = new int[]{h.x(), h.y(), h.z()};
             Terrain.Stroke s = new Terrain.Stroke(ed::blockAt, h.y(), 0);
             s.naturalOnly = natural && mode != Terrain.PAINT;
@@ -280,7 +303,7 @@ final class TerrainTool {
         LiveRender.previewTint = null;
         LiveRender.previewFlat = true;
         LiveRender.anchor = at;
-        LiveRender.previewColor = mode == Terrain.LOWER ? CONFLICT : ACCENT_LIGHT;
+        LiveRender.previewColor = mode == Terrain.LOWER || mode == Terrain.CAVE ? CONFLICT : ACCENT_LIGHT;
         LiveRender.previewVersion++;
     }
 
@@ -293,6 +316,9 @@ final class TerrainTool {
     /** + / -: how strong. */
     boolean stronger(boolean more) {
         if (mode <= Terrain.ROUGHEN) { strength = Math.max(0.5, Math.min(16, strength + (more ? 0.5 : -0.5))); ed.say("Strength " + num(strength), TEXT_DIM); }
+        else if (mode == Terrain.CLIFF) { high = Math.max(2, Math.min(48, high + (more ? 1 : -1))); ed.say((terraces ? "Steps of " : "Height ") + high, TEXT_DIM); }
+        else if (mode == Terrain.RIVER) { deep = Math.max(1, Math.min(16, deep + (more ? 1 : -1))); ed.say("Depth " + deep, TEXT_DIM); }
+        else if (mode == Terrain.CAVE) { rough = Math.max(0, Math.min(1, rough + (more ? 0.05 : -0.05))); ed.say("Uneven " + Math.round(rough * 100) + " %", TEXT_DIM); }
         else if (mode == Terrain.SCATTER) { gap = Math.max(1, Math.min(48, gap + (more ? 1 : -1))); ed.say("Distance " + num(gap), TEXT_DIM); }
         else { share = Math.max(0.05, Math.min(1, share + (more ? 0.05 : -0.05))); ed.say("Share " + Math.round(share * 100) + " %", TEXT_DIM); }
         return true;
@@ -308,7 +334,7 @@ final class TerrainTool {
                 .tip(mode == Terrain.SMOOTH ? "How much one step evens out  [+ / -]" : "Blocks one click changes in the middle; hold the button to go on  [+ / -]"), 16);
         if (mode == Terrain.PAINT || mode == Terrain.PLANTS) p.add(new Slider(mode == Terrain.PAINT ? "Cover" : "How dense", () -> share, v -> share = v, 0.05, 1, 0.05, d -> Math.round(d * 100) + " %")
                 .tip(mode == Terrain.PAINT ? "How many of the blocks get painted, the others stay as they are  [+ / -]" : "How many places get a plant  [+ / -]"), 16);
-        if (mode != Terrain.SCATTER) p.add(new Slider("Soft edge", () -> soft, v -> soft = v, 0, 1, 0.05, d -> Math.round(d * 100) + " %").tip("How much the brush fades out towards its rim"), 16);
+        if (mode != Terrain.SCATTER && mode != Terrain.CAVE && (mode != Terrain.CLIFF || terraces)) p.add(new Slider(mode == Terrain.RIVER ? "Wide banks" : "Soft edge", () -> soft, v -> soft = v, 0, 1, 0.05, d -> Math.round(d * 100) + " %").tip("How much the brush fades out towards its rim"), 16);
         switch (mode) {
             case Terrain.FLATTEN -> {
                 p.add(new Num("To height", () -> level == null ? 0 : level, v -> level = (int) Math.round(v), 1, true).tip("Y of the ground. Left click takes the height of a block (creative controls)"), 18);
@@ -325,10 +351,31 @@ final class TerrainTool {
                 p.add(new Dropdown("Sow", () -> n, () -> set, i -> set = i).tip("Only where they can grow. Left click takes plants away (creative controls)"), 16);
             }
             case Terrain.SCATTER -> scatterRows(p);
+            case Terrain.CLIFF -> {
+                p.row(16, new Btn("Plateau", () -> { terraces = false; ed.buildPanel(); }).active(() -> !terraces).tip("The ground under the brush rises to one height with steep, ragged sides"),
+                        new Btn("Steps", () -> { terraces = true; ed.buildPanel(); }).active(() -> terraces).tip("A slope that is there becomes steps of rock"));
+                p.add(new Slider(terraces ? "Step height" : "Height", () -> high, v -> high = (int) Math.round(v), 2, 48, 1, d -> Integer.toString(d.intValue()))
+                        .tip(terraces ? "How high one step is  [+ / -]" : "Blocks above the ground you click first  [+ / -]"), 16);
+                rockRows(p, "Own rock", "Off: the rock face is made of what the ground is made of (stone, sandstone ...)");
+            }
+            case Terrain.CAVE -> {
+                p.add(new Slider("Uneven", () -> rough, v -> rough = v, 0, 1, 0.05, d -> Math.round(d * 100) + " %").tip("How ragged the walls are  [+ / -]"), 16);
+                p.add(new Dropdown("Inside", () -> CAVES, () -> caveLook, i -> caveLook = i).tip("What grows on the floor and the ceiling"), 16);
+            }
+            case Terrain.RIVER -> {
+                p.add(new Slider("Depth", () -> deep, v -> deep = (int) Math.round(v), 1, 16, 1, d -> Integer.toString(d.intValue())).tip("Blocks under the surface in the middle  [+ / -]"), 16);
+                p.add(new Dropdown("Filled with", () -> FLUIDS, () -> fluid, i -> fluid = i).tip("Up to the height of the ground you click first"), 16);
+                rockRows(p, "Own ground", "Off: gravel, sand and clay on the ground of the river");
+            }
             default -> { }
         }
         if (mode != Terrain.PAINT) p.add(new Toggle("Leave builds alone", () -> natural, v -> { natural = v; shown = null; }).tip("Only changes natural ground: grass, dirt, sand, stone ... Trees always stay"), 16);
         p.label(() -> ed.real() ? "Real blocks" : "As a plan: add and dig marks", () -> TEXT_MUTED);
+    }
+
+    private void rockRows(Panel p, String name, String tip) {
+        p.add(new Toggle(name, () -> ownRock, v -> { ownRock = v; ed.buildPanel(); }).tip(tip), 16);
+        if (ownRock) ed.fillRow(p);
     }
 
     private void scatterRows(Panel p) {
@@ -365,9 +412,10 @@ final class TerrainTool {
             case Terrain.LOWER -> "  \u00b7  Left click: raise";
             case Terrain.FLATTEN -> "  \u00b7  Left click: take this height";
             case Terrain.PLANTS -> "  \u00b7  Left click: plants away";
+            case Terrain.CLIFF, Terrain.CAVE, Terrain.RIVER -> "  \u00b7  Left click: smooth";
             default -> "";
         };
-        return use + ": " + Terrain.MODES[mode].toLowerCase(java.util.Locale.ROOT) + " (hold to go on)" + other + "  \u00b7  Wheel: size  \u00b7  + / -: " + (mode <= Terrain.ROUGHEN ? "strength" : mode == Terrain.SCATTER ? "distance" : "how much")
+        return use + ": " + Terrain.MODES[mode].toLowerCase(java.util.Locale.ROOT) + " (hold to go on)" + other + "  \u00b7  Wheel: size  \u00b7  + / -: " + (mode <= Terrain.ROUGHEN ? "strength" : mode == Terrain.SCATTER ? "distance" : mode == Terrain.CLIFF ? "height" : mode == Terrain.RIVER ? "depth" : mode == Terrain.CAVE ? "uneven" : "how much")
                 + "  \u00b7  " + (look ? "Alt: cursor" : "Esc: done");
     }
 }

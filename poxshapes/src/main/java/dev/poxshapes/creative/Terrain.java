@@ -33,8 +33,8 @@ import java.util.Random;
 public final class Terrain {
     private Terrain() {}
 
-    public static final int RAISE = 0, LOWER = 1, SMOOTH = 2, FLATTEN = 3, ROUGHEN = 4, PAINT = 5, PLANTS = 6, SCATTER = 7;
-    public static final String[] MODES = {"Raise", "Lower", "Smooth", "Flatten", "Roughen", "Paint the ground", "Plants", "Scatter builds"};
+    public static final int RAISE = 0, LOWER = 1, SMOOTH = 2, FLATTEN = 3, ROUGHEN = 4, PAINT = 5, PLANTS = 6, SCATTER = 7, CLIFF = 8, CAVE = 9, RIVER = 10;
+    public static final String[] MODES = {"Raise", "Lower", "Smooth", "Flatten", "Roughen", "Paint the ground", "Plants", "Scatter builds", "Cliff", "Cave", "River bed"};
     public static final int MAX_RADIUS = 32;
     static final int NONE = Integer.MIN_VALUE;
 
@@ -121,7 +121,7 @@ public final class Terrain {
             long k = Changes.key(x, 0, z);
             if (height.containsKey(k)) return height.get(k);
             int h = NONE;
-            for (int y = from + 40; y >= from - 40; y--) {
+            for (int y = from + 60; y >= from - 40; y--) {
                 BlockState st = at(x, y, z);
                 if (!solid(st)) continue;
                 if (!naturalOnly || natural(st)) h = y;
@@ -204,7 +204,8 @@ public final class Terrain {
                 int depth = 1;
                 BlockState deep = soil;
                 while (depth < 6 && at(x, h - depth, z).getBlock() == soil.getBlock()) depth++;
-                if (depth < 6 && solid(at(x, h - depth, z)) && natural(at(x, h - depth, z))) deep = at(x, h - depth, z);
+                if (depth < 6 && solid(at(x, h - depth, z)) && natural(at(x, h - depth, z))) deep = under(at(x, h - depth, z));
+                if (rocky) deep = stone(deep);
                 for (int y = h + 1; y <= to; y++) if (tree(at(x, y, z)) || naturalOnly && solid(at(x, y, z)) && !natural(at(x, y, z))) { to = y - 1; break; }
                 if (to <= h) return;
                 if (!keepOld) put(x, h, z, to - h < depth ? soil : deep);
@@ -226,6 +227,193 @@ public final class Terrain {
                 }
             }
             height.put(Changes.key(x, 0, z), to);
+        }
+
+        // -------------------------------------------------------------- cliffs
+        /** Heights before this stroke: going over a place twice does not make it higher. */
+        private final Long2IntOpenHashMap before = new Long2IntOpenHashMap();
+
+        private int before(int x, int z) {
+            long k = Changes.key(x, 0, z);
+            if (before.containsKey(k)) return before.get(k);
+            int h = top(x, z);
+            before.put(k, h);
+            return h;
+        }
+
+        /** A cliff is rock inside, whatever the ground is made of. */
+        private boolean rocky;
+
+        private double wave(int x, int z, double f, int n) { return Generators.noise(x * f, n, z * f, seed); }
+
+        /**
+         * A rock face.
+         * @param terraces false: the ground inside the brush becomes a plateau {@code high} blocks above the first click, with steep
+         *                 ragged sides; true: the slope that is there becomes steps of that height
+         * @param rock what the bare sides are made of, null = like the ground, stone where that is only soil
+         */
+        public Changes cliff(int cx, int cz, double r, int high, boolean terraces, double soft, Builds.Fill rock) {
+            out = new Changes();
+            int n = (int) Math.ceil(r * 1.25) + 1;
+            List<int[]> cols = new ArrayList<>();
+            for (int dx = -n; dx <= n; dx++) for (int dz = -n; dz <= n; dz++) {
+                int x = cx + dx, z = cz + dz;
+                double d = Math.sqrt(dx * dx + dz * dz), rim = (r + 0.3) * (1 + 0.16 * wave(x, z, 0.17, 21) + 0.07 * wave(x, z, 0.5, 22));
+                if (d > rim) continue;
+                int h = before(x, z);
+                if (h == NONE) continue;
+                int to;
+                if (terraces) {
+                    double f = fade(d, rim, soft), v = (h + 1.3 * wave(x, z, 0.12, 23)) / high, k = Math.floor(v), t = v - k;
+                    t = Math.max(0, Math.min(1, (t - 0.5) * 14 + 0.5));                  // a step is flat, its edge steep
+                    to = (int) Math.round(h + ((k + t) * high - h) * f);
+                } else {
+                    double in = rim - d, ledge = in < 1.1 ? 0.42 + 0.34 * wave(x, z, 0.3, 24) : in < 2.2 ? 0.12 + 0.16 * wave(x, z, 0.32, 25) : 0;
+                    to = flat + (int) Math.round(high * (1 - Math.max(0, Math.min(0.85, ledge))) + 0.8 * wave(x, z, 0.14, 26));
+                    if (to <= h) continue;                                           // only ever upwards
+                }
+                int now = top(x, z);
+                if (!terraces && to <= now || to == now) { cols.add(new int[]{x, z}); continue; }
+                rocky = true;
+                move(x, z, now, to);
+                rocky = false;
+                exact.put(Changes.key(x, 0, z), (double) to);
+                cols.add(new int[]{x, z});
+            }
+            // the sides: bare rock under a thin layer of soil, a little broken
+            for (int[] c : cols) {
+                int x = c[0], z = c[1], t = top(x, z), low = t;
+                if (t == NONE) continue;
+                for (int[] o : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) { int q = top(x + o[0], z + o[1]); if (q != NONE) low = Math.min(low, q); }
+                int soil = t - low > 3 ? 1 : 2;
+                for (int y = low + 1; y <= t - soil; y++) {
+                    BlockState is = at(x, y, z);
+                    if (!solid(is) || naturalOnly && !natural(is)) continue;
+                    if (y > low + 1 && y < t - soil - 1 && Generators.noise(x * 0.55, y * 0.4, z * 0.55, seed + 5) > 0.62 && open(at(x, y + 1, z)) == open(at(x, y - 1, z)) && !gone(x, y, z)) {
+                        put(x, y, z, Changes.AIR);
+                        continue;
+                    }
+                    BlockState w = rock != null ? rock.at(x, y, z) : stone(is);
+                    if (w != null) put(x, y, z, w);
+                }
+            }
+            return out;
+        }
+
+        /** Would a notch here open the way through to the other side? */
+        private boolean gone(int x, int y, int z) {
+            int free = 0;
+            for (int[] o : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) if (open(at(x + o[0], y, z + o[1]))) free++;
+            return free > 1;
+        }
+
+        private static BlockState stone(BlockState is) {
+            if (is.isIn(BlockTags.SAND)) return (is.isOf(Blocks.RED_SAND) ? Blocks.RED_SANDSTONE : Blocks.SANDSTONE).getDefaultState();
+            return is.isIn(BlockTags.DIRT) || is.isOf(Blocks.GRAVEL) || is.isOf(Blocks.CLAY) ? Blocks.STONE.getDefaultState() : is;
+        }
+
+        // -------------------------------------------------------------- caves
+        public static final int BARE = 0, DRIPSTONE = 1, LUSH = 2;
+
+        /**
+         * Digs a hollow with an uneven wall and a flat floor around a place. Water next to it stays behind a wall.
+         * @param rough 0 .. 1, @param look BARE, DRIPSTONE or LUSH
+         */
+        public Changes cave(int cx, int cy, int cz, double r, double rough, int look) {
+            out = new Changes();
+            int n = (int) Math.ceil(r * (1 + rough)) + 1;
+            List<long[]> dug = new ArrayList<>();
+            for (int dx = -n; dx <= n; dx++) for (int dy = -n; dy <= n; dy++) for (int dz = -n; dz <= n; dz++) {
+                int x = cx + dx, y = cy + dy, z = cz + dz;
+                if (dy < -r * 0.42 + 0.7 * wave(x, z, 0.3, 31)) continue;                  // the floor
+                double d = Math.sqrt(dx * dx + dy * dy * 1.35 + dz * dz) / Math.max(0.7, r + 0.3);
+                if (d > 1 + rough * 0.75 * Generators.noise(x * 0.23, y * 0.23, z * 0.23, seed)) continue;
+                BlockState st = at(x, y, z);
+                if (st.isAir() || st.isLiquid() || tree(st) || st.isOf(Blocks.BEDROCK) || naturalOnly && !natural(st) && !cover(st)) continue;
+                boolean wet = false;
+                for (int[] o : AROUND) if (at(x + o[0], y + o[1], z + o[2]).isLiquid()) { wet = true; break; }
+                if (wet) continue;
+                put(x, y, z, Changes.AIR);
+                dug.add(new long[]{x, y, z});
+                height.remove(Changes.key(x, 0, z));
+            }
+            if (look == BARE) return out;
+            for (long[] q : dug) {
+                int x = (int) q[0], y = (int) q[1], z = (int) q[2];
+                if (!at(x, y, z).isAir()) continue;
+                BlockState up = at(x, y + 1, z), down = at(x, y - 1, z);
+                double u = (Generators.hash(x, y, z, seed + 3) + 1) / 2, spot = wave(x, z, 0.16, 33);
+                boolean roof = solid(up) && natural(up), floor = solid(down) && natural(down);
+                if (look == DRIPSTONE) {
+                    if (roof && u < 0.09 + 0.1 * spot) drip(x, y, z, -1, 1 + (int) (u * 200) % 3);
+                    else if (floor && u < 0.07 + 0.1 * spot) drip(x, y, z, 1, 1 + (int) (u * 200) % 3);
+                    else if (floor && spot > 0.25 && natural(down)) put(x, y - 1, z, Blocks.DRIPSTONE_BLOCK.getDefaultState());
+                } else {
+                    if (floor && spot > -0.35) {
+                        put(x, y - 1, z, Blocks.MOSS_BLOCK.getDefaultState());
+                        if (u < 0.10) put(x, y, z, (u < 0.02 ? Blocks.FLOWERING_AZALEA : u < 0.045 ? Blocks.AZALEA : Blocks.MOSS_CARPET).getDefaultState());
+                        else if (u < 0.22) put(x, y, z, Blocks.SHORT_GRASS.getDefaultState());
+                    } else if (roof && u < 0.10) {
+                        int len = 1 + (int) (u * 300) % 4;
+                        while (len > 1 && !(at(x, y - len + 1, z).isAir() && at(x, y - len, z).isAir())) len--;
+                        for (int i = 0; i < len; i++) put(x, y - i, z, dev.poxshapes.render.BlockStates.parse(i == len - 1 ? "minecraft:cave_vines[age=20,berries=true]" : "minecraft:cave_vines_plant[berries=" + (i % 2 == 0) + "]"));
+                    }
+                }
+            }
+            return out;
+        }
+
+        private static final int[][] AROUND = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
+
+        /** Pointed dripstone, {@code dir} -1 hangs down, 1 stands up. */
+        private void drip(int x, int y, int z, int dir, int len) {
+            while (len > 1 && !(at(x, y + dir * (len - 1), z).isAir() && at(x, y + dir * len, z).isAir())) len--;
+            put(x, y - dir, z, Blocks.DRIPSTONE_BLOCK.getDefaultState());
+            for (int i = 0; i < len; i++) put(x, y + dir * i, z, dev.poxshapes.render.BlockStates.parse("minecraft:pointed_dripstone[thickness="
+                    + (i == len - 1 ? "tip" : i == len - 2 ? "frustum" : i == 0 ? "base" : "middle") + ",vertical_direction=" + (dir < 0 ? "down" : "up") + "]"));
+        }
+
+        // -------------------------------------------------------------- river bed
+        /**
+         * Digs a bed with flat banks.
+         * @param deep blocks under the water in the middle, @param water what fills it (null: a dry bed), @param bed what lies on its ground (null: gravel, sand and clay)
+         */
+        public Changes river(int cx, int cz, double r, int deep, double soft, BlockState water, Builds.Fill bed) {
+            out = new Changes();
+            double bank = 1.6 + soft * 5;
+            int n = (int) Math.ceil(r + bank) + 1;
+            for (int dx = -n; dx <= n; dx++) for (int dz = -n; dz <= n; dz++) {
+                int x = cx + dx, z = cz + dz;
+                double d = Math.sqrt(dx * dx + dz * dz) - 0.09 * r * wave(x, z, 0.2, 41);
+                if (d > r + bank) continue;
+                int h = top(x, z);
+                boolean wet = used.contains(Changes.key(x, 1, z));
+                if (h == NONE) continue;
+                if (d <= r + 0.3) {
+                    double t = d / (r + 0.3);
+                    int to = flat - Math.max(1, (int) Math.round(deep * Math.pow(1 - t * t, 0.7) + 0.4 * wave(x, z, 0.4, 42)));
+                    if (wet && h <= to) continue;                                     // deep enough from the last step
+                    if (h > to) {
+                        if (tree(at(x, h + 1, z))) continue;
+                        for (int y = h + 3; y > to; y--) { BlockState is = at(x, y, z); if (!is.isAir() && (y <= h || cover(is) || is.isLiquid())) put(x, y, z, Changes.AIR); }
+                        height.put(Changes.key(x, 0, z), to);
+                        exact.remove(Changes.key(x, 0, z));
+                        h = to;
+                    }
+                    double g = wave(x, z, 0.22, 43);
+                    BlockState b = bed != null ? bed.at(x, h, z) : (g > 0.28 ? Blocks.CLAY : g > -0.12 ? Blocks.SAND : Blocks.GRAVEL).getDefaultState();
+                    if (b != null && (!naturalOnly || natural(at(x, h, z)))) put(x, h, z, solid(at(x, h - 1, z)) ? b : Blocks.STONE.getDefaultState());
+                    if (water != null) for (int y = h + 1; y <= flat; y++) { BlockState is = at(x, y, z); if (is.isAir() || cover(is)) put(x, y, z, water); }
+                    used.add(Changes.key(x, 1, z));
+                } else if (!wet) {
+                    // the bank: at the water's edge as high as the water, further out as before
+                    double t = Math.min(1, (d - r - 0.3) / bank);
+                    int to = (int) Math.round(flat + (h - flat) * t * t * (3 - 2 * t));
+                    if (h < flat) to = d < r + 1.8 ? flat : Math.max(h, to);              // nothing runs out over a low bank
+                    if (to != h) { move(x, z, h, to); exact.remove(Changes.key(x, 0, z)); }
+                }
+            }
+            return out;
         }
 
         // -------------------------------------------------------------- paint

@@ -113,7 +113,7 @@ public final class ShapeManager {
 
     /** A blueprint file was saved: every shape showing it is generated again. */
     public static void blueprintChanged(String name) {
-        for (Shape s : shapes) if (s.type.id.equals("blueprint") && s.blueprint.equalsIgnoreCase(name)) rebuild(s);
+        for (Shape s : shapes) if (s.type.id.equals("blueprint") && Blueprint.base(s.blueprint).equalsIgnoreCase(name)) rebuild(s);
     }
 
     /** Wrong-block check active for this shape: the global check, or automatically for blueprints. */
@@ -819,6 +819,7 @@ public final class ShapeManager {
         final boolean plants;
         final Blueprint.Builder builder = new Blueprint.Builder();
         long cursor, total;
+        int details;
         boolean unloaded;
         Capture(String name, int[] a, int[] b, boolean plants) {
             this.name = name; this.plants = plants;
@@ -869,12 +870,14 @@ public final class ShapeManager {
             try { color = st.getMapColor(w, p).color; } catch (Exception e) { color = 0; }
             if (color == 0) color = 0x9CA3AF;
             c.builder.add(x, y, z, dev.poxshapes.render.BlockStates.toText(st), color);
+            if (Settings.captureDetails && st.hasBlockEntity() && Details.captureBlock(w, p, st, c.builder)) c.details++;
         }
         if (c.cursor < c.total && c.builder.count() < 4_000_000) {
             if (tickCount % 10 == 0) Stats.toast("Capturing " + c.name + "... " + captureProgress() + "%");
             return;
         }
         capture = null;
+        if (Settings.captureDetails) c.details += Details.captureEntities(w, new int[]{c.x0, c.y0, c.z0, c.x1, c.y1, c.z1}, c.builder);
         if (c.builder.count() == 0) { Stats.toast("Nothing to capture in that area"); Sounds.danger(); return; }
         Blueprint b = c.builder.build(c.name, Math.floorDiv(c.x0 + c.x1, 2), Math.floorDiv(c.z0 + c.z1, 2));
         try {
@@ -885,10 +888,18 @@ public final class ShapeManager {
             return;
         }
         // refresh shapes that show this blueprint
-        for (Shape s : shapes) if (s.type.id.equals("blueprint") && s.blueprint.equalsIgnoreCase(b.name)) rebuild(s);
+        for (Shape s : shapes) if (s.type.id.equals("blueprint") && Blueprint.base(s.blueprint).equalsIgnoreCase(b.name)) rebuild(s);
         Sounds.shapeDone();
         Stats.toast("Saved " + b.name + ": " + Ui.num(b.size()) + " blocks, " + b.palette.length + " types"
-                + (c.unloaded ? " (some chunks not loaded!)" : ""));
+                + (c.details > 0 ? ", " + c.details + (c.details == 1 ? " detail" : " details") : "") + (c.unloaded ? " (some chunks not loaded!)" : ""));
+    }
+
+    /** Turns a placed blueprint by 45 degrees, or back. */
+    public static void slant(Shape s) {
+        if (!s.type.id.equals("blueprint") || !s.route.isEmpty() || LiveEdit.isLive(s)) { Stats.toast("Only blueprints can stand diagonally"); return; }
+        if (s.locked) { Stats.toast("Shape is locked"); return; }
+        s.blueprint = Blueprint.slant(s.blueprint, !Blueprint.slanted(s.blueprint));
+        changed(s, true);
     }
 
     /** Adds a blueprint shape at the player's position. */
@@ -897,6 +908,7 @@ public final class ShapeManager {
         if (b == null) { Stats.toast("Blueprint not found"); return null; }
         Shape s = new Shape(ShapeType.byId("blueprint"), b.name);
         s.blueprint = b.name;
+        s.name = Blueprint.base(b.name);
         s.color = 0x9CA3AF;
         s.alpha = 0.55f;
         s.dim = currentDim();
@@ -1446,6 +1458,7 @@ public final class ShapeManager {
         if (mc.world == null) return;
         tickScan(mc);
         tickCapture(mc);
+        Details.tick(mc);
         Stats.tick();
         History.tick();
         if (saveAt > 0 && System.currentTimeMillis() >= saveAt) save();

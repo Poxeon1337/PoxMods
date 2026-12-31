@@ -96,7 +96,7 @@ public class MaterialScreen extends Screen {
     /** Every word of the filter is in the block's name or id ("glass" finds all stained glass and panes). */
     public static boolean matches(Materials.Row r, String[] words) {
         String n = (r.name == null ? "" : r.name).toLowerCase(java.util.Locale.ROOT);
-        String id = r.block instanceof Block b ? net.minecraft.registry.Registries.BLOCK.getId(b).getPath() : "";
+        String id = r.block instanceof Block b ? net.minecraft.registry.Registries.BLOCK.getId(b).getPath() : r.itemId != null ? r.itemId : "";
         for (String w : words) if (!w.isEmpty() && !n.contains(w) && !id.contains(w)) return false;
         return true;
     }
@@ -165,7 +165,7 @@ public class MaterialScreen extends Screen {
             boolean hv = mx >= px + 6 && mx < px + pw - 6 && my >= ry && my < ry + ROW_H && my >= ty && my < ty + th;
             if (focused) c.fill(px + 6, ry, px + pw - 6, ry + ROW_H, a(SELECTED));
             else if (hv) c.fill(px + 6, ry, px + pw - 6, ry + ROW_H, a(ROW_HOVER));
-            ItemStack st = r.block instanceof Block b ? icons.computeIfAbsent(b, q -> { try { return new ItemStack(b); } catch (Exception e) { return null; } }) : null;
+            ItemStack st = r.block instanceof Block b ? icons.computeIfAbsent(b, q -> { try { return new ItemStack(b); } catch (Exception e) { return null; } }) : r.item != null ? icons.computeIfAbsent(r.item, q -> new ItemStack(r.item)) : null;
             if (st != null && !st.isEmpty()) {
                 c.getMatrices().push();
                 c.getMatrices().translate((float) px + 10, (float) ry + 2, 0f);
@@ -183,7 +183,7 @@ public class MaterialScreen extends Screen {
             Ui.textRight(c, get == 0 ? (r.left == 0 ? "" : "✓") : Ui.num(get), cGet + 44, ry + 5, get == 0 ? GOOD : CONFLICT);
             if (hv) {
                 hover = "row" + k;
-                tip = (several ? "Click: show this block clearly too (again: take it out)" : "Click: focus on this block") + (canSwap ? "  ·  Right click: swap it for another block" : "")
+                tip = r.item != null ? "Item frames, armour stands, paintings and what is in them" + (r.chests > 0 ? "  \u00b7  in " + r.chests + (r.chests == 1 ? " chest" : " chests") : "") : (several ? "Click: show this block clearly too (again: take it out)" : "Click: focus on this block") + (canSwap ? "  ·  Right click: swap it for another block" : "")
                         + (r.chests > 0 ? "  ·  in " + r.chests + (r.chests == 1 ? " chest" : " chests") : "");
             }
         }

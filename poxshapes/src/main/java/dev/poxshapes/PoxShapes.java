@@ -22,7 +22,7 @@ public final class PoxShapes implements ClientModInitializer {
 
     private static final String CATEGORY = "key.categories.poxshapes";
     public static KeyBinding OPEN, TOGGLE, LAYER_UP, LAYER_DOWN, LAYER_TOGGLE, CHECK_TOGGLE, LAYER_NEXT, MARK_A, MARK_B, LIVE, FOCUS, MATERIALS, NEXT_PROBLEM, IMPORT_CODE, PLANNER, RADIAL, PATH_POINT, SURFACE, LIGHT,
-            ADJUST, COPY_PROPS, PASTE_PROPS, STEP_NEXT, STEP_PREV, PLACE_REAL, UNDO_REAL;
+            ADJUST, COPY_PROPS, PASTE_PROPS, STEP_NEXT, STEP_PREV, PLACE_REAL, UNDO_REAL, TIMELAPSE;
 
     @Override
     public void onInitializeClient() {
@@ -57,9 +57,11 @@ public final class PoxShapes implements ClientModInitializer {
         STEP_NEXT = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.step_next", -1, CATEGORY));
         STEP_PREV = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.step_prev", -1, CATEGORY));
         PLACE_REAL = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.place_real", -1, CATEGORY));
+        TIMELAPSE = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.timelapse", -1, CATEGORY));
         UNDO_REAL = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxshapes.undo_real", -1, CATEGORY));
         ChatCodes.register();
         dev.poxshapes.creative.WorldWriter.register();
+        dev.poxshapes.shape.Blueprint.slanter = Slant::turn;
 
         net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((pl, w, hand, hit) ->
                 Inv.blockMerge(pl, w, hand, hit) ? net.minecraft.util.ActionResult.FAIL : net.minecraft.util.ActionResult.PASS);
@@ -70,6 +72,7 @@ public final class PoxShapes implements ClientModInitializer {
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(ctx -> { if (Settings.renderStage == 0) ShapeRenderer.render(ctx); });
         WorldRenderEvents.AFTER_ENTITIES.register(ctx -> { if (Settings.renderStage == 1) ShapeRenderer.render(ctx); });
         WorldRenderEvents.LAST.register(ctx -> { if (Settings.renderStage == 2) ShapeRenderer.render(ctx); });
+        WorldRenderEvents.AFTER_ENTITIES.register(ctx -> { if (dev.poxshapes.render.Timelapse.active != null) dev.poxshapes.render.Timelapse.render(ctx); else Details.render(ctx); });
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(dev.poxshapes.render.LiveRender::render);
         HudRenderCallback.EVENT.register(Hud::render);
         HudRenderCallback.EVENT.register((c, t) -> LightOverlay.renderHud(c));
@@ -121,6 +124,7 @@ public final class PoxShapes implements ClientModInitializer {
         }
         while (PASTE_PROPS.wasPressed()) { var sel = ShapeManager.selected(); if (sel != null) ShapeManager.pasteProps(sel); }
         while (PLACE_REAL.wasPressed()) dev.poxshapes.creative.Placing.selected();
+        while (TIMELAPSE.wasPressed()) if (mc.currentScreen == null && mc.world != null) dev.poxshapes.ui.TimelapseScreen.open(null, ShapeManager.selected());
         while (UNDO_REAL.wasPressed()) dev.poxshapes.creative.Placing.undo();
         while (STEP_NEXT.wasPressed()) BuildGuide.step(1);
         while (STEP_PREV.wasPressed()) BuildGuide.step(-1);

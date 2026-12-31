@@ -52,8 +52,10 @@ public final class SchematicExport {
         List<Object> ents = new ArrayList<>();
         List<Object> tes = new ArrayList<>();
         for (Blueprint.Extra e : b.extras) {
-            if (e.kind().equals("sign")) continue;
-            ents.add(new C().put2("id", e.kind())
+            C with = data(e);
+            if (e.ofBlock()) {
+                if (with != null) tes.add(with.put2("x", (int) Math.floor(e.x()) - bd[0]).put2("y", (int) Math.floor(e.y()) - bd[1]).put2("z", (int) Math.floor(e.z()) - bd[2]));
+            } else ents.add((with == null ? new C() : with).put2("id", e.kind())
                     .put2("Pos", new Typed(6, List.of(e.x() - bd[0], e.y() - bd[1], e.z() - bd[2]))));
         }
         C region = new C()
@@ -97,12 +99,53 @@ public final class SchematicExport {
             while ((v & ~0x7F) != 0) { bytes.write((v & 0x7F) | 0x80); v >>>= 7; }
             bytes.write(v);
         }
-        C blocks = new C().put2("Palette", palette).put2("Data", bytes.toByteArray()).put2("BlockEntities", new Typed(10, List.of()));
+        List<Object> tes = new ArrayList<>(), ents = new ArrayList<>();
+        for (Blueprint.Extra e : b.extras) {
+            C data = data(e);
+            if (data == null) continue;
+            Object id = data.remove("id");
+            if (e.ofBlock()) {
+                if (id != null) tes.add(new C().put2("Id", id).put2("Pos", new int[]{(int) Math.floor(e.x()) - bd[0], (int) Math.floor(e.y()) - bd[1], (int) Math.floor(e.z()) - bd[2]}).put2("Data", data));
+            } else ents.add(new C().put2("Id", e.kind()).put2("Pos", new Typed(6, List.of(e.x() - bd[0], e.y() - bd[1], e.z() - bd[2]))).put2("Data", data));
+        }
+        C blocks = new C().put2("Palette", palette).put2("Data", bytes.toByteArray()).put2("BlockEntities", new Typed(10, tes));
         C schem = new C().put2("Version", 3).put2("DataVersion", DATA_VERSION)
                 .put2("Width", (short) w).put2("Height", (short) h).put2("Length", (short) l)
                 .put2("Offset", new int[]{bd[0], bd[1], bd[2]})
                 .put2("Blocks", blocks);
+        if (!ents.isEmpty()) schem.put2("Entities", new Typed(10, ents));
         write(file, new C().put2("Schematic", schem));
+    }
+
+    /** What an extra carries, as maps and lists; null when only its name is known. */
+    private static C data(Blueprint.Extra e) {
+        net.minecraft.nbt.NbtCompound n = dev.poxshapes.Details.read(e);
+        return n == null ? null : (C) tree(n);
+    }
+
+    private static Object tree(net.minecraft.nbt.NbtElement n) {
+        if (n instanceof net.minecraft.nbt.NbtCompound c) {
+            C o = new C();
+            for (String k : c.getKeys()) o.put(k, tree(c.get(k)));
+            return o;
+        }
+        if (n instanceof net.minecraft.nbt.NbtByteArray a) return a.getByteArray();
+        if (n instanceof net.minecraft.nbt.NbtIntArray a) return a.getIntArray();
+        if (n instanceof net.minecraft.nbt.NbtLongArray a) return a.getLongArray();
+        if (n instanceof net.minecraft.nbt.NbtList l) {
+            List<Object> o = new ArrayList<>();
+            for (net.minecraft.nbt.NbtElement e : l) o.add(tree(e));
+            return new Typed(l.getHeldType(), o);
+        }
+        if (n instanceof net.minecraft.nbt.AbstractNbtNumber v) return switch (n.getType()) {
+            case 1 -> v.byteValue();
+            case 2 -> v.shortValue();
+            case 4 -> v.longValue();
+            case 5 -> v.floatValue();
+            case 6 -> v.doubleValue();
+            default -> v.intValue();
+        };
+        return n.asString();
     }
 
     /** "minecraft:oak_stairs[facing=east,half=bottom]" as a palette compound. */

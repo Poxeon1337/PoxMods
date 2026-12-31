@@ -235,7 +235,7 @@ public final class Routes {
 
     /** Reads the ground again (after building or digging by hand). */
     public static void measureAgain() {
-        if (shape != null) { grounds.remove(shape.blueprint); try { Files.deleteIfExists(file(shape.blueprint)); } catch (Exception ignored) {} }
+        if (shape != null) { grounds.remove(shape.blueprint); try { dev.poxshapes.core.PoxFiles.delete(file(shape.blueprint)); } catch (Exception ignored) {} }
         apply();
     }
 

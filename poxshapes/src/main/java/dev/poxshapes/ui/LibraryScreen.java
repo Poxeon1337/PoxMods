@@ -150,6 +150,7 @@ public class LibraryScreen extends Screen {
         sideButtons(new Btn("Place here", () -> { ShapeManager.placeBlueprint(n); Stats.toast("Placed " + n); }).icon(Icon.DOWNLOAD).accent()
                         .tipped("Shows the blueprint as guide blocks where you stand"),
                 new Btn("Edit 3D", this::edit).icon(Icon.CUBE).tipped("Opens the 3D editor"));
+        sideButtons(new Btn("Time-lapse", () -> TimelapseScreen.open(this, n)).icon(Icon.PLAY).tipped("Shows how it grows, with a camera ride - only on your screen, also in Survival"));
         if (dev.poxshapes.creative.WorldWriter.creative()) {
             Btn now = new Btn("Build it now", () -> PoxScreen.buildNow(n));
             now.icon(Icon.BOLT).enabled(dev.poxshapes.creative.WorldWriter::allowed).tip("Creative: sets it with real blocks, on the block you looked at (else where you stand)");

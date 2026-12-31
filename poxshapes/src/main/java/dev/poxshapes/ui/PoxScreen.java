@@ -1194,7 +1194,7 @@ public class PoxScreen extends Screen {
         // cards: a summary each, one open at a time
         if (card("size", Icon.CUBE, "Size & shape", () -> s.rt.generating ? "..." : s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ)) {
             if (s.type.id.equals("blueprint")) {
-                add(new Dropdown("Blueprint", PoxScreen::bpNames, () -> Math.max(0, java.util.Arrays.asList(bpNames()).indexOf(s.blueprint)), i -> {
+                add(new Dropdown("Blueprint", PoxScreen::bpNames, () -> Math.max(0, java.util.Arrays.asList(bpNames()).indexOf(dev.poxshapes.shape.Blueprint.base(s.blueprint))), i -> {
                     String[] n = bpNames();
                     if (i >= 0 && i < n.length) { s.blueprint = n[i]; ShapeManager.changed(s, true); }
                 }).tip("Which saved blueprint this shape shows"), ROW);
@@ -1270,7 +1270,7 @@ public class PoxScreen extends Screen {
             }
 
         }
-        if (card("pos", Icon.PIN, "Position", () -> s.x + " / " + s.y + " / " + s.z + (s.turn > 0 ? "  ·  " + s.turn * 90 + "°" : ""))) {
+        if (card("pos", Icon.PIN, "Position", () -> s.x + " / " + s.y + " / " + s.z + (s.turn > 0 || dev.poxshapes.shape.Blueprint.slanted(s.blueprint) ? "  ·  " + (s.turn * 90 + (dev.poxshapes.shape.Blueprint.slanted(s.blueprint) ? 45 : 0)) + "°" : ""))) {
             buttons(btn("My position", Icon.USER, "Set the origin to the block you stand in", () -> {
                         ClientPlayerEntity p = client.player;
                         if (p == null) return;
@@ -1350,7 +1350,10 @@ public class PoxScreen extends Screen {
                             .icon(Icon.MIRROR_X).active(() -> s.mirrorX).tip("Flips east and west")),
                     ((Btn) new Btn("Mirror Z", () -> { s.mirrorZ = !s.mirrorZ; ShapeManager.changed(s, true); })
                             .icon(Icon.MIRROR_Y).active(() -> s.mirrorZ).tip("Flips north and south")));
-            add(new Info("Now", () -> (s.turn * 90) + "°" + (s.mirrorX ? ", mirrored X" : "") + (s.mirrorZ ? ", mirrored Z" : ""), () -> TEXT_DIM), 9);
+            if (s.type.id.equals("blueprint") && s.route.isEmpty() && !dev.poxshapes.LiveEdit.isLive(s))
+                add(((Btn) new Btn("45° further", () -> { ShapeManager.slant(s); rebuild(); }).icon(Icon.RESET).active(() -> dev.poxshapes.shape.Blueprint.slanted(s.blueprint)))
+                        .tipped("Stands diagonally: walls, roofs and stairs are worked out again on the slanted grid. Click again: straight"), 18);
+            add(new Info("Now", () -> (s.turn * 90 + (dev.poxshapes.shape.Blueprint.slanted(s.blueprint) ? 45 : 0)) + "°" + (s.mirrorX ? ", mirrored X" : "") + (s.mirrorZ ? ", mirrored Z" : ""), () -> TEXT_DIM), 9);
 
         }
         if (card("look", Icon.EYE, "Look & details", () -> (s.visible ? "visible" : "hidden") + (s.group.isEmpty() ? "" : "  ·  " + s.group))) {
@@ -1381,6 +1384,8 @@ public class PoxScreen extends Screen {
             extras(s);
         }
         if (card("progress", Icon.LAYERS, "Progress", () -> Ui.num(s.rt.placed()) + " of " + Ui.num(s.rt.total) + " placed")) {
+            int[] det = dev.poxshapes.Details.count(s);
+            if (det[1] > 0) add(new Info("Signs, frames, stands", () -> { int[] q = dev.poxshapes.Details.count(s); return q[0] + " of " + q[1] + " there"; }, () -> TEXT_DIM), 9);
             add(new Info("Size", () -> s.rt.generating ? "..." : s.rt.sizeX + " × " + s.rt.sizeY + " × " + s.rt.sizeZ
                     + "   " + Ui.num(s.rt.total) + " blocks", () -> s.rt.error != null ? CONFLICT : TEXT), 9);
             add(new Info("Placed", () -> Ui.num(s.rt.placed()) + " of " + Ui.num(s.rt.total)
@@ -1395,7 +1400,8 @@ public class PoxScreen extends Screen {
                         () -> { s.removed.clear(); ShapeManager.changed(s, true); rebuild(); }));
             }
 
-            buttons(btn("Check list...", Icon.SHIELD, "Missing, wrong, turned and extra blocks of this shape, nearest first", () -> client.setScreen(new CheckScreen(this, s))));
+            buttons(btn("Check list...", Icon.SHIELD, "Missing, wrong, turned and extra blocks of this shape, nearest first", () -> client.setScreen(new CheckScreen(this, s))),
+                    btn("Time-lapse...", Icon.PLAY, "Shows how it grows, with a camera ride - only on your screen, also in Survival", () -> TimelapseScreen.open(this, s)));
 
             header("Progress");
             add(new Info("Building time", () -> duration(s.buildMs), () -> TEXT), 9);
@@ -1537,7 +1543,8 @@ public class PoxScreen extends Screen {
         @Override public void render(DrawContext c, int mx, int my, boolean hover) {
             Ui.box(c, x, y, 26, 26, a(INPUT_BG), a(PANEL_BORDER));
             DynTex tex = dev.poxshapes.Thumbs.get(s.type);
-            if (tex != null && tex.ready()) tex.draw(c, x + 1, y + 1, 24, 24);
+            if (s.blueprint != null && !s.blueprint.isEmpty()) Ui.icon(c, Icon.CUBE, x + 5, y + 5, 16, TEXT, ACCENT);     // no picture of its own
+            else if (tex != null && tex.ready()) tex.draw(c, x + 1, y + 1, 24, 24);
             Ui.text(c, Ui.fit(s.type.name, w - 34), x + 32, y + 4, WHITE);
             Ui.text(c, Ui.fit(s.type.description, w - 34), x + 32, y + 15, TEXT_DIM);
         }
@@ -1933,7 +1940,11 @@ public class PoxScreen extends Screen {
                         tab = T_EDIT;
                         rebuild();
                     }).accent(),
-                    btn("Edit in 3D", Icon.CUBE, "Opens the editor: add, delete, move and repaint blocks", this::openEditor));
+                    btn("Edit in 3D", Icon.CUBE, "Opens the editor: add, delete, move and repaint blocks", this::openEditor),
+                    btn("Time-lapse", Icon.PLAY, "Shows how it grows, with a camera ride - only on your screen, also in Survival", () -> {
+                        String[] n = bpNames();
+                        if (n.length > 0) TimelapseScreen.open(this, n[Math.min(blueprintIndex, n.length - 1)]);
+                    }));
             if (WorldWriter.creative()) buttons(btn("Build it now", Icon.BOLT, "Creative: sets the blueprint with real blocks, on the block you looked at (else where you stand)", () -> {
                         String[] n = bpNames();
                         if (n.length > 0) buildNow(n[Math.min(blueprintIndex, n.length - 1)]);
@@ -1947,7 +1958,7 @@ public class PoxScreen extends Screen {
                 if (n.length == 0) return "-";
                 String nm = n[Math.min(blueprintIndex, n.length - 1)];
                 int c = 0;
-                for (Shape sh : ShapeManager.shapes) if (sh.type.id.equals("blueprint") && sh.blueprint.equalsIgnoreCase(nm)) c++;
+                for (Shape sh : ShapeManager.shapes) if (sh.type.id.equals("blueprint") && dev.poxshapes.shape.Blueprint.base(sh.blueprint).equalsIgnoreCase(nm)) c++;
                 return c + "×";
             }, () -> TEXT_DIM), 9);
             buttons(btn("Delete blueprint", Icon.TRASH, "Deletes the blueprint file", () -> {
@@ -2134,7 +2145,7 @@ public class PoxScreen extends Screen {
         keyInfo("Tools", "F Place  X Remove  Q Pick  G Shape  B Blueprint");
         keyInfo("", "V Edit  C Area  P Path  T Terrain  (Tab: next)");
         keyInfo("Plan / real blocks", "O  (Creative)");
-        keyInfo("Turn block / shape / blueprint", "R  (Shift: upside down)");
+        keyInfo("Turn block / shape / blueprint", "R  (Shift: block upside down, blueprint 45°)");
         keyInfo("Area: copy, cut, paste", "Ctrl+C / X / V,  Del takes away");
         keyInfo("Pick block into the hotbar", "Middle mouse");
         keyInfo("Undo", "Ctrl+Z");
@@ -2578,6 +2589,13 @@ public class PoxScreen extends Screen {
                 () -> Settings.markMismatch, v -> { Settings.markMismatch = v; ShapeManager.rebuildAll(); });
         sw("Include plants & water", "Capture and import also keep flowers, grass, carpets, snow and fluids", () -> Settings.capturePlants, v -> Settings.capturePlants = v);
 
+        section("Signs, frames and stands", "captureDetails", "showExtras", "fillSigns", "placeDetails");
+        sw("Take them along", "Blueprints you save from the world keep the text of signs, item frames, armour stands, paintings, banner patterns, heads and pots",
+                () -> Settings.captureDetails, v -> Settings.captureDetails = v);
+        sw("Show what is missing", "A guide shows every sign text, item frame, armour stand and painting where it belongs, until it is there", () -> Settings.showExtras, v -> Settings.showExtras = v);
+        sw("Signs write themselves", "You place a sign the plan has a text for: the text already stands in the window, Done writes it", () -> Settings.fillSigns, v -> Settings.fillSigns = v);
+        sw("With real blocks", "Creative: they are set together with the real blocks of a blueprint (undo takes them away again)", () -> Settings.placeDetails, v -> Settings.placeDetails = v);
+
         section("Wrong blocks", "checkWrong", "checkRange", "checkSide", "wrongThroughWalls", "wrongSound");
         sw("Check for wrong blocks", "Marks blocks in red that stand next to a shape where nothing belongs  [" + PoxShapes.keyName(PoxShapes.CHECK_TOGGLE) + "]",
                 () -> Settings.checkWrong, v -> { Settings.checkWrong = v; ShapeManager.rebuildAll(); });
@@ -2661,6 +2679,7 @@ public class PoxScreen extends Screen {
         keyInfo("Adjust shape (hold)", PoxShapes.keyName(PoxShapes.ADJUST) + " + wheel / arrows");
         keyInfo("Copy / paste properties", PoxShapes.keyName(PoxShapes.COPY_PROPS) + " / " + PoxShapes.keyName(PoxShapes.PASTE_PROPS));
         keyInfo("Guide: next / back", PoxShapes.keyName(PoxShapes.STEP_NEXT) + " / " + PoxShapes.keyName(PoxShapes.STEP_PREV));
+        keyInfo("Time-lapse", PoxShapes.keyName(PoxShapes.TIMELAPSE));
         keyInfo("Build the shape now / undo", PoxShapes.keyName(PoxShapes.PLACE_REAL) + " / " + PoxShapes.keyName(PoxShapes.UNDO_REAL));
         keyInfo("Pick a guide block", "Middle mouse");
         keyInfo("In the menu", "Tab, 1-6, Ctrl+Z/Y/C/V/F");

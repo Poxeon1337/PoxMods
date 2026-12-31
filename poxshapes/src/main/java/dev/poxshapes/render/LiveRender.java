@@ -32,6 +32,8 @@ public final class LiveRender {
     public static boolean previewFlat;
     /** Box of the selected shape (x0, y0, z0, x1, y1, z1) or null. */
     public static int[] selBox;
+    /** The end where a part snaps to another one: {x0, y0, z0, x1, y1, z1} or null. */
+    public static double[] joint;
     /** Move gizmo: centre (world), arrow length, hovered / dragged part (0 X, 1 Y, 2 Z, 3 centre, -1 none). */
     public static double[] gizmo;
     public static double gizmoLen = 3;
@@ -104,6 +106,12 @@ public final class LiveRender {
                     float x = (float) (target[0] - cam.x), y = (float) (target[1] - cam.y), z = (float) (target[2] - cam.z);
                     box(bb, x + 0.03f, y + 0.03f, z + 0.03f, x + 0.97f, y + 0.97f, z + 0.97f, targetColor, 110, null);
                     edges(bb, x, y, z, x + 1, y + 1, z + 1, 0.025f, (230 << 24) | targetColor);
+                    any = true;
+                }
+                if (joint != null) {
+                    float x0 = (float) (joint[0] - cam.x), y0 = (float) (joint[1] - cam.y), z0 = (float) (joint[2] - cam.z), x1 = (float) (joint[3] - cam.x), y1 = (float) (joint[4] - cam.y), z1 = (float) (joint[5] - cam.z);
+                    box(bb, x0, y0, z0, x1, y1, z1, 0x34D399, 70, null);
+                    edges(bb, x0 - 0.03f, y0 - 0.03f, z0 - 0.03f, x1 + 0.03f, y1 + 0.03f, z1 + 0.03f, 0.05f, 0xF034D399);
                     any = true;
                 }
                 if (selBox != null) {

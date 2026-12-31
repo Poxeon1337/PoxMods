@@ -40,6 +40,7 @@ public final class Builds {
             if (dig || level && v.y(i) > 0 || !s.removed.isEmpty() && s.removed.contains(BlueprintModel.pack(v.x(i), v.y(i), v.z(i)))) st = Changes.AIR;
             if (st != null) c.set(ox + v.x(i), oy + v.y(i), oz + v.z(i), st);
         }
+        if (!dig) c.details(dev.poxshapes.Details.of(s));
         return c;
     }
 
@@ -63,7 +64,9 @@ public final class Builds {
     public static Changes blueprint(Blueprint b, int ox, int oy, int oz, int turn) {
         Voxels v = new Voxels();
         for (int i = 0; i < b.size(); i++) v.addTagged(b.xyz[3 * i], b.xyz[3 * i + 1], b.xyz[3 * i + 2], (b.pal[i] & 0xFFFF) + 1);
-        return of(v.transformed(turn & 3, false, false), b.palette, null, ox, oy, oz, turn & 3);
+        Changes c = of(v.transformed(turn & 3, false, false), b.palette, null, ox, oy, oz, turn & 3);
+        c.details(dev.poxshapes.Details.of(b, ox, oy, oz, turn & 3, false, false));
+        return c;
     }
 
     /** What happens with the blocks that are there already (Settings.placeMode). */
@@ -75,8 +78,11 @@ public final class Builds {
             Changes o = new Changes();
             for (var e : c.blocks.long2ObjectEntrySet()) {
                 BlockState w = mc.world.getBlockState(p.set(e.getLongKey()));
-                if (w.isAir() || w.isReplaceable()) o.set(e.getLongKey(), e.getValue());
+                if (!w.isAir() && !w.isReplaceable()) continue;
+                o.set(e.getLongKey(), e.getValue());
+                o.contents(e.getLongKey(), c.data.get(e.getLongKey()));
             }
+            for (var n : c.entities) if (mc.world.getBlockState(p.set(n.getInt("TileX"), n.getInt("TileY"), n.getInt("TileZ"))).getCollisionShape(mc.world, p).isEmpty()) o.entities.add(n);
             return o;
         }
         int[] b = c.box();

@@ -22,8 +22,17 @@ public final class Blueprint {
     /** Things that are not blocks: item frames, armor stands, paintings, and texts of signs (same coordinates as blocks). */
     public final List<Extra> extras = new ArrayList<>();
 
-    /** One entity or block text. {@code kind} e.g. "minecraft:item_frame", "sign"; {@code text} what to show. */
-    public record Extra(String kind, double x, double y, double z, String text) {}
+    /**
+     * One entity or block text. {@code kind} e.g. "minecraft:item_frame", "sign", "block" (what a banner, head or pot carries);
+     * {@code text} what to show; {@code data} everything about it as text (SNBT), "" when only the name is known.
+     * Frames and paintings stand in the middle of the block they take up.
+     */
+    public record Extra(String kind, double x, double y, double z, String text, String data) {
+        public Extra(String kind, double x, double y, double z, String text) { this(kind, x, y, z, text, ""); }
+        /** Belongs to a block (a sign's text, a banner's pattern), not an entity. */
+        public boolean ofBlock() { return kind.equals("sign") || kind.equals("block"); }
+        public Extra at(double nx, double ny, double nz) { return new Extra(kind, nx, ny, nz, text, data); }
+    }
 
     public Blueprint(String name, String[] palette, int[] colors, int[] xyz, short[] pal, int sx, int sy, int sz) {
         this.name = name; this.palette = palette; this.colors = colors; this.xyz = xyz; this.pal = pal;
@@ -77,8 +86,42 @@ public final class Blueprint {
     private static final Map<String, Integer> VERSION = new ConcurrentHashMap<>();
     public static Path dir;
 
+    // ------------------------------------------------------------------ turned by 45 degrees
+    /** A name that ends like this is the blueprint before it, turned by 45 degrees: made when it is asked for, no file. */
+    public static final String SLANT = "@45";
+    /** Turns a blueprint by 45 degrees (needs the game's blocks, so it is set by the mod). */
+    public interface Slanter { Blueprint turn(Blueprint b, String name); }
+    public static Slanter slanter;
+    private static final Map<String, Object[]> SLANTED = new ConcurrentHashMap<>();
+
+    public static boolean slanted(String name) { return name != null && name.endsWith(SLANT); }
+
+    /** The blueprint a shape is made from, without the 45 degrees. */
+    public static String base(String name) { return slanted(name) ? name.substring(0, name.length() - SLANT.length()) : name; }
+
+    /** The same blueprint 45 degrees further, or back. */
+    public static String slant(String name, boolean on) { return on ? base(name) + SLANT : base(name); }
+
+    private static Blueprint slantedOf(String name) {
+        String from = base(name);
+        Blueprint b = get(from);
+        if (b == null || slanter == null) return null;
+        String key = name.toLowerCase(Locale.ROOT);
+        Object[] have = SLANTED.get(key);
+        if (have != null && have[0] == b) return (Blueprint) have[1];
+        synchronized (SLANTED) {
+            have = SLANTED.get(key);
+            if (have != null && have[0] == b) return (Blueprint) have[1];
+            Blueprint t = slanter.turn(b, name);
+            if (SLANTED.size() > 40) SLANTED.clear();
+            SLANTED.put(key, new Object[]{b, t});
+            return t;
+        }
+    }
+
     public static Blueprint get(String name) {
         if (name == null || name.isEmpty()) return null;
+        if (slanted(name)) return slantedOf(name);
         Blueprint b = ALL.get(name.toLowerCase(Locale.ROOT));
         if (b == null && dir != null) {
             try { b = read(locate(name)); if (b != null) ALL.put(name.toLowerCase(Locale.ROOT), b); } catch (Exception ignored) {}
@@ -86,7 +129,7 @@ public final class Blueprint {
         return b;
     }
 
-    public static int version(String name) { return VERSION.getOrDefault(name.toLowerCase(Locale.ROOT), 0); }
+    public static int version(String name) { return VERSION.getOrDefault(base(name).toLowerCase(Locale.ROOT), 0); }
 
     public static List<String> names() {
         TreeSet<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -114,7 +157,7 @@ public final class Blueprint {
                 Files.createDirectories(hd);
                 Files.copy(f, hd.resolve(System.currentTimeMillis() + ".pxbp"), StandardCopyOption.REPLACE_EXISTING);
                 List<Path> old = history(b.name);
-                for (int i = 15; i < old.size(); i++) Files.deleteIfExists(old.get(i));
+                for (int i = 15; i < old.size(); i++) dev.poxshapes.core.PoxFiles.delete(old.get(i));
             }
         } catch (IOException ignored) {}
         write(b, f);
@@ -175,14 +218,14 @@ public final class Blueprint {
         int[] bd = new int[]{0};
         Blueprint r = b.build(newName, 0, 0);
         // keep the origin at the bottom centre like the original (build() put the lowest block at y 0)
-        for (Extra e : extras) r.extras.add(new Extra(e.kind(), up ? e.x() * 2 : e.x() / 2, up ? e.y() * 2 : e.y() / 2, up ? e.z() * 2 : e.z() / 2, e.text()));
+        for (Extra e : extras) r.extras.add(new Extra(e.kind(), up ? e.x() * 2 : e.x() / 2, up ? e.y() * 2 : e.y() / 2, up ? e.z() * 2 : e.z() / 2, e.text(), e.data()));
         return r;
     }
 
     public static void delete(String name) {
         ALL.remove(name.toLowerCase(Locale.ROOT));
         VERSION.merge(name.toLowerCase(Locale.ROOT), 1, Integer::sum);
-        if (dir != null) try { Files.deleteIfExists(locate(name)); FILES.remove(name.toLowerCase(Locale.ROOT)); } catch (IOException ignored) {}
+        if (dir != null) try { dev.poxshapes.core.PoxFiles.delete(locate(name)); FILES.remove(name.toLowerCase(Locale.ROOT)); } catch (IOException ignored) {}
     }
 
     /** Files whose file name does not follow from the blueprint's name (renamed by hand, made elsewhere): lower-case name -> file. */
@@ -229,6 +272,7 @@ public final class Blueprint {
 
     // ------------------------------------------------------------------ file format
     private static final int MAGIC = 0x50584250; // "PXBP"
+    private static final int DATA = 0x44415441;  // "DATA": what the extras carry
 
     public static void write(Blueprint b, Path f) throws IOException {
         Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
@@ -248,6 +292,13 @@ public final class Blueprint {
             for (Extra e : b.extras) {
                 out.writeUTF(e.kind()); out.writeDouble(e.x()); out.writeDouble(e.y()); out.writeDouble(e.z());
                 out.writeUTF(e.text() == null ? "" : e.text());
+            }
+            // behind the end of the older format: older versions stop reading before it
+            boolean any = false;
+            for (Extra e : b.extras) if (!e.data().isEmpty()) { any = true; break; }
+            if (any) {
+                out.writeInt(DATA);
+                for (Extra e : b.extras) { byte[] t = e.data().getBytes(StandardCharsets.UTF_8); out.writeInt(t.length); out.write(t); }
             }
         }
         Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
@@ -276,6 +327,15 @@ public final class Blueprint {
                 int ne = in.readInt();
                 for (int i = 0; i < ne && i < 100_000; i++)
                     b.extras.add(new Extra(in.readUTF(), in.readDouble(), in.readDouble(), in.readDouble(), in.readUTF()));
+                if (ne > 0) try {
+                    if (in.readInt() == DATA) for (int i = 0; i < b.extras.size(); i++) {
+                        int len = in.readInt();
+                        if (len < 0 || len > 4_000_000) break;
+                        byte[] t = in.readNBytes(len);
+                        Extra e = b.extras.get(i);
+                        if (len > 0) b.extras.set(i, new Extra(e.kind(), e.x(), e.y(), e.z(), e.text(), new String(t, StandardCharsets.UTF_8)));
+                    }
+                } catch (EOFException old) { /* written without data */ }
             }
             return b;
         }
@@ -298,7 +358,11 @@ public final class Blueprint {
 
         /** An entity or a block text at absolute coordinates. */
         public void addExtra(String kind, double x, double y, double z, String text) {
-            if (extras.size() < 100_000) extras.add(new Extra(kind, x, y, z, text == null ? "" : text));
+            addExtra(kind, x, y, z, text, "");
+        }
+
+        public void addExtra(String kind, double x, double y, double z, String text, String data) {
+            if (extras.size() < 100_000) extras.add(new Extra(kind, x, y, z, text == null ? "" : text, data == null ? "" : data));
         }
 
         public void add(int x, int y, int z, String id, int color) {
@@ -330,7 +394,7 @@ public final class Blueprint {
             int[] colors = colorList.stream().mapToInt(Integer::intValue).toArray();
             Blueprint bp = new Blueprint(name, palette, colors, out, Arrays.copyOf(pal, n),
                     n == 0 ? 0 : maxX - minX + 1, n == 0 ? 0 : maxY - minY + 1, n == 0 ? 0 : maxZ - minZ + 1);
-            for (Extra e : extras) bp.extras.add(new Extra(e.kind(), e.x() - cx, e.y() - minY, e.z() - cz, e.text()));
+            for (Extra e : extras) bp.extras.add(new Extra(e.kind(), e.x() - cx, e.y() - minY, e.z() - cz, e.text(), e.data()));
             return bp;
         }
     }

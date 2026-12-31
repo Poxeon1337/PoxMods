@@ -12,10 +12,7 @@ import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.option.Perspective;
 import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.decoration.ArmorStandEntity;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
@@ -49,7 +46,7 @@ public class LiveEditorScreen extends Screen {
             "Click a shape to edit it: properties, type, size, turn, mirror, colour; drag the arrows (cursor: Alt) or use the buttons to move it  [V]",
             "Mark an area (hold a wall to push or pull it), then move, clone, stack, smear, turn, fill, replace, copy it or save it as a blueprint  [C]",
             "Paths, roads, walls, fences, rivers, bridges, railways, tunnels: click points on the ground and pull the line where you want it  [P]",
-            "Round brush for the ground: raise, lower, smooth, flatten, roughen, paint, plants, scatter trees, rocks and blueprints  [T]"};
+            "Round brush for the ground: raise, lower, smooth, flatten, roughen, cliffs, caves, river beds, paint, plants, scatter trees, rocks and blueprints  [T]"};
     static final int[] TOOL_KEYS = {70, 88, 81, 71, 66, 86, 67, 80, 84};   // F X Q G B V C P T
     static final String[] TOOL_KEY_NAMES = {"F", "X", "Q", "G", "B", "V", "C", "P", "T"};
 
@@ -101,24 +98,15 @@ public class LiveEditorScreen extends Screen {
         slotNameAt = System.currentTimeMillis();
     }
     private static int shapeIndex = -1, shapeTurn, bpIndex, bpTurn;
+    /** The blueprint to place stands diagonally. */
+    private static boolean bpSlant;
 
     private final Screen parent;
     private final Panel panel = new Panel();
-    private ArmorStandEntity cam;
-    /** The camera entity while the live editor runs (kept as camera every tick, see {@link #keepCamera}). */
-    private static ArmorStandEntity activeCam;
-    private static final int CAM_ID = -424_242;
-    private static LiveEditorScreen activeScreen;
+    private FlyCam cam;
 
     /** Called every client tick: the game may switch the camera back to the player, so set ours again. */
-    public static void keepCamera(MinecraftClient mc) {
-        if (activeCam != null && mc.getCameraEntity() != activeCam) mc.setCameraEntity(activeCam);
-        // the entity's own tick turns it (living entities face their body direction): put the view back
-        if (activeScreen != null) activeScreen.place();
-    }
-    private Entity prevCamera;
-    private boolean prevHudHidden;
-    private Perspective prevPerspective;
+    public static void keepCamera(MinecraftClient mc) { FlyCam.keep(mc); }
     private long lastFrame;
     private float yaw, pitch;
     private double cx, cy, cz;
@@ -198,28 +186,12 @@ public class LiveEditorScreen extends Screen {
     protected void init() {
         MinecraftClient mc = client;
         if (cam == null && mc.player != null && mc.world != null) {
-            prevCamera = mc.getCameraEntity();
-            prevHudHidden = mc.options.hudHidden;
-            prevPerspective = mc.options.getPerspective();
-            Vec3d eye = mc.gameRenderer.getCamera().getPos();
-            yaw = mc.gameRenderer.getCamera().getYaw();
-            pitch = mc.gameRenderer.getCamera().getPitch();
-            cam = new ArmorStandEntity(mc.world, eye.x, eye.y, eye.z);
-            cam.setInvisible(true);
-            cam.setNoGravity(true);
-            cam.setId(CAM_ID);
-            // like the Freecam mod: the camera entity is part of the (client) world, else the game falls back to the player
-            try { mc.world.addEntity(cam); } catch (Exception e) { PoxShapes.LOG.warn("PoxShapes: live camera not added to world: {}", e.toString()); }
-            eyeH = cam.getStandingEyeHeight();
-            cx = eye.x; cy = eye.y - eyeH; cz = eye.z;
+            cam = FlyCam.open(mc, Settings.liveHideHud);
+            yaw = cam.yaw; pitch = cam.pitch;
+            cx = cam.x; cy = cam.y; cz = cam.z;
             if (lookAt != null) flyTo(mc, lookAt);
             lookAt = null;
             place();
-            mc.setCameraEntity(cam);
-            activeCam = cam;
-            activeScreen = this;
-            if (Settings.liveHideHud) mc.options.hudHidden = true;
-            mc.options.setPerspective(Perspective.values()[0]);   // first person
             LiveRender.active = true;
         }
         Placing.teller = this::say;
@@ -238,8 +210,6 @@ public class LiveEditorScreen extends Screen {
         pitch = 40;
     }
 
-    private float eyeH;
-
     // creative controls
     private boolean lookMode;          // cursor hidden, the mouse turns the view, aim with the crosshair
     private boolean stickyCursor;      // Alt was tapped: keep the cursor until Alt is tapped again
@@ -255,27 +225,8 @@ public class LiveEditorScreen extends Screen {
     private int[] corner;
     private int cornerTool;
 
-    /**
-     * Puts the camera entity at the flight position. The previous position / rotation are set too:
-     * the entity is never ticked, and the game interpolates between "previous" and "now" every frame.
-     */
-    private void place() {
-        if (cam == null) return;
-        cam.setPosition(cx, cy, cz);
-        cam.setYaw(yaw);
-        cam.setPitch(pitch);
-        cam.prevX = cam.lastRenderX = cx;
-        cam.prevY = cam.lastRenderY = cy;
-        cam.prevZ = cam.lastRenderZ = cz;
-        cam.prevYaw = yaw;
-        cam.prevPitch = pitch;
-        cam.setBodyYaw(yaw);
-        cam.setHeadYaw(yaw);
-        cam.bodyYaw = cam.prevBodyYaw = yaw;
-        cam.headYaw = cam.prevHeadYaw = yaw;
-        cam.setYaw(yaw);
-        cam.prevYaw = yaw;
-    }
+    private void place() { if (cam != null) cam.put(cx, cy, cz, yaw, pitch); }
+
     private boolean openingPicker;
 
     private void restoreCamera() {
@@ -283,17 +234,13 @@ public class LiveEditorScreen extends Screen {
         setLook(false);
         if (cam == null) return;
         MinecraftClient mc = client != null ? client : MinecraftClient.getInstance();
-        activeCam = null;
-        activeScreen = null;
-        try { if (mc.world != null) mc.world.removeEntity(CAM_ID, Entity.RemovalReason.values()[1]); } catch (Exception ignored) {}   // DISCARDED
-        mc.setCameraEntity(prevCamera != null && prevCamera != cam ? prevCamera : mc.player);
-        mc.options.hudHidden = prevHudHidden;
-        if (prevPerspective != null) mc.options.setPerspective(prevPerspective);
+        cam.close(mc);
         cam = null;
         LiveRender.active = false;
         LiveRender.hover = null; LiveRender.target = null; LiveRender.selBox = null;
         LiveRender.preview = List.of(); LiveRender.previewVersion++;
         LiveRender.gizmo = null;
+        LiveRender.joint = null;
         LiveRender.axes = false;
         ShapeManager.markFace = -1; ShapeManager.markThrough = false;
         path.close();
@@ -444,6 +391,15 @@ public class LiveEditorScreen extends Screen {
             double blocks = ((mx - c[3]) * ax + (my - c[4]) * ay) / l2;
             int d = (int) Math.round(blocks);
             if (dragAxis == 0) nx += d; else if (dragAxis == 1) ny += d; else nz += d;
+        }
+        LiveRender.joint = null;
+        if (Settings.liveSnap && s.type.id.equals("blueprint")) {
+            // close to the end of another part: it joins there (an arrow only moves along its own axis)
+            Snap.Fit f = Snap.pulled(s, nx, ny, nz, dragAxis == 3 ? 3 : 2);
+            if (f != null && (dragAxis == 3 || (dragAxis == 0 || f.dx() == nx) && (dragAxis == 1 || f.dy() == ny) && (dragAxis == 2 || f.dz() == nz))) {
+                nx = f.dx(); ny = f.dy(); nz = f.dz();
+                LiveRender.joint = f.to().frame(f.side());
+            }
         }
         if (nx != s.x || ny != s.y || nz != s.z) {
             s.x = nx; s.y = ny; s.z = nz;
@@ -749,7 +705,7 @@ public class LiveEditorScreen extends Screen {
             "Takes guide blocks out. The spot must stay empty - a block there shows red.",
             "Click a block or guide cube: it goes into the hotbar slot.",
             "Places a whole shape where you click.",
-            "Places a saved blueprint where you click.",
+            "Places a saved blueprint where you click. Wheel: the next one.",
             "Click a shape, then change or move it.",
             "Click two blocks: the corners. Then hold a wall and move the mouse to push or pull it (wheel: one block).",
             "Click points on the ground. Pull a point or the line itself to bend it.",
@@ -1113,12 +1069,41 @@ public class LiveEditorScreen extends Screen {
     private void blueprintSection() {
         String[] names = PoxScreen.bpNames();
         if (names.length == 0) { panel.label(() -> "No blueprints saved yet", () -> TEXT_MUTED); return; }
-        panel.add(new Dropdown("", PoxScreen::bpNames, () -> Math.min(bpIndex, PoxScreen.bpNames().length - 1), i -> { bpIndex = i; previewKey = ""; })
-                .tip("Which blueprint to place"), 18);
+        panel.add(new TextInput(() -> bpFilter, v -> bpFilter = v, 32).search(Icon.SEARCH, "Filter the list"), 16).tip("Only blueprints with these words are in the list, e.g. japan");
+        panel.add(new Dropdown("", LiveEditorScreen::shownNames, () -> Math.max(0, Arrays.asList(shownNames()).indexOf(names[Math.min(bpIndex, names.length - 1)])), i -> {
+            String[] l = shownNames();
+            if (i >= 0 && i < l.length) { bpIndex = Math.max(0, Arrays.asList(PoxScreen.bpNames()).indexOf(l[i])); previewKey = ""; }
+        }).tip("Which blueprint to place. The mouse wheel goes on to the next one of the same theme"), 18);
         panel.label(() -> { Blueprint b = blueprint(); return b == null ? "" : Ui.num(b.size()) + " blocks  " + b.sizeX + "×" + b.sizeY + "×" + b.sizeZ; }, () -> TEXT_DIM);
-        panel.row(16, new Btn("Turn", () -> { bpTurn = (bpTurn + 1) & 3; previewKey = ""; }).tip("Turn before placing (R)"),
-                new Btn("Folder", PoxScreen::openBlueprintFolder).icon(Icon.FOLDER).tip("Opens the folder with the blueprint files"));
+        Btn sl = new Btn("45\u00b0", () -> { bpSlant = !bpSlant; previewKey = ""; });
+        sl.active(() -> bpSlant).tip("Stands diagonally: walls, roofs and stairs are worked out again on the slanted grid  (Shift+R)");
+        panel.row(16, new Btn("Turn", this::turnBlueprint).tip("Turn before placing (R)"), sl,
+                new Btn("Files", PoxScreen::openBlueprintFolder).icon(Icon.FOLDER).tip("Opens the folder with the blueprint files"));
+        if (!real()) panel.add(new Toggle("Snap together", () -> Settings.liveSnap, v -> { Settings.liveSnap = v; previewKey = ""; ShapeManager.markDirty(); })
+                .tip("Aim at the end of a corridor, wall or road that stands as a guide: the next part joins there, turned so that it fits. R: the next way it fits"), 16);
         placeRows(panel);
+    }
+
+    private static String bpFilter = "";
+
+    private static String[] shownNames() {
+        String[] n = PoxScreen.bpNames(), w = bpFilter.trim().toLowerCase(Locale.ROOT).split("\\s+");
+        String[] l = Arrays.stream(n).filter(x -> Arrays.stream(w).allMatch(x.toLowerCase(Locale.ROOT)::contains)).toArray(String[]::new);
+        return l.length == 0 ? n : l;
+    }
+
+    /** The next blueprint of the same theme (the first word of its name), or of the filtered list. */
+    private void nextBlueprint(int by) {
+        String[] all = PoxScreen.bpNames();
+        if (all.length == 0) return;
+        String now = all[Math.min(bpIndex, all.length - 1)], theme = now.split("[ _]")[0].toLowerCase(Locale.ROOT);
+        String[] l = bpFilter.isBlank() ? Arrays.stream(all).filter(x -> x.split("[ _]")[0].toLowerCase(Locale.ROOT).equals(theme)).toArray(String[]::new) : shownNames();
+        if (l.length == 0) return;
+        String to = l[Math.floorMod(Arrays.asList(l).indexOf(now) + by, l.length)];
+        bpIndex = Arrays.asList(all).indexOf(to);
+        previewKey = "";
+        say(to, ACCENT_LIGHT);
+        Sounds.hover();
     }
 
     /** How whole builds are set as real blocks (World mode). */
@@ -1192,7 +1177,7 @@ public class LiveEditorScreen extends Screen {
         }).tip("Change the shape type (the values that fit are kept)"), 18);
         panel.label(() -> s.rt.generating ? "..." : Ui.num(s.rt.total) + " blocks  " + s.rt.sizeX + "×" + s.rt.sizeY + "×" + s.rt.sizeZ, () -> TEXT_DIM);
         if (s.type.id.equals("blueprint")) {
-            panel.add(new Dropdown("", PoxScreen::bpNames, () -> Math.max(0, java.util.Arrays.asList(PoxScreen.bpNames()).indexOf(s.blueprint)), i -> {
+            panel.add(new Dropdown("", PoxScreen::bpNames, () -> Math.max(0, java.util.Arrays.asList(PoxScreen.bpNames()).indexOf(Blueprint.base(s.blueprint))), i -> {
                 String[] n = PoxScreen.bpNames();
                 if (i >= 0 && i < n.length) editShape(s, () -> s.blueprint = n[i], true);
             }).tip("Which blueprint this shape shows"), 18);
@@ -1241,6 +1226,11 @@ public class LiveEditorScreen extends Screen {
         Btn mzb = new Btn("Mirror Z", () -> editShape(s, () -> s.mirrorZ = !s.mirrorZ, true));
         mzb.active(() -> s.mirrorZ).tip("Flip north / south");
         panel.row(16, new Btn("Turn", () -> turnShape(s)).tip("R"), mxb, mzb);
+        if (s.type.id.equals("blueprint") && s.route.isEmpty()) {
+            Btn d = new Btn("45\u00b0 further", () -> slantShape(s));
+            d.active(() -> Blueprint.slanted(s.blueprint)).tip("Stands diagonally: walls, roofs and stairs are worked out again on the slanted grid  [Shift+R]");
+            panel.add(d, 16);
+        }
         panel.add(new Btn("Here (crosshair)", () -> {
             Hit h = pick(width / 2.0, height / 2.0);
             if (h == null) { say("Aim at a block first", CONFLICT); return; }
@@ -1294,8 +1284,25 @@ public class LiveEditorScreen extends Screen {
 
     private Blueprint blueprint() {
         String[] n = PoxScreen.bpNames();
-        return n.length == 0 ? null : Blueprint.get(n[Math.min(bpIndex, n.length - 1)]);
+        return n.length == 0 ? null : Blueprint.get(Blueprint.slant(n[Math.min(bpIndex, n.length - 1)], bpSlant));
     }
+
+    /** Where the blueprint goes: {x, y, z, turn}. With "Snap together" the end of a part next to the aim takes it. */
+    private int[] blueprintSpot(Hit h, Blueprint b) {
+        int[] at = {h.ax(), h.ay(), h.az(), bpTurn};
+        snapped = null;
+        if (b == null || !Settings.liveSnap || real()) return at;
+        snapped = Snap.near(b, bpTurn, h.ax() + 0.5, h.ay() + 0.5, h.az() + 0.5, 5);
+        if (snapped == null) return at;
+        snapTurn = snapped.turn();
+        return new int[]{snapped.dx(), snapped.dy(), snapped.dz(), snapTurn};
+    }
+
+    /** The end the blueprint to place joins right now, or null. */
+    private Snap.Fit snapped;
+    private int snapTurn;
+
+    private void turnBlueprint() { bpTurn = ((snapped != null ? snapTurn : bpTurn) + 1) & 3; previewKey = ""; }
 
     // ================================================================== actions
     void say(String m) { say(m, GOOD); }
@@ -1417,6 +1424,14 @@ public class LiveEditorScreen extends Screen {
         push(() -> { s.turn = (s.turn + 3) & 3; ShapeManager.changed(s, true); });
     }
 
+    private void slantShape(Shape s) {
+        if (s.locked) { say("Shape is locked", CONFLICT); return; }
+        if (!s.type.id.equals("blueprint") || !s.route.isEmpty() || LiveEdit.isLive(s)) { say("Only blueprints can stand diagonally", CONFLICT); return; }
+        ShapeManager.slant(s);
+        push(() -> ShapeManager.slant(s), () -> { ShapeManager.slant(s); return () -> ShapeManager.slant(s); });
+        buildPanel();
+    }
+
     private void click(Hit h) {
         if (h == null) return;
         switch (tool) {
@@ -1450,14 +1465,16 @@ public class LiveEditorScreen extends Screen {
                     if (e != null) { pushEdit(e); Sounds.layerDone(); say(b.name + "...  (Ctrl+Z undoes it)"); }
                     return;
                 }
+                int[] at = blueprintSpot(h, b);
+                String to = snapped == null ? null : snapped.name();
                 Shape s = ShapeManager.placeBlueprint(b.name);
                 if (s == null) return;
-                s.x = h.ax(); s.y = h.ay(); s.z = h.az();
-                s.turn = bpTurn;
+                s.x = at[0]; s.y = at[1]; s.z = at[2];
+                s.turn = at[3];
                 ShapeManager.changed(s, true);
                 push(() -> ShapeManager.delete(s), () -> { ShapeManager.addShapes(List.of(s)); return () -> ShapeManager.delete(s); });
                 Sounds.layerDone();
-                say(b.name + " placed");
+                say(Blueprint.base(b.name) + (to != null ? " joined to " + to : " placed"));
             }
             default -> {
                 if (h.shape != null && LiveEdit.isLive(h.shape)) { say("Those are your live blocks - change them with Place / Remove", TEXT_DIM); return; }
@@ -1497,6 +1514,7 @@ public class LiveEditorScreen extends Screen {
         ShapeManager.markFace = tool != AREA ? -1 : areaDrag >= 0 ? areaDrag : wall == null ? -1 : (int) wall[0];
         LiveRender.hover = hit == null || !Settings.liveOutline ? null : new int[]{hit.x, hit.y, hit.z};
         LiveRender.target = null;
+        if (dragAxis < 0) LiveRender.joint = null;
         LiveRender.axes = tool == MOVE;
         if (tool == TERRAIN || tool == AREA) {
             LiveRender.gizmo = null;
@@ -1552,12 +1570,14 @@ public class LiveEditorScreen extends Screen {
                 }
                 case BLUEPRINT -> {
                     Blueprint b = blueprint();
-                    anchor = new int[]{hit.ax(), hit.ay(), hit.az()};
-                    key = "b" + (b == null ? "" : b.name + Blueprint.version(b.name)) + bpTurn + "@" + Arrays.toString(anchor);
+                    int[] at = blueprintSpot(hit, b);
+                    anchor = new int[]{at[0], at[1], at[2]};
+                    key = "b" + (b == null ? "" : b.name + Blueprint.version(b.name)) + at[3] + "@" + Arrays.toString(anchor);
+                    LiveRender.joint = snapped == null ? null : snapped.to().frame(snapped.side());
                     if (b != null && !key.equals(previewKey)) {
                         Voxels v = new Voxels();
                         for (int i = 0; i < b.size() && i < 80_000; i++) v.add(b.xyz[3 * i], b.xyz[3 * i + 1], b.xyz[3 * i + 2]);
-                        v = v.transformed(bpTurn, false, false);
+                        v = v.transformed(at[3], false, false);
                         List<Long> l = new ArrayList<>(v.size);
                         tint = new int[v.size];
                         for (int i = 0; i < v.size; i++) {
@@ -1880,7 +1900,7 @@ public class LiveEditorScreen extends Screen {
 
     @Override
     public void render(DrawContext c, int mx0, int my0, float delta) {
-        if (cam != null && client.getCameraEntity() != cam) client.setCameraEntity(cam);
+        if (cam != null) cam.hold(client);
         updateLookMode();
         int mx = lookMode ? -1000 : mx0, my = lookMode ? -1000 : my0;
         long now = System.nanoTime();
@@ -2053,6 +2073,7 @@ public class LiveEditorScreen extends Screen {
                 buildPanel();
             }
             dragAxis = -1; dragShape = null; dragStartOrigin = null; dragStartPlane = null;
+            LiveRender.joint = null;
             return true;
         }
         if (moved) return true;
@@ -2072,6 +2093,7 @@ public class LiveEditorScreen extends Screen {
             return true;
         }
         if (tool == PATH && v != 0) return path.wheel(v);
+        if (tool == BLUEPRINT && v != 0) { nextBlueprint(v > 0 ? -1 : 1); return true; }
         if (tool == TERRAIN && v != 0) return terrain.wheel(v);
         if (tool == AREA && v != 0 && area.wheel(v)) return true;
         if (tool == AREA && v != 0 && areaDrag < 0 && ShapeManager.markFace >= 0) { areaNudge(ShapeManager.markFace, v > 0 ? 1 : -1); return true; }
@@ -2111,8 +2133,9 @@ public class LiveEditorScreen extends Screen {
             case 82 -> {                                                     // R
                 if (tool == ADD || tool == PICK || tool == REMOVE) turnBrush();
                 else if (tool == SHAPE) { shapeTurn = (shapeTurn + 1) & 3; shapeVoxKey = null; }
-                else if (tool == BLUEPRINT) { bpTurn = (bpTurn + 1) & 3; previewKey = ""; }
-                else if (tool == MOVE && s != null) turnShape(s);
+                else if (tool == BLUEPRINT && Screen.hasShiftDown()) { bpSlant = !bpSlant; previewKey = ""; say(bpSlant ? "45\u00b0 further" : "Straight", TEXT_DIM); }
+                else if (tool == BLUEPRINT) turnBlueprint();
+                else if (tool == MOVE && s != null) { if (Screen.hasShiftDown()) slantShape(s); else turnShape(s); }
                 return true;
             }
             default -> { }

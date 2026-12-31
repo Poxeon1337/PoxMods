@@ -4,7 +4,8 @@
   "package": "dev.poxshapes.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "MouseScrollMixin"
+    "MouseScrollMixin",
+    "SignEditMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -89,7 +89,7 @@ public final class Profiles {
     }
 
     public static void delete(String name) {
-        try { Files.deleteIfExists(dir().resolve(safe(name) + ".json")); } catch (Exception ignored) {}
+        try { dev.poxshapes.core.PoxFiles.delete(dir().resolve(safe(name) + ".json")); } catch (Exception ignored) {}
         if (name.equals(current)) current = null;
     }
 

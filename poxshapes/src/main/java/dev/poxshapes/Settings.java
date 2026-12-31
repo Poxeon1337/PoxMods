@@ -106,6 +106,13 @@ public final class Settings {
     public static double mirrorX = 0.5, mirrorZ = 0.5;
 
     public static boolean showExtras = true;   // blueprint entities (item frames, armor stands ...) as purple markers
+    public static int lapseCamera = 0, lapseOrder = 0;     // time-lapse: camera ride, which blocks come first
+    public static float lapseSeconds = 20, lapseRounds = 1, lapseFar = 1;
+    public static boolean lapseLoop;
+    public static boolean liveSnap = true;          // live editor: parts snap together at their ends
+    public static boolean captureDetails = true;    // blueprints from the world take sign texts, item frames, armour stands, paintings ... along
+    public static boolean fillSigns = true;         // a sign the plan has a text for: the text is filled in when it is written on
+    public static boolean placeDetails = true;      // Creative: the same things come with the real blocks
 
     public static boolean showNotes = true;    // notes and kept measurements in the world
     public static int snapGrid = 16;           // grid size for "snap to grid"
@@ -283,6 +290,16 @@ public final class Settings {
         o.addProperty("mirrorX", mirrorX);
         o.addProperty("mirrorZ", mirrorZ);
         o.addProperty("showExtras", showExtras);
+        o.addProperty("lapseCamera", lapseCamera);
+        o.addProperty("lapseOrder", lapseOrder);
+        o.addProperty("lapseSeconds", lapseSeconds);
+        o.addProperty("lapseRounds", lapseRounds);
+        o.addProperty("lapseFar", lapseFar);
+        o.addProperty("lapseLoop", lapseLoop);
+        o.addProperty("liveSnap", liveSnap);
+        o.addProperty("captureDetails", captureDetails);
+        o.addProperty("fillSigns", fillSigns);
+        o.addProperty("placeDetails", placeDetails);
         o.addProperty("showNotes", showNotes);
         o.addProperty("chatCodes", chatCodes);
         o.addProperty("showZones", showZones);
@@ -421,6 +438,16 @@ public final class Settings {
         mirrorX = d(o, "mirrorX", mirrorX);
         mirrorZ = d(o, "mirrorZ", mirrorZ);
         showExtras = b(o, "showExtras", showExtras);
+        lapseCamera = Math.max(0, Math.min(5, i(o, "lapseCamera", lapseCamera)));
+        lapseOrder = Math.max(0, Math.min(4, i(o, "lapseOrder", lapseOrder)));
+        lapseSeconds = clamp(f(o, "lapseSeconds", lapseSeconds), 3f, 120f);
+        lapseRounds = clamp(f(o, "lapseRounds", lapseRounds), -4f, 4f);
+        lapseFar = clamp(f(o, "lapseFar", lapseFar), 0.4f, 3f);
+        lapseLoop = b(o, "lapseLoop", lapseLoop);
+        liveSnap = b(o, "liveSnap", liveSnap);
+        captureDetails = b(o, "captureDetails", captureDetails);
+        fillSigns = b(o, "fillSigns", fillSigns);
+        placeDetails = b(o, "placeDetails", placeDetails);
         showNotes = b(o, "showNotes", showNotes);
         chatCodes = b(o, "chatCodes", chatCodes);
         showZones = b(o, "showZones", showZones);

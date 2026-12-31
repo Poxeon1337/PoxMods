@@ -22,6 +22,9 @@ public final class Changes {
     /** Contents carried along (clipboard). */
     final Long2ObjectOpenHashMap<NbtCompound> data = new Long2ObjectOpenHashMap<>();
 
+    /** Item frames, armour stands, paintings that come along: everything about each one, with its place. */
+    public final java.util.List<NbtCompound> entities = new java.util.ArrayList<>();
+
     public Changes() { from.defaultReturnValue(NOWHERE); }
 
     public static long key(int x, int y, int z) { return BlockPos.asLong(x, y, z); }
@@ -44,6 +47,24 @@ public final class Changes {
     }
 
     public void contents(long k, NbtCompound n) { if (n != null) data.put(k, n); }
+
+    /** The things of a build that are more than blocks (sign texts, item frames ...), where its blocks are set. */
+    public void details(java.util.List<dev.poxshapes.Details.Place> l) {
+        if (!dev.poxshapes.Settings.placeDetails) return;
+        for (var p : l) {
+            if (p.nbt == null) continue;
+            if (!p.extra.ofBlock()) entities.add(p.full());
+            else if (blocks.containsKey(p.pos.asLong()) && blocks.get(p.pos.asLong()).hasBlockEntity()) contents(p.pos.asLong(), p.nbt);
+        }
+    }
+
+    /** Takes over everything of {@code o} (its blocks win). */
+    void all(Changes o) {
+        for (var e : o.blocks.long2ObjectEntrySet()) set(e.getLongKey(), e.getValue());
+        from.putAll(o.from);
+        data.putAll(o.data);
+        entities.addAll(o.entities);
+    }
 
     public BlockState get(long k) { return blocks.get(k); }
     public boolean has(long k) { return blocks.containsKey(k); }

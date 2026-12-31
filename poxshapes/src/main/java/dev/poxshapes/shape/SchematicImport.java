@@ -73,11 +73,14 @@ public final class SchematicImport {
         };
         int[] box;
         EXTRA.set(b);
+        Object ver = root.containsKey("MinecraftDataVersion") ? root.get("MinecraftDataVersion") : root.containsKey("DataVersion") ? root.get("DataVersion")
+                : root.get("Schematic") instanceof Map<?, ?> sm ? sm.get("DataVersion") : null;
+        VERSION.set(num(ver));
         try {
             if (fn.endsWith(".litematic")) box = litematic(root, sink);
             else if (fn.endsWith(".schem") || root.containsKey("BlockData") || root.containsKey("Schematic")) box = sponge(root, sink);
             else box = structure(root, sink);
-        } finally { EXTRA.remove(); }
+        } finally { EXTRA.remove(); VERSION.remove(); }
         if (b.count() == 0) throw new IOException("No blocks found in " + file.getFileName());
         // origin: bottom centre of the schematic's box (like a captured area)
         return b.build(name, Math.floorDiv(box[0] + box[3], 2), Math.floorDiv(box[2] + box[5], 2));
@@ -139,8 +142,7 @@ public final class SchematicImport {
             }
             if (r.get("TileEntities") instanceof List<?> tes) for (Object to : tes) {
                 if (!(to instanceof Map<?, ?> tm)) continue;
-                String t = signText((Map<String, Object>) tm);
-                if (t != null) extra("sign", ox + num(tm.get("x")) + 0.5, oy + num(tm.get("y")), oz + num(tm.get("z")) + 0.5, t);
+                tile((Map<String, Object>) tm, ox + num(tm.get("x")), oy + num(tm.get("y")), oz + num(tm.get("z")));
             }
         }
         return box;
@@ -162,12 +164,40 @@ public final class SchematicImport {
             else if (nbt.get("Motive") != null) text = shortId(String.valueOf(nbt.get("Motive")));
             else if (nbt.get("CustomName") instanceof String cn) text = plain(cn);
         }
-        extraSink.addExtra(id, x, y, z, text);
+        String data = "";
+        if (nbt != null) {
+            boolean painting = id.equals("minecraft:painting");
+            if (painting) {
+                int side = num(nbt.containsKey("facing") ? nbt.get("facing") : nbt.get("Facing")) & 3;
+                // the middle of a painting of even size lies on an edge: back to the block it hangs in
+                double[][] left = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};      // south, west, north, east: to the left of the way it looks
+                x -= 0.25 * left[side][0]; z -= 0.25 * left[side][1]; y -= 0.25;
+            }
+            if (painting || id.endsWith("item_frame")) { x = Math.floor(x) + 0.5; y = Math.floor(y) + 0.5; z = Math.floor(z) + 0.5; }
+            data = data(nbt);
+        }
+        extraSink.addExtra(id, x, y, z, text, data);
     }
 
-    static void extra(String kind, double x, double y, double z, String text) {
+    /** The version of the game that wrote the file (older things are brought up to date when they are shown). */
+    private static final ThreadLocal<Integer> VERSION = ThreadLocal.withInitial(() -> 0);
+
+    private static String data(Map<String, Object> nbt) {
+        Map<String, Object> m = new LinkedHashMap<>(nbt);
+        for (String k : new String[]{"UUID", "UUIDMost", "UUIDLeast", "Pos", "pos", "Motion", "TileX", "TileY", "TileZ", "block_pos", "x", "y", "z", "Passengers"}) m.remove(k);
+        if (VERSION.get() > 0) m.put("DataVersion", VERSION.get());
+        return Snbt.of(m);
+    }
+
+    /** What a block carries: the text of a sign, the pattern of a banner, whose head it is, the sherds of a pot. */
+    static void tile(Map<String, Object> te, int x, int y, int z) {
         Blueprint.Builder extraSink = EXTRA.get();
-        if (extraSink != null) extraSink.addExtra(kind, x, y, z, text);
+        if (extraSink == null) return;
+        String t = signText(te), id = String.valueOf(te.get("id")).toLowerCase(Locale.ROOT);
+        if (t != null) extraSink.addExtra("sign", x + 0.5, y, z + 0.5, t, data(te));
+        else if (id.endsWith("banner") && (te.get("patterns") instanceof List<?> l && !l.isEmpty() || te.get("Patterns") instanceof List<?> o && !o.isEmpty())
+                || id.endsWith("skull") && (te.containsKey("profile") || te.containsKey("SkullOwner")) || id.endsWith("decorated_pot") && te.containsKey("sherds"))
+            extraSink.addExtra("block", x + 0.5, y, z + 0.5, id.endsWith("banner") ? "Banner pattern" : id.endsWith("skull") ? "Player head" : "Decorated pot", data(te));
     }
 
     static String shortId(String id) { return (id.startsWith("minecraft:") ? id.substring(10) : id).replace('_', ' '); }
@@ -243,8 +273,8 @@ public final class SchematicImport {
             int[] bp = m.get("Pos") instanceof int[] a ? a : null;
             if (bp == null || bp.length < 3) continue;
             Map<String, Object> bd = m.get("Data") instanceof Map<?, ?> dm ? (Map<String, Object>) dm : (Map<String, Object>) m;
-            String t = signText(bd);
-            if (t != null) extra("sign", bp[0] + 0.5, bp[1], bp[2] + 0.5, t);
+            if (!bd.containsKey("id") && m.get("Id") != null) { bd = new LinkedHashMap<>(bd); bd.put("id", m.get("Id")); }
+            tile(bd, bp[0], bp[1], bp[2]);
         }
         if (s.get("Entities") instanceof List<?> el) for (Object o : el) {
             if (!(o instanceof Map<?, ?> m)) continue;
@@ -274,8 +304,7 @@ public final class SchematicImport {
             sink.block(x, y, z, states[st]);
             grow(box, x, y, z);
             if (b.get("nbt") instanceof Map<?, ?> nb) {
-                String t = signText((Map<String, Object>) nb);
-                if (t != null) extra("sign", x + 0.5, y, z + 0.5, t);
+                tile((Map<String, Object>) nb, x, y, z);
             }
         }
         if (root.get("entities") instanceof List<?> el) for (Object o : el) {
