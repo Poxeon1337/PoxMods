@@ -100,6 +100,9 @@ public final class Section {
     /** Mini block models (blueprints, render thread only). */
     public Mesh modelMesh;
     public boolean modelEmpty = true;
+    /** Their see-through blocks (glass, ice ...), drawn after all others. */
+    public Mesh clearMesh;
+    public boolean clearEmpty = true;
     /** Mini blocks of the ghost layers (layer mode), drawn see-through. */
     public Mesh ghostMesh;
     public boolean ghostEmpty = true;
@@ -194,6 +197,7 @@ public final class Section {
         if (mesh != null) { mesh.close(); mesh = null; }
         if (wrongMesh != null) { wrongMesh.close(); wrongMesh = null; }
         if (modelMesh != null) { modelMesh.close(); modelMesh = null; }
+        if (clearMesh != null) { clearMesh.close(); clearMesh = null; }
         if (ghostMesh != null) { ghostMesh.close(); ghostMesh = null; }
     }
 }

@@ -132,11 +132,12 @@ public final class ShapeRenderer {
                         build(s, sec, key, layer);
                         rebuilds++;
                         budgetBlocks -= sec.count;
-                    } else if (sec.mesh == null && sec.wrongMesh == null && sec.modelMesh == null && sec.ghostMesh == null) continue;
+                    } else if (sec.mesh == null && sec.wrongMesh == null && sec.modelMesh == null && sec.clearMesh == null && sec.ghostMesh == null) continue;
                 }
                 Matrix4f mv = new Matrix4f(view).translate((float) (bx - cam.x), (float) (by - cam.y), (float) (bz - cam.z));
                 if (!sec.wrongEmpty && sec.wrongMesh != null) wrongPass.add(new Object[]{sec.wrongMesh, mv});
                 if (!sec.modelEmpty && sec.modelMesh != null) modelPass.add(new Object[]{sec.modelMesh, mv, (float) (dx * dx + dy * dy + dz * dz)});
+                if (!sec.clearEmpty && sec.clearMesh != null) clearPass.add(new Object[]{sec.clearMesh, mv, (float) (dx * dx + dy * dy + dz * dz), new org.joml.Vector3f((float) (cam.x - bx), (float) (cam.y - by), (float) (cam.z - bz))});
                 if (!sec.ghostEmpty && sec.ghostMesh != null) ghostPass.add(new Object[]{sec.ghostMesh, mv, (float) (dx * dx + dy * dy + dz * dz)});
                 if (sec.empty || sec.mesh == null) continue;
                 sec.mesh.draw(mv, proj, shader);
@@ -147,6 +148,11 @@ public final class ShapeRenderer {
             // nearest sections first: with depth writes this keeps far blocks from showing through near ones
             modelPass.sort((p, q) -> Float.compare((Float) p[2], (Float) q[2]));
             drawModels(ctx, proj);
+        }
+        if (!clearPass.isEmpty()) {
+            // glass and other see-through blocks: far first, after everything that could stand behind them
+            clearPass.sort((p, q) -> Float.compare((Float) q[2], (Float) p[2]));
+            drawClear(ctx, proj);
         }
         if (!ghostPass.isEmpty()) {
             // see-through: far first so blending stacks correctly, no depth writes
@@ -1028,6 +1034,7 @@ public final class ShapeRenderer {
 
     private static final ArrayList<Object[]> wrongPass = new ArrayList<>();
     private static final ArrayList<Object[]> modelPass = new ArrayList<>();
+    private static final ArrayList<Object[]> clearPass = new ArrayList<>();
 
     private static final ArrayList<Object[]> ghostPass = new ArrayList<>();
 
@@ -1050,20 +1057,50 @@ public final class ShapeRenderer {
         }
     }
 
-    /** Mini blocks: drawn with the block atlas and Minecraft's translucent block shader. */
-    private static void drawModels(WorldRenderContext ctx, Matrix4f proj) {
+    /** See-through mini blocks (stained glass, ice ...): no depth writes, so what stands behind them stays visible. */
+    private static void drawClear(WorldRenderContext ctx, Matrix4f proj) {
         ShaderProgram tr = GameRenderer.getRenderTypeTranslucentProgram();
-        if (tr == null) { modelPass.clear(); return; }
+        if (tr == null) { clearPass.clear(); return; }
         try {
             RenderSystem.setShader(GameRenderer::getRenderTypeTranslucentProgram);
+            if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);
+            RenderSystem.setShaderTexture(0, SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
+            ctx.lightmapTextureManager().enable();
+            RenderSystem.depthMask(false);
+            RenderSystem.setShaderColor(1f, 1f, 1f, Settings.solid() ? 1f : Math.max(0.1f, Math.min(1f, Settings.miniAlpha)));
+            Mesh.sortBudget();
+            for (Object[] o : clearPass) {
+                ((Mesh) o[0]).sortFrom((org.joml.Vector3f) o[3]);
+                ((Mesh) o[0]).draw((Matrix4f) o[1], proj, tr);
+            }
+        } finally {
+            RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+            ctx.lightmapTextureManager().disable();
+            clearPass.clear();
+        }
+    }
+
+    /**
+     * Mini blocks: drawn with the block atlas and Minecraft's cutout block shader, so the holes of glass, leaves and
+     * doors are really open (with the translucent shader they wrote depth and hid the blocks behind them).
+     */
+    private static void drawModels(WorldRenderContext ctx, Matrix4f proj) {
+        ShaderProgram tr = GameRenderer.getRenderTypeCutoutProgram();
+        if (tr == null) { modelPass.clear(); return; }
+        try {
+            RenderSystem.setShader(GameRenderer::getRenderTypeCutoutProgram);
             if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);   // left over from terrain rendering
             RenderSystem.setShaderTexture(0, SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
             ctx.lightmapTextureManager().enable();
             // write depth so mini blocks hide each other like real blocks (no see-through mess)
             RenderSystem.depthMask(true);
-            RenderSystem.setShaderColor(1f, 1f, 1f, Settings.solid() ? 1f : Math.max(0.1f, Math.min(1f, Settings.miniAlpha)));
+            // the cutout shader drops everything below 0.1
+            float a = Settings.solid() ? 1f : Math.max(0.12f, Math.min(1f, Settings.miniAlpha));
+            RenderSystem.setShaderColor(1f, 1f, 1f, a);
+            if (a >= 1f) RenderSystem.disableBlend();
             for (Object[] o : modelPass) ((Mesh) o[0]).draw((Matrix4f) o[1], proj, tr);
         } finally {
+            RenderSystem.enableBlend();
             RenderSystem.depthMask(false);
             RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
             ctx.lightmapTextureManager().disable();
@@ -1266,6 +1303,12 @@ public final class ShapeRenderer {
         BufferBuilder mbb = mini ? new BufferBuilder(malloc, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL) : null;
         BufferAllocator galloc = mini && (layer != null || Focus.current != null) ? new BufferAllocator(Math.min(sec.count, 4096) * 24 * 4 * 32 + 4096) : null;
         BufferBuilder gbb = galloc != null ? new BufferBuilder(galloc, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL) : null;
+        // see-through blocks go into their own mesh (drawn after all others, without hiding anything)
+        boolean[] clear = mini ? clearStates(rt) : null;
+        boolean anyClear = false;
+        if (clear != null) for (boolean q : clear) anyClear |= q;
+        BufferAllocator calloc = anyClear ? new BufferAllocator(8192) : null;   // grows on its own when needed
+        BufferBuilder cbb = calloc != null ? new BufferBuilder(calloc, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL) : null;
         MatrixStack ms = mini ? new MatrixStack() : null;
         MinecraftClient mc = MinecraftClient.getInstance();
         // other shapes that reach into this section: blocks both have are drawn white (easy to see what lines up)
@@ -1299,7 +1342,11 @@ public final class ShapeRenderer {
                     if (c == 0) continue;
                     if (!s.route.isEmpty() && mini && (sec.isMis(i) || sec.isOri(i))) {
                         // a path or a river lies in the ground: the new block is shown right over the old one
-                        miniBlock(mc, c == 1 || gbb == null ? mbb : gbb, ms, rt, sec.pal[i] - 1, lx, ly, lz, 1.008f, true);
+                        int pv = sec.pal[i] - 1;
+                        boolean see = cbb != null && pv >= 0 && pv < clear.length && clear[pv];
+                        if (see) hideSides(rt, hide, app, wx, wy, wz, pv, c, layer);
+                        miniBlock(mc, c == 1 || gbb == null ? see ? cbb : mbb : gbb, ms, rt, pv, lx, ly, lz, 1.008f, true);
+                        java.util.Arrays.fill(SIDE_OFF, false);
                         continue;
                     }
                     if (markMis() && sec.isMis(i)) continue;      // shown as a red box instead
@@ -1322,8 +1369,11 @@ public final class ShapeRenderer {
                     int half = sec.pal != null && rt.paletteHalf != null && sec.pal[i] - 1 >= 0 && sec.pal[i] - 1 < rt.paletteHalf.length
                             ? rt.paletteHalf[sec.pal[i] - 1] : 0;
                     boolean cullHere = cull && half == 0;
-                    boolean drawnMini = (mini && c == 1 && miniBlock(mc, mbb, ms, rt, sec.pal[i] - 1, lx, ly, lz, size))
-                            || (gbb != null && c == 2 && miniBlock(mc, gbb, ms, rt, sec.pal[i] - 1, lx, ly, lz, size));
+                    int mpv = mini ? sec.pal[i] - 1 : -1;
+                    if (cullHere && mpv >= 0) hideSides(rt, hide, app, wx, wy, wz, mpv, c, layer);
+                    boolean drawnMini = (mini && c == 1 && miniBlock(mc, cbb != null && mpv >= 0 && mpv < clear.length && clear[mpv] ? cbb : mbb, ms, rt, mpv, lx, ly, lz, size))
+                            || (gbb != null && c == 2 && miniBlock(mc, gbb, ms, rt, mpv, lx, ly, lz, size));
+                    if (cullHere) java.util.Arrays.fill(SIDE_OFF, false);
                     if (drawnMini) {
                         if ((edges || overlap) && c == 1) {
                             float mx0 = lx + a0, mx1 = lx + a1, my0 = ly + a0, my1 = ly + a1, mz0 = lz + a0, mz1 = lz + a1;
@@ -1437,6 +1487,15 @@ public final class ShapeRenderer {
                 if (sec.modelMesh == null) sec.modelMesh = new Mesh();
                 sec.modelMesh.upload(mb);
             }
+            BuiltBuffer cb = cbb != null ? cbb.endNullable() : null;
+            if (cb == null) {
+                sec.clearEmpty = true;
+                if (sec.clearMesh != null) { sec.clearMesh.close(); sec.clearMesh = null; }
+            } else {
+                sec.clearEmpty = false;
+                if (sec.clearMesh == null) sec.clearMesh = new Mesh();
+                sec.clearMesh.uploadSortable(cb);
+            }
             BuiltBuffer gb = gbb != null ? gbb.endNullable() : null;
             if (gb == null) {
                 sec.ghostEmpty = true;
@@ -1448,7 +1507,40 @@ public final class ShapeRenderer {
             }
         } finally {
             if (malloc != null) malloc.close();
+            if (calloc != null) calloc.close();
             if (galloc != null) galloc.close();
+        }
+    }
+
+    /** Which blocks of the blueprint are see-through as a whole (stained glass, ice, slime, water ...). */
+    private static boolean[] clearStates(ShapeRuntime rt) {
+        boolean[] out = new boolean[rt.paletteStates.length];
+        for (int i = 0; i < out.length; i++) {
+            if (!(rt.paletteStates[i] instanceof BlockState st)) continue;
+            try {
+                var f = st.getFluidState();
+                boolean fluid = !f.isEmpty() && st.getBlock() instanceof net.minecraft.block.FluidBlock;
+                out[i] = (fluid ? RenderLayers.getFluidLayer(f) : RenderLayers.getBlockLayer(st)) == RenderLayer.getTranslucent();
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
+    /** Sides of the next mini block that are left out (down, up, north, south, west, east). */
+    private static final boolean[] SIDE_OFF = new boolean[6];
+
+    /** Whole blocks side by side: no sides between two blocks of the same glass (or ice, water ...), like in the world. */
+    private static void hideSides(ShapeRuntime rt, HashSet<Long> hide, HashMap<Long, Fade> app, int wx, int wy, int wz, int pv, int c, int[] layer) {
+        java.util.Arrays.fill(SIDE_OFF, false);
+        if (pv >= rt.paletteStates.length || !(rt.paletteStates[pv] instanceof BlockState st) || st.isOpaque()) return;
+        for (int d = 0; d < 6; d++) {
+            var dir = MINI_DIRS[d];
+            int nx = wx + dir.getOffsetX(), ny = wy + dir.getOffsetY(), nz = wz + dir.getOffsetZ();
+            Section n = rt.at(nx, ny, nz);
+            if (n == null || n.pal == null) continue;
+            int q = n.pal[Section.index(nx & 15, ny & 15, nz & 15)] - 1;
+            if (q < 0 || q >= rt.paletteStates.length || !(rt.paletteStates[q] instanceof BlockState ns)) continue;
+            try { if (st.isSideInvisible(ns, dir) && cls(rt, hide, app, nx, ny, nz, layer) == c) SIDE_OFF[d] = true; } catch (Throwable ignored) {}
         }
     }
 
@@ -1515,6 +1607,7 @@ public final class ShapeRenderer {
                 try {
                     int tint = -2;
                     for (int d = -1; d < 6; d++) {
+                        if (d >= 0 && SIDE_OFF[d]) { quads++; continue; }
                         MINI_RANDOM.setSeed(42L);
                         for (net.minecraft.client.render.model.BakedQuad q : model.getQuads(st, d < 0 ? null : MINI_DIRS[d], MINI_RANDOM)) {
                             float cr = 1f, cg = 1f, cb = 1f;
@@ -1616,12 +1709,12 @@ public final class ShapeRenderer {
     private static void spriteCube(BufferBuilder bb, MatrixStack.Entry e, net.minecraft.client.texture.Sprite sp) {
         float u0 = sp.getMinU(), u1 = sp.getMaxU(), v0 = sp.getMinV(), v1 = sp.getMaxV();
         // down, up, north, south, west, east - same winding as the coloured cubes
-        sv(bb, e, 0, 0, 0, u0, v1, 0, -1, 0); sv(bb, e, 1, 0, 0, u1, v1, 0, -1, 0); sv(bb, e, 1, 0, 1, u1, v0, 0, -1, 0); sv(bb, e, 0, 0, 1, u0, v0, 0, -1, 0);
-        sv(bb, e, 0, 1, 0, u0, v0, 0, 1, 0); sv(bb, e, 0, 1, 1, u0, v1, 0, 1, 0); sv(bb, e, 1, 1, 1, u1, v1, 0, 1, 0); sv(bb, e, 1, 1, 0, u1, v0, 0, 1, 0);
-        sv(bb, e, 0, 0, 0, u1, v1, 0, 0, -1); sv(bb, e, 0, 1, 0, u1, v0, 0, 0, -1); sv(bb, e, 1, 1, 0, u0, v0, 0, 0, -1); sv(bb, e, 1, 0, 0, u0, v1, 0, 0, -1);
-        sv(bb, e, 0, 0, 1, u0, v1, 0, 0, 1); sv(bb, e, 1, 0, 1, u1, v1, 0, 0, 1); sv(bb, e, 1, 1, 1, u1, v0, 0, 0, 1); sv(bb, e, 0, 1, 1, u0, v0, 0, 0, 1);
-        sv(bb, e, 0, 0, 0, u0, v1, -1, 0, 0); sv(bb, e, 0, 0, 1, u1, v1, -1, 0, 0); sv(bb, e, 0, 1, 1, u1, v0, -1, 0, 0); sv(bb, e, 0, 1, 0, u0, v0, -1, 0, 0);
-        sv(bb, e, 1, 0, 0, u1, v1, 1, 0, 0); sv(bb, e, 1, 1, 0, u1, v0, 1, 0, 0); sv(bb, e, 1, 1, 1, u0, v0, 1, 0, 0); sv(bb, e, 1, 0, 1, u0, v1, 1, 0, 0);
+        if (!SIDE_OFF[0]) { sv(bb, e, 0, 0, 0, u0, v1, 0, -1, 0); sv(bb, e, 1, 0, 0, u1, v1, 0, -1, 0); sv(bb, e, 1, 0, 1, u1, v0, 0, -1, 0); sv(bb, e, 0, 0, 1, u0, v0, 0, -1, 0); }
+        if (!SIDE_OFF[1]) { sv(bb, e, 0, 1, 0, u0, v0, 0, 1, 0); sv(bb, e, 0, 1, 1, u0, v1, 0, 1, 0); sv(bb, e, 1, 1, 1, u1, v1, 0, 1, 0); sv(bb, e, 1, 1, 0, u1, v0, 0, 1, 0); }
+        if (!SIDE_OFF[2]) { sv(bb, e, 0, 0, 0, u1, v1, 0, 0, -1); sv(bb, e, 0, 1, 0, u1, v0, 0, 0, -1); sv(bb, e, 1, 1, 0, u0, v0, 0, 0, -1); sv(bb, e, 1, 0, 0, u0, v1, 0, 0, -1); }
+        if (!SIDE_OFF[3]) { sv(bb, e, 0, 0, 1, u0, v1, 0, 0, 1); sv(bb, e, 1, 0, 1, u1, v1, 0, 0, 1); sv(bb, e, 1, 1, 1, u1, v0, 0, 0, 1); sv(bb, e, 0, 1, 1, u0, v0, 0, 0, 1); }
+        if (!SIDE_OFF[4]) { sv(bb, e, 0, 0, 0, u0, v1, -1, 0, 0); sv(bb, e, 0, 0, 1, u1, v1, -1, 0, 0); sv(bb, e, 0, 1, 1, u1, v0, -1, 0, 0); sv(bb, e, 0, 1, 0, u0, v0, -1, 0, 0); }
+        if (!SIDE_OFF[5]) { sv(bb, e, 1, 0, 0, u1, v1, 1, 0, 0); sv(bb, e, 1, 1, 0, u1, v0, 1, 0, 0); sv(bb, e, 1, 1, 1, u0, v0, 1, 0, 0); sv(bb, e, 1, 0, 1, u0, v1, 1, 0, 0); }
     }
 
     private static int spriteTint = 0xFFFFFF;

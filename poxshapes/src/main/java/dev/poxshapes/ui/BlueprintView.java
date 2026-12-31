@@ -56,6 +56,7 @@ public final class BlueprintView implements AutoCloseable {
     public int[] box;
     public int boxColor = ACCENT;
 
+    /** Per 16^3 chunk: textured blocks, coloured cubes, see-through blocks (glass, ice ...). */
     private final HashMap<Long, Mesh[]> chunks = new HashMap<>();
     private final Mesh overlay = new Mesh(), selMesh = new Mesh();
     private boolean selEmpty = true;
@@ -65,7 +66,7 @@ public final class BlueprintView implements AutoCloseable {
 
     // palette data
     private BlockState[] states = new BlockState[0];
-    private boolean[] full = new boolean[0], textured = new boolean[0];
+    private boolean[] full = new boolean[0], textured = new boolean[0], clear = new boolean[0];
     private String[] names = new String[0];
     private final Random random = Random.create(42L);
 
@@ -82,6 +83,7 @@ public final class BlueprintView implements AutoCloseable {
         states = Arrays.copyOf(states, n);
         full = Arrays.copyOf(full, n);
         textured = Arrays.copyOf(textured, n);
+        clear = Arrays.copyOf(clear, n);
         names = Arrays.copyOf(names, n);
         MinecraftClient mc = MinecraftClient.getInstance();
         for (int i = old; i < n; i++) {
@@ -97,6 +99,8 @@ public final class BlueprintView implements AutoCloseable {
                 BakedModel m = mc.getBlockRenderManager().getModel(st);
                 textured[i] = st.getRenderType().ordinal() == 2 && m != null && !m.isBuiltin();  // 2 = MODEL
             } catch (Exception e) { textured[i] = false; }
+            try { clear[i] = textured[i] && RenderLayers.getBlockLayer(st) == RenderLayer.getTranslucent(); }
+            catch (Exception e) { clear[i] = false; }
             try { full[i] = textured[i] && st.isOpaque() && st.isFullCube(EmptyBlockView.values()[0], BlockPos.ORIGIN); }
             catch (Exception e) { full[i] = false; }
         }
@@ -152,21 +156,29 @@ public final class BlueprintView implements AutoCloseable {
         RenderSystem.defaultBlendFunc();
         RenderSystem.disableCull();
         try {
-            // textured blocks
-            ShaderProgram tr = GameRenderer.getRenderTypeTranslucentProgram();
-            if (tr != null) {
-                RenderSystem.setShader(GameRenderer::getRenderTypeTranslucentProgram);
-                if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);
+            // textured blocks: the cutout shader leaves the holes of glass, leaves and doors really open (no depth there)
+            ShaderProgram cut = GameRenderer.getRenderTypeCutoutProgram(), tr = GameRenderer.getRenderTypeTranslucentProgram();
+            if (cut != null) {
+                RenderSystem.setShader(GameRenderer::getRenderTypeCutoutProgram);
+                if (cut.chunkOffset != null) cut.chunkOffset.set(0f, 0f, 0f);
                 RenderSystem.setShaderTexture(0, SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
                 mc.gameRenderer.getLightmapTextureManager().enable();
                 RenderSystem.depthMask(true);
-                for (Mesh[] m : chunks.values()) if (m[0] != null) m[0].draw(mv, proj, tr);
+                RenderSystem.enableCull();      // only the sides facing the viewer, like in the world
+                RenderSystem.disableBlend();
+                for (Mesh[] m : chunks.values()) if (m[0] != null) m[0].draw(mv, proj, cut);
+                RenderSystem.enableBlend();
+                RenderSystem.disableCull();
                 mc.gameRenderer.getLightmapTextureManager().disable();
             }
             ShaderProgram pc = GameRenderer.getPositionColorProgram();
             if (pc != null) {
                 RenderSystem.setShader(GameRenderer::getPositionColorProgram);
                 for (Mesh[] m : chunks.values()) if (m[1] != null) m[1].draw(mv, proj, pc);
+            }
+            if (tr != null) drawClear(mv, proj, tr, mc);
+            if (pc != null) {
+                RenderSystem.setShader(GameRenderer::getPositionColorProgram);
                 // overlays: no depth writes so they never hide blocks
                 RenderSystem.depthMask(false);
                 if (showSelection) {
@@ -204,6 +216,40 @@ public final class BlueprintView implements AutoCloseable {
         }
     }
 
+    /**
+     * Glass, ice and other see-through blocks: after everything solid, far chunks first and without writing depth, so
+     * whatever stands behind them stays visible. Only the sides facing the viewer, like in the world.
+     */
+    private void drawClear(Matrix4f mv, Matrix4f proj, ShaderProgram tr, MinecraftClient mc) {
+        ArrayList<Map.Entry<Float, Mesh>> far = new ArrayList<>();
+        for (Map.Entry<Long, Mesh[]> e : chunks.entrySet()) {
+            Mesh m = e.getValue()[2];
+            if (m == null) continue;
+            long k = e.getKey();
+            far.add(Map.entry(mv.transformPosition(BlueprintModel.x(k) * 16f + 8, BlueprintModel.y(k) * 16f + 8, BlueprintModel.z(k) * 16f + 8, new org.joml.Vector3f()).z, m));
+        }
+        if (far.isEmpty()) return;
+        far.sort(Map.Entry.comparingByKey());   // the bigger z is nearer in the GUI
+        RenderSystem.setShader(GameRenderer::getRenderTypeTranslucentProgram);
+        if (tr.chunkOffset != null) tr.chunkOffset.set(0f, 0f, 0f);
+        RenderSystem.setShaderTexture(0, SpriteAtlasTexture.BLOCK_ATLAS_TEXTURE);
+        mc.gameRenderer.getLightmapTextureManager().enable();
+        RenderSystem.depthMask(false);
+        RenderSystem.enableCull();
+        // the way the viewer looks, in blueprint coordinates (the same for the whole picture: no perspective here)
+        org.joml.Vector3f to = new org.joml.Vector3f(mv.m02(), mv.m12(), mv.m22()).normalize();
+        Mesh.sortBudget();
+        for (Map.Entry<Float, Mesh> e : far) {
+            e.getValue().sortAlong(to);
+            e.getValue().draw(mv, proj, tr);
+        }
+        RenderSystem.disableCull();
+        RenderSystem.depthMask(true);
+        mc.gameRenderer.getLightmapTextureManager().disable();
+    }
+
+    private static void close(Mesh[] m) { for (Mesh q : m) if (q != null) q.close(); }
+
     private void compass(DrawContext c, String s, double px, double py, double pz, int x, int y, int w, int h) {
         double[] g = view.project(px, py, pz);
         int gx = (int) Math.round(g[0]), gy = (int) Math.round(g[1]);
@@ -223,7 +269,7 @@ public final class BlueprintView implements AutoCloseable {
         String fk = filter();
         if (!fk.equals(filterKey)) {
             filterKey = fk;
-            for (Mesh[] m : chunks.values()) { if (m[0] != null) m[0].close(); if (m[1] != null) m[1].close(); }
+            for (Mesh[] m : chunks.values()) close(m);
             chunks.clear();
             model.allDirty();
         }
@@ -247,16 +293,18 @@ public final class BlueprintView implements AutoCloseable {
 
     private void buildChunk(long ck, ArrayList<Long> list) {
         Mesh[] old = chunks.remove(ck);
-        if (old != null) { if (old[0] != null) old[0].close(); if (old[1] != null) old[1].close(); }
+        if (old != null) close(old);
         if (list == null || list.isEmpty()) return;
         MinecraftClient mc = MinecraftClient.getInstance();
         Direction[] dirs = Direction.values();
-        Mesh[] out = new Mesh[2];
+        Mesh[] out = new Mesh[3];
         int n = list.size();
         try (BufferAllocator ta = new BufferAllocator(Math.min(n, 4096) * 6 * 4 * 32 + 8192);
-             BufferAllocator ca = new BufferAllocator(Math.min(n, 4096) * 6 * 4 * 16 + 1024)) {
+             BufferAllocator ca = new BufferAllocator(Math.min(n, 4096) * 6 * 4 * 16 + 1024);
+             BufferAllocator ga = new BufferAllocator(8192)) {      // grows on its own when needed
             BufferBuilder tb = new BufferBuilder(ta, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
             BufferBuilder cb = new BufferBuilder(ca, Mesh.quads(), VertexFormats.POSITION_COLOR);
+            BufferBuilder gb = new BufferBuilder(ga, Mesh.quads(), VertexFormats.POSITION_COLOR_TEXTURE_LIGHT_NORMAL);
             MatrixStack ms = new MatrixStack();
             for (long k : list) {
                 int x = BlueprintModel.x(k), y = BlueprintModel.y(k), z = BlueprintModel.z(k);
@@ -270,6 +318,10 @@ public final class BlueprintView implements AutoCloseable {
                     int q = shown(nx, ny, nz) ? model.get(nx, ny, nz) : -1;
                     hidden[d] = q >= 0 && q < full.length && full[q] && (p >= states.length || states[p] == null || !states[p].isAir());
                     if (!hidden[d]) any = true;
+                    // no sides between two blocks of the same glass (or water, ice ...), like in the world
+                    if (!hidden[d] && q >= 0 && q < states.length && states[q] != null && states[p] != null) {
+                        try { hidden[d] = states[p].isSideInvisible(states[q], dirs[d]); } catch (Exception ignored) {}
+                    }
                 }
                 if (!any) continue;  // buried block
                 BlockState st = states[p];
@@ -277,7 +329,7 @@ public final class BlueprintView implements AutoCloseable {
                     colorBox(cb, x + 0.3f, y + 0.3f, z + 0.3f, x + 0.7f, y + 0.7f, z + 0.7f, DANGER, 150, null);
                     continue;
                 }
-                if (textured[p] && st != null && texturedBlock(mc, tb, ms, st, dirs, hidden, x, y, z, k)) continue;
+                if (textured[p] && st != null && texturedBlock(mc, clear[p] ? gb : tb, ms, st, dirs, hidden, x, y, z, k)) continue;
                 int col = model.colors.get(p);
                 if (col == 0) col = 0x9CA3AF;
                 colorCube(cb, x, y, z, 0f, col, 235, hidden);
@@ -286,8 +338,10 @@ public final class BlueprintView implements AutoCloseable {
             if (t != null) { out[0] = new Mesh(); out[0].upload(t); }
             BuiltBuffer cbuilt = cb.endNullable();
             if (cbuilt != null) { out[1] = new Mesh(); out[1].upload(cbuilt); }
+            BuiltBuffer gbuilt = gb.endNullable();
+            if (gbuilt != null) { out[2] = new Mesh(); out[2].uploadSortable(gbuilt); }
         }
-        if (out[0] != null || out[1] != null) chunks.put(ck, out);
+        if (out[0] != null || out[1] != null || out[2] != null) chunks.put(ck, out);
     }
 
     private boolean texturedBlock(MinecraftClient mc, BufferBuilder tb, MatrixStack ms, BlockState st, Direction[] dirs,
@@ -505,7 +559,7 @@ public final class BlueprintView implements AutoCloseable {
 
     @Override
     public void close() {
-        for (Mesh[] m : chunks.values()) { if (m[0] != null) m[0].close(); if (m[1] != null) m[1].close(); }
+        for (Mesh[] m : chunks.values()) close(m);
         chunks.clear();
         overlay.close();
         selMesh.close();
