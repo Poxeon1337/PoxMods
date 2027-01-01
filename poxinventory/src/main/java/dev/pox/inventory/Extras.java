@@ -150,7 +150,8 @@ public final class Extras {
 	private static final int B_OFF = 0, B_FIRST = 1, B_WAIT_EMPTY = 2, B_WAIT_FILL = 3;
 	private static int bState = B_OFF, bSync = -1, bRev, bRounds, bStuck;
 	private static long bSince, bChanged;
-	private static int bSeenRev;
+	private static int bSeenRev, bHave;
+	private static long bLastAsk;
 	private static net.minecraft.recipe.RecipeEntry<?> bRecipe;
 	private static ItemStack bResult = ItemStack.EMPTY;
 
@@ -344,11 +345,40 @@ public final class Extras {
 		if (bState == B_FIRST) {
 			bRounds = 1;
 			bStuck = 0;
-			bChanged = System.currentTimeMillis();
+			bHave = -1;
+			long now = System.currentTimeMillis();
+			bChanged = now;
 			bSeenRev = h.getRevision();
-			bState = B_WAIT_EMPTY;
-			bSince = System.currentTimeMillis();
+			nextRound(mc, h, now, false);
 		}
+	}
+
+	/**
+	 * One round: craft out what is in the grid (unless just done) and at once ask for the recipe again. The server
+	 * handles both in order, so the client does not wait in between - one answer from the server per round.
+	 */
+	private static void nextRound(MinecraftClient mc, ScreenHandler h, long now, boolean craft) {
+		if (craft) mc.interactionManager.clickSlot(h.syncId, 0, 0, SlotActionType.QUICK_MOVE, mc.player);
+		bRev = h.getRevision();
+		mc.interactionManager.clickRecipe(h.syncId, bRecipe, true);
+		bLastAsk = now;
+		bState = B_WAIT_FILL;
+		bSince = now;
+	}
+
+	private static int ping(MinecraftClient mc) {
+		if (mc.getNetworkHandler() == null || mc.player == null) return 0;
+		net.minecraft.client.network.PlayerListEntry e = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+		return e == null ? 0 : Math.min(1000, Math.max(0, e.getLatency()));
+	}
+
+	/** How many of the crafted item the player has (to see whether a round crafted anything). */
+	private static int have(MinecraftClient mc) {
+		if (bResult.isEmpty()) return -1;
+		int n = 0;
+		PlayerInventory inv = mc.player.getInventory();
+		for (int i = 0; i < inv.size(); i++) if (ItemStack.areItemsAndComponentsEqual(inv.getStack(i), bResult)) n += inv.getStack(i).getCount();
+		return n;
 	}
 
 	private static void pumpBulk(MinecraftClient mc) {
@@ -358,54 +388,58 @@ public final class Extras {
 			return;
 		}
 		long now = System.currentTimeMillis();
-		if (h.getRevision() != bSeenRev) { // the server is still sending slot updates
+		if (h.getRevision() != bSeenRev) { // the server is sending slot updates
 			bSeenRev = h.getRevision();
 			bChanged = now;
 		}
 		if (bState == B_WAIT_EMPTY) {
-			// wait until the server has answered the craft (no slot updates for a moment)
+			// start of a compress recipe: wait until the server is quiet, craft out what is left, then ask
 			if (now - bSince < 100 || now - bChanged < 150) {
 				if (now - bSince > 4000) stopBulk("Bulk crafting: no answer from the server", Theme.CONFLICT);
 				return;
 			}
-			if (bRounds >= 200) {
-				stopBulk("Bulk crafting done", Theme.GOOD);
-				return;
-			}
-			if (h.getSlot(0).hasStack() && !gridEmpty(h)) {
-				// the grid still makes something: craft it out first; nothing moved = inventory full
-				if (bStuck >= 2) {
-					stopBulk("Bulk crafting: inventory full", Theme.CONFLICT);
-					return;
-				}
-				bStuck++;
-				mc.interactionManager.clickSlot(h.syncId, 0, 0, SlotActionType.QUICK_MOVE, mc.player);
-				bSince = now;
-				return;
-			}
-			bStuck = 0;
-			// ask for the recipe again (the server first puts what is left in the grid back)
-			bRev = h.getRevision();
-			mc.interactionManager.clickRecipe(h.syncId, bRecipe, true);
-			bState = B_WAIT_FILL;
-			bSince = now;
+			bHave = -1;
+			nextRound(mc, h, now, h.getSlot(0).hasStack() && !gridEmpty(h));
 			return;
 		}
-		// B_WAIT_FILL: the server puts the ingredients in; nothing comes = nothing left
+		// B_WAIT_FILL: the server has answered when something came and then nothing for a moment (one tick)
+		boolean answered = h.getRevision() != bRev;
+		if (!answered || now - bChanged < 40) {
+			// no slot update at all: the client already showed the result (nothing left to put in, or no room)
+			long wait = bRounds > 0 ? ping(mc) * 2L + 400 : 4000;
+			if (now - bSince > wait) {
+				if (h.getSlot(0).hasStack() && !gridEmpty(h)) stopBulk("Bulk crafting: inventory full", Theme.CONFLICT);
+				else if (bRounds > 0) stopBulk("Bulk crafting done", Theme.GOOD);
+				else stopBulk("Bulk crafting: no answer from the server", Theme.CONFLICT);
+			}
+			return;
+		}
 		Slot result = h.getSlot(0);
-		if (h.getRevision() != bRev && result.hasStack() && !gridEmpty(h)) {
+		if (result.hasStack() && !gridEmpty(h)) {
+			// at most 4 recipe requests a second: many servers (Paper ...) drop more than 5 a second
+			if (now - bLastAsk < 250) return;
 			if (bResult.isEmpty()) bResult = result.getStack().copyWithCount(1); // first round of a compress recipe
 			else if (!ItemStack.areItemsAndComponentsEqual(bResult, result.getStack())) {
 				stopBulk("Bulk crafting stopped: other recipe", Theme.CONFLICT);
 				return;
 			}
-			mc.interactionManager.clickSlot(h.syncId, 0, 0, SlotActionType.QUICK_MOVE, mc.player);
+			// nothing more of the item after two rounds: the crafted items find no room
+			int n = have(mc);
+			if (bHave >= 0 && n <= bHave) {
+				if (++bStuck >= 2) {
+					stopBulk("Bulk crafting: inventory full", Theme.CONFLICT);
+					return;
+				}
+			} else bStuck = 0;
+			bHave = n;
+			if (bRounds >= 500) {
+				stopBulk("Bulk crafting done", Theme.GOOD);
+				return;
+			}
 			bRounds++;
-			bStuck = 0;
-			bState = B_WAIT_EMPTY;
-			bSince = now;
-		} else if (now - bSince > 2500 && now - bChanged > 500) {
-			stopBulk("Bulk crafting done", Theme.GOOD);
+			nextRound(mc, h, now, true);
+		} else if (now - bChanged > 250) {
+			stopBulk("Bulk crafting done", Theme.GOOD); // the recipe found nothing more to put in
 		}
 	}
 
