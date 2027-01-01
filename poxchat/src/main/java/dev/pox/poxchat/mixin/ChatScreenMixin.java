@@ -4,6 +4,7 @@ import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import dev.pox.poxchat.ChatLogic;
 import dev.pox.poxchat.ChatPanel;
+import dev.pox.poxchat.CopyMenu;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.pox.poxchat.TabBar;
 import net.minecraft.client.gui.DrawContext;
@@ -27,13 +28,17 @@ public abstract class ChatScreenMixin {
 	 */
 	@WrapMethod(method = "mouseClicked")
 	private boolean poxchat$click(double mx, double my, int button, Operation<Boolean> original) {
+		if (CopyMenu.click(mx, my, button)) return true;
 		if (ChatPanel.openActive() ? ChatPanel.click(mx, my, button) : TabBar.click(mx, my, button)) return true;
+		// right click on a chat line: the copy menu
+		if (button == 1 && CopyMenu.rightClick(mx, my)) return true;
 		return original.call(mx, my, button);
 	}
 
 	/** Enter / Esc / arrows while the search field has the focus: back to the input field, nothing is sent. */
 	@WrapMethod(method = "keyPressed")
 	private boolean poxchat$keys(int key, int scancode, int mods, Operation<Boolean> original) {
+		if (CopyMenu.key(key)) return true;
 		if (!ChatPanel.allowKey((ChatScreen) (Object) this, key, scancode)) return true;
 		return original.call(key, scancode, mods);
 	}
@@ -43,6 +48,7 @@ public abstract class ChatScreenMixin {
 	private void poxchat$tabs(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
 		ChatPanel.hideIfInactive();
 		if (!ChatPanel.openActive()) TabBar.render(ctx, mouseX, mouseY, chatField == null ? ctx.getScaledWindowHeight() - 12 : chatField.getY());
+		CopyMenu.render(ctx, mouseX, mouseY);
 	}
 
 	/** The vanilla input background: PoxChat's panel draws its own input row. */

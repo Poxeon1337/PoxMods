@@ -73,7 +73,10 @@ public final class PoxChat implements ClientModInitializer {
 		boolean open = mc.currentScreen instanceof ChatScreen;
 		if (open != chatWasOpen) {
 			chatWasOpen = open;
-			if (!open) ChatPanel.closed();
+			if (!open) {
+				ChatPanel.closed();
+				CopyMenu.close();
+			}
 			Config c = Config.get();
 			if (c.tabs && !c.closedChatShowsTab && !ChatTab.ALL.equals(c.activeTab)) ChatLogic.refresh(mc.inGameHud.getChatHud());
 		}

@@ -104,6 +104,8 @@ public final class Config {
 	public boolean notifyFlash = true;
 	/** The Windows pop-up (a PowerShell toast); off: only the taskbar flash. */
 	public boolean notifyToast = true;
+	/** Right click on a chat line opens a small menu to copy it. */
+	public boolean copyMenu = true;
 	public boolean notifyShowText = true;
 
 	// interface

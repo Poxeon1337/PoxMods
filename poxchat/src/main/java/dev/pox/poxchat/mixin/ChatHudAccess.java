@@ -34,6 +34,9 @@ public interface ChatHudAccess {
 	@Invoker("toChatLineY")
 	double poxchat$toChatLineY(double y);
 
+	@Invoker("getMessageLineIndex")
+	int poxchat$messageLineIndex(double chatLineX, double chatLineY);
+
 	@Invoker("getLineHeight")
 	int poxchat$lineHeight();
 

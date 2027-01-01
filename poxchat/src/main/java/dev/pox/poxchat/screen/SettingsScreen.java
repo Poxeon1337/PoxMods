@@ -152,6 +152,8 @@ public class SettingsScreen extends SettingsView {
 		o.toggle("Time in front of new lines", () -> c.timestamps, v -> c.timestamps = v, true)
 			.tip("[HH:mm] of your PC clock in front of every new line, to see what you missed.");
 		// ---------------------------------------------------------------- spam
+		o.toggle("Right click copies lines", () -> c.copyMenu, v -> c.copyMenu = v, true)
+			.tip("Right click on a chat line opens a small menu:\ncopy the message, only its text or the name.");
 		o.cat("Spam", Icon.FILTER, "Repeated lines and lines you never want to see.");
 		o.toggle("Merge repeated lines", () -> c.collapse, v -> c.collapse = v, true)
 			.tip("The same line again (e.g. shop ads) replaces the earlier one and gets a counter: \"... x3\".");
