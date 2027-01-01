@@ -102,6 +102,8 @@ public final class Config {
 	public boolean notifyKeywords = true;
 	/** Flash the taskbar button too. */
 	public boolean notifyFlash = true;
+	/** The Windows pop-up (a PowerShell toast); off: only the taskbar flash. */
+	public boolean notifyToast = true;
 	public boolean notifyShowText = true;
 
 	// interface

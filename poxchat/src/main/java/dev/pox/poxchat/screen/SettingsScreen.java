@@ -258,6 +258,8 @@ public class SettingsScreen extends SettingsView {
 		o.toggle("Private message", () -> c.notifyPrivate, v -> c.notifyPrivate = v, true).enabledIf(() -> c.notify).tip("A notification for private messages.");
 		o.toggle("Your keywords", () -> c.notifyKeywords, v -> c.notifyKeywords = v, true).enabledIf(() -> c.notify).tip("A notification when one of your keywords comes.");
 		o.toggle("Show the message text", () -> c.notifyShowText, v -> c.notifyShowText = v, true).enabledIf(() -> c.notify).tip("Off: only who wrote, not what.");
+		o.toggle("Windows pop-up (PowerShell)", () -> c.notifyToast, v -> c.notifyToast = v, true).enabledIf(() -> c.notify)
+			.tip("The message pop-up in the corner of Windows. It is shown through PowerShell.\nOff: no pop-up and no PowerShell, only the taskbar flash.");
 		o.toggle("Flash the taskbar button", () -> c.notifyFlash, v -> c.notifyFlash = v, true).enabledIf(() -> c.notify).tip("The taskbar button blinks.");
 		o.button("Test", "Test", Notifier::test).tip("Shows a notification now.");
 		// ---------------------------------------------------------------- history

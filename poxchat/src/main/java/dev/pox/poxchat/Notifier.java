@@ -25,7 +25,8 @@ public final class Notifier {
 		Config c = Config.get();
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (c.notifyFlash) mc.execute(() -> GLFW.glfwRequestWindowAttention(mc.getWindow().getHandle()));
-		if (!WINDOWS) return;
+		// owner: the Windows pop-up (shown through PowerShell) can be switched off on its own; the taskbar flash stays
+		if (!WINDOWS || !c.notifyToast) return;
 		long now = System.currentTimeMillis();
 		if (now - last < 4000) {
 			skipped++;
