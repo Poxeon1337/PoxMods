@@ -8,7 +8,6 @@ import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.block.enums.SlabType;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -44,22 +43,9 @@ public final class Printer {
 	/** What the printer waits for when it prints nothing (for the HUD), or null. */
 	public static String waiting;
 
-	private static double budget;
-	/**
-	 * A block asked from the inventory into the hotbar: nothing is placed until the server's answer has arrived (the
-	 * block shows up in the hotbar), else with a slow connection the hand could hold another block than the game
-	 * thinks and the wrong block would be put down. Gives up after PICK_WAIT ticks.
-	 */
-	private static Item picking;
-	/**
-	 * Blocks the printer put down lately (position -> tick). Nothing is built against them until the server had time to
-	 * answer: if the server turned one down (too fast, a protected area ...), a click on it would land in its empty
-	 * place and put the next block there - the wrong block in the wrong place.
-	 */
-	private static final java.util.Map<Long, Long> fresh = new java.util.HashMap<>();
 	private static long ticks;
-	private static int pickTicks;
-	private static final int PICK_WAIT = 40;
+	/** Places no click was found for lately (position -> tick to try every side and look again). */
+	private static final java.util.Map<Long, Long> noWay = new java.util.HashMap<>();
 	/**
 	 * The direction the server is told the player looks in while blocks that face a direction are printed (-1 none).
 	 * It goes out with the game's own movement packet (`ClientPlayerEntityMixin`), and the blocks are placed one
@@ -70,15 +56,32 @@ public final class Printer {
 	/** Yaw / pitch sent for lookDir; how many movement packets carried it already. */
 	public static float lookYaw, lookPitch;
 	public static int lookSent;
-	/** The server was last told the printer's look, not the player's own (set by the movement packet mixin). */
-	public static boolean serverFake;
-	/** The look last sent with the printer's movement packet. */
-	public static float sentYaw, sentPitch;
+	/** The look the server was told last, by whatever packet (`ClientConnectionMixin`); NaN: none yet. */
+	private static volatile float toldYaw = Float.NaN, toldPitch = Float.NaN;
+	/** That look was the printer's, not the player's. */
+	private static volatile boolean toldOwn;
+
+	public static void told(float yaw, float pitch) {
+		if (Float.isNaN(toldYaw) || Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(yaw - toldYaw)) > 0.02f) Clicks.turned();
+		toldYaw = yaw;
+		toldPitch = pitch;
+		toldOwn = lookDir >= 0 && Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(yaw - lookYaw)) < 0.02f;
+	}
 
 	/** The look the server has now (what a click without its own look is judged by). */
 	static float[] serverLook(ClientPlayerEntity p) {
-		return serverFake ? new float[]{sentYaw, sentPitch} : new float[]{p.getYaw(), p.getPitch()};
+		return Float.isNaN(toldYaw) ? new float[]{p.getYaw(), p.getPitch()} : new float[]{toldYaw, toldPitch};
 	}
+
+	/** The server was told the printer's look and the player's own is another one. */
+	public static boolean turned(ClientPlayerEntity p) { return toldOwn && !serverHas(p, p.getYaw(), p.getPitch()); }
+
+	/** The server has this look. */
+	private static boolean serverHas(ClientPlayerEntity p, float yaw, float pitch) {
+		float[] l = serverLook(p);
+		return Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(l[0] - yaw)) < 0.02f && Math.abs(l[1] - pitch) < 0.02f;
+	}
+
 	/** True while the printer itself clicks; a click without it is the player's own. */
 	public static boolean ownClick;
 	/** Ticks the printer leaves the look alone after the player placed or used something by hand. */
@@ -90,24 +93,25 @@ public final class Printer {
 	 */
 	public static void beforeHandClick(ClientPlayerEntity p, net.minecraft.client.network.ClientPlayNetworkHandler net) {
 		handPause = 20;
-		lookDir = -1;
-		if (serverFake && net != null) {
+		if (net != null && turned(p)) {
+			lookDir = -1;
 			net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(p.getYaw(), p.getPitch(), p.isOnGround()));
-			serverFake = false;
 		}
+		lookDir = -1;
 	}
+
 	private static final int[][] OFF = {{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
 
 	public static void toggle(MinecraftClient mc) {
 		on = !on;
 		lookDir = -1;
 		handPause = 0;
-		fresh.clear();
-		picking = null;
+		Clicks.reset();
+		Hotbar.reset();
+		noWay.clear();
 		printed = 0;
 		lacking = null;
 		waiting = null;
-		budget = 0;
 		if (mc.player != null) {
 			mc.inGameHud.setOverlayMessage(net.minecraft.text.Text.literal(on ? "Printer on" : "Printer off")
 				.styled(s -> s.withColor(on ? 0x34D399 : 0xA3A9B2)), false);
@@ -115,17 +119,22 @@ public final class Printer {
 		}
 	}
 
-	/** End of every client tick. */
 	/** When the printer last put a sign down: the sign editor the game opens for it is closed again (the plan has no text). */
 	private static long signAt;
 
+	/** A block to print now: what, where, and how near its block is (Hotbar.rank). */
+	private record Job(BlockPos pos, BlockState want, int rank) {}
+
+	/** End of every client tick. */
 	public static void tick(MinecraftClient mc) {
 		ClientPlayerEntity p = mc.player;
 		if (mc.currentScreen instanceof net.minecraft.client.gui.screen.ingame.AbstractSignEditScreen && System.currentTimeMillis() - signAt < 3000) {
 			mc.currentScreen.close();
 			signAt = 0;
 		}
-		if (!on || p == null || mc.world == null || mc.interactionManager == null || mc.getNetworkHandler() == null) { budget = 0; lookDir = -1; return; }
+		if (!on || p == null || mc.world == null || mc.interactionManager == null || mc.getNetworkHandler() == null) { lookDir = -1; return; }
+		Clicks.tick(mc);
+		Hotbar.tick(p);
 		if (mc.currentScreen != null || p.isSpectator() || p.isUsingItem()) { lookDir = -1; return; }
 		// the player uses or hits something by hand: the printer keeps still for a second, so a chest opens at the first
 		// click and nothing of the printer's (look, sneak, hand) gets in between
@@ -135,95 +144,234 @@ public final class Printer {
 		// riding (a mount, a flying Pokemon ...): the game sends the real look every tick and sneak means "get off" /
 		// "go down", so no sneaking, and a look is sent right around its click only
 		riding = p.hasVehicle();
-		if (riding) { lookDir = -1; serverFake = false; }
-		if (picking != null) {
-			if (inHotbar(p, picking) < 0 && ++pickTicks < PICK_WAIT) { waiting = "Taking " + picking.getName().getString() + " out of the inventory"; return; }
-			picking = null;
-		}
+		if (riding) lookDir = -1;
 		ticks++;
-		if (fresh.size() > 512 || ticks % 100 == 0) fresh.values().removeIf(t -> ticks - t > 200);
-		budget = Math.min(budget + Config.speed / 20.0, Math.max(1.0, Config.speed / 20.0) + 1);
-		if (budget < 1) return;
+		if (noWay.size() > 2048) noWay.clear();
+		if (Clicks.jammed()) { waiting = "Waiting for the server"; return; }
+		if (!Clicks.ready()) return;
 		double reach = Math.min(Config.reach, p.getBlockInteractionRange());
 		Vec3d eye = p.getEyePos();
 		List<PoxShapesApi.Spot> spots = PoxShapesApi.missingNear(eye.x, eye.y, eye.z, reach, 512);
+		// what is in the hand first, then what is in the hotbar, and only then something out of the inventory: every
+		// change of the block costs the server's answer time
+		java.util.Map<Item, Integer> ranks = new java.util.HashMap<>();
+		List<Job> jobs = new java.util.ArrayList<>();
+		boolean refused = false, answer = false;
+		for (PoxShapesApi.Spot s : spots) {
+			BlockState want = s.state();
+			if (want.contains(Properties.SLAB_TYPE) && want.get(Properties.SLAB_TYPE) == SlabType.DOUBLE)
+				want = want.with(Properties.SLAB_TYPE, SlabType.BOTTOM);   // double slab: first the lower one, then the second on it
+			if (skip(want)) continue;
+			BlockPos pos = new BlockPos(s.x(), s.y(), s.z());
+			if (!Clicks.free(pos.asLong())) { if (Clicks.refusedOften(pos.asLong())) refused = true; continue; }
+			if (!want.canPlaceAt(mc.world, pos)) continue;                // a torch without its wall yet ...: later
+			if (inTheWay(mc, p, pos, want)) continue;
+			if (!carried(mc, pos, want)) { answer = true; continue; }
+			jobs.add(new Job(pos, want, ranks.computeIfAbsent(want.getBlock().asItem(), i -> Hotbar.rank(p, i))));
+		}
+		Hotbar.BUSY.clear();
+		jobs.sort(java.util.Comparator.comparingInt(Job::rank));             // (keeps lowest, nearest first within each)
 		Set<Block> none = new HashSet<>();
 		String lack = null;
 		int done = 0;
 		boolean lookWanted = false;
 		int nextLook = -1;
 		float nextPitch = 0;
+		boolean headWaits = false;
 		int tries = 48;                                                     // spots per tick that may try every side and look
-		for (PoxShapesApi.Spot s : spots) {
-			if (budget < 1) break;
-			BlockState want = s.state();
-			if (want.contains(Properties.SLAB_TYPE) && want.get(Properties.SLAB_TYPE) == SlabType.DOUBLE)
-				want = want.with(Properties.SLAB_TYPE, SlabType.BOTTOM);   // double slab: first the lower one, then the second on it
+		for (Job j : jobs) {
+			if (!Clicks.ready()) break;
+			BlockState want = j.want;
 			Block b = want.getBlock();
-			if (none.contains(b) || skip(want)) continue;
-			BlockPos pos = new BlockPos(s.x(), s.y(), s.z());
-			if (!want.canPlaceAt(mc.world, pos)) continue;                // a torch without its wall yet ...: later
-			if (!want.getCollisionShape(mc.world, pos).isEmpty() && p.getBoundingBox().intersects(new Box(pos))) continue;
+			if (none.contains(b)) continue;
+			if (j.rank == 3) { none.add(b); if (lack == null) lack = b.getName().getString(); continue; }
+			if (j.rank == 2 && (done > 0 || nextLook >= 0) && p.isCreative()) break;
+			BlockPos pos = j.pos;
 			int[] side = new int[1], lk = {Config.turn ? PoxShapesApi.placeHow(want)[0] : -1};
-			BlockPos np = neighbour(mc, pos, want, side, lk, tries-- > 0);
-			if (np == null) continue;                                    // nothing to click on yet that gives the right block
+			boolean every = tries > 0 && noWay.getOrDefault(pos.asLong(), 0L) <= ticks;
+			unsure = false;
+			BlockPos np = neighbour(mc, pos, want, side, lk, every);
+			if (np == null) {                                             // nothing to click on yet that gives the right block
+				if (unsure) { answer = true; if (j.rank < 2) Hotbar.BUSY.add(b.asItem()); }
+				else if (every) { tries--; noWay.put(pos.asLong(), ticks + 6); }
+				continue;
+			}
+			noWay.remove(pos.asLong());
+			if (j.rank < 2) Hotbar.BUSY.add(b.asItem());
 			int look = lk[0];
 			float[] rot = look < 0 ? serverLook(p) : look == lookDir ? new float[]{lookYaw, lookPitch} : lookFor(p, look, pos);
+			// out of the inventory as soon as it is known what comes next; the rest of the hotbar goes on meanwhile
+			if (j.rank == 2 && !p.isCreative()) { if (Hotbar.hold(mc, b, true) == 0) break; continue; }
 			if (look >= 0 && !riding) {
 				lookWanted = true;
 				if (look != lookDir || lookSent < 1) {                     // the server has to see this look first
 					if (nextLook < 0 && look != lookDir) { nextLook = look; nextPitch = rot[1]; }
 					continue;
 				}
+				if (!serverHas(p, lookYaw, lookPitch)) {                   // a teleport (or another mod) has turned the player since: once more
+					mc.getNetworkHandler().sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(lookYaw, lookPitch, p.isOnGround()));
+					break;
+				}
 			}
-			int hold = hold(mc, b);
-			if (hold < 0) { none.add(b); if (lack == null) lack = b.getName().getString(); continue; }
-			if (hold == 0) break;                                         // asked from the inventory: placed when it is in the hotbar
-			if (place(mc, pos, want, np, side[0], look)) { budget--; done++; printed++; }
+			int hold = Hotbar.hold(mc, b, true);
+			if (hold <= 0) { none.add(b); answer |= hold == 0; continue; }
+			if (byHead(mc, p, want, np, side[0], pos, rot) && !Clicks.headTurned()) { headWaits = !riding; answer = true; continue; }
+			if (place(mc, pos, want, np, side[0], look, rot)) done++;
 		}
-		if (nextLook >= 0 && (lookDir < 0 || done == 0)) {
+		if (headWaits) { if (done == 0) Clicks.askHead(mc); }               // (the look stays until they are placed)
+		else if (nextLook >= 0 && (lookDir < 0 || done == 0)) {
 			lookDir = nextLook;
 			lookYaw = Float.isNaN(rotationFor(nextLook)[0]) ? p.getYaw() : rotationFor(nextLook)[0];
 			lookPitch = nextPitch;
 			lookSent = 0;
 		} else if (!lookWanted) lookDir = -1;
-		// second clicks: a single slab where the plan wants a double one (click it for the second); a trapdoor or
-		// fence gate that is shut where the plan has it open, or the other way round (click it once)
-		if (budget >= 1 && picking == null) {
-			int rr = (int) Math.ceil(reach);
-			BlockPos.Mutable q = new BlockPos.Mutable();
-			outer:
-			for (int y = (int) Math.floor(eye.y) - rr; y <= (int) Math.floor(eye.y) + rr; y++) {
-				for (int x = (int) Math.floor(eye.x) - rr; x <= (int) Math.floor(eye.x) + rr; x++) {
-					for (int z = (int) Math.floor(eye.z) - rr; z <= (int) Math.floor(eye.z) + rr; z++) {
-						if (budget < 1) break outer;
-						q.set(x, y, z);
-						BlockState real = mc.world.getBlockState(q);
-						boolean slab = real.contains(Properties.SLAB_TYPE) && real.get(Properties.SLAB_TYPE) != SlabType.DOUBLE;
-						boolean opens = real.contains(Properties.OPEN) && (real.getBlock() instanceof net.minecraft.block.TrapdoorBlock
-							|| real.getBlock() instanceof net.minecraft.block.FenceGateBlock) && !real.isOf(net.minecraft.block.Blocks.IRON_TRAPDOOR);
-						if (!slab && !opens) continue;
-						if (eye.squaredDistanceTo(x + 0.5, y + 0.5, z + 0.5) > reach * reach) continue;
-						Long ft = fresh.get(q.asLong());
-						if (ft != null && ticks - ft < confirmTicks(mc)) continue;   // the first click has to be on the server first
-						BlockState want = PoxShapesApi.plannedAt(x, y, z);
-						if (opens) {
-							if (want != null && want.getBlock() == real.getBlock() && want.contains(Properties.OPEN)
-								&& want.get(Properties.OPEN) != real.get(Properties.OPEN) && toggle(mc, q.toImmutable())) { budget--; done++; }
-							continue;
-						}
-						if (want == null || want.getBlock() != real.getBlock() || !want.contains(Properties.SLAB_TYPE)
-							|| want.get(Properties.SLAB_TYPE) != SlabType.DOUBLE || none.contains(real.getBlock())) continue;
-						int hold = hold(mc, real.getBlock());
-						if (hold < 0) { none.add(real.getBlock()); if (lack == null) lack = real.getBlock().getName().getString(); continue; }
-						if (hold == 0) break outer;
-						if (second(mc, q.toImmutable(), real)) { budget--; done++; printed++; }
+		if (Clicks.ready()) {
+			int r = secondClicks(mc, p, eye, reach, none, done > 0 || nextLook >= 0);
+			if (r > 0) done++;
+			else if (r < 0) answer = true;
+			if (lack == null && lackSecond != null) lack = lackSecond;
+		}
+		lacking = lack;
+		String picking = Hotbar.picking();
+		waiting = done > 0 ? null : picking != null ? "Taking " + picking + " out of the inventory" : lack != null ? "No " + lack + " in the inventory"
+			: refused ? "The server turns blocks down here" : answer ? "Waiting for the server" : spots.isEmpty() ? "Nothing to print in reach" : "Waiting for blocks to build on";
+	}
+
+	private static String lackSecond;
+
+	/**
+	 * Blocks that need more than one click: a single slab where the plan wants a double one, candles, pickles, eggs,
+	 * petals and snow until there are enough, a door, trapdoor or fence gate that is shut where the plan has it open (or the
+	 * other way round), the delay of a repeater, the mode of a comparator, the note of a note block.
+	 * @return 1 clicked, -1 something waits for the server, 0 nothing to do
+	 */
+	private static int secondClicks(MinecraftClient mc, ClientPlayerEntity p, Vec3d eye, double reach, Set<Block> none, boolean busy) {
+		lackSecond = null;
+		int rr = (int) Math.ceil(reach), result = 0;
+		BlockPos.Mutable q = new BlockPos.Mutable();
+		BlockPos fetch = null;
+		BlockState fetchState = null;
+		for (int y = (int) Math.floor(eye.y) - rr; y <= (int) Math.floor(eye.y) + rr; y++) {
+			for (int x = (int) Math.floor(eye.x) - rr; x <= (int) Math.floor(eye.x) + rr; x++) {
+				for (int z = (int) Math.floor(eye.z) - rr; z <= (int) Math.floor(eye.z) + rr; z++) {
+					if (!Clicks.ready()) return result;
+					q.set(x, y, z);
+					BlockState real = mc.world.getBlockState(q);
+					if (real.isAir()) continue;
+					var more = moreOf(real);
+					var turn = more != null ? null : switchOf(real);
+					if (more == null && turn == null) continue;
+					if (eye.squaredDistanceTo(x + 0.5, y + 0.5, z + 0.5) > reach * reach) continue;
+					BlockState want = PoxShapesApi.plannedAt(x, y, z);
+					if (want == null || want.getBlock() != real.getBlock()) continue;
+					if (turn != null) {
+						if (!want.contains(turn) || want.get(turn).equals(real.get(turn))) continue;
+						if (real.getBlock() instanceof net.minecraft.block.DoorBlock && !want.get(Properties.OPEN)) continue;   // never shuts a door the player has just opened
+						if (!Clicks.free(q.asLong())) { result = result == 0 ? -1 : result; continue; }
+						if (click(mc, q.toImmutable(), real, Direction.UP, 0.5, false)) result = 1;
+						continue;
 					}
+					if (!needsMore(want, real, more) || none.contains(real.getBlock())) continue;
+					if (!Clicks.free(q.asLong())) { result = result == 0 ? -1 : result; continue; }   // the first click has to be on the server first
+					int rank = Hotbar.rank(p, real.getBlock().asItem());
+					if (rank == 3) { none.add(real.getBlock()); if (lackSecond == null) lackSecond = real.getBlock().getName().getString(); continue; }
+					if (rank == 2) { if (fetch == null) { fetch = q.toImmutable(); fetchState = real; } continue; }
+					if (Hotbar.hold(mc, real.getBlock(), false) == 1 && addOne(mc, q.toImmutable(), real)) result = 1;
 				}
 			}
 		}
-		lacking = lack;
-		waiting = done > 0 ? null : lack != null ? "No " + lack + " in the inventory" : spots.isEmpty() ? "Nothing to print in reach" : "Waiting for blocks to build on";
+		if (fetch != null && result <= 0 && !busy) {
+			int h = Hotbar.hold(mc, fetchState.getBlock(), true);
+			if (h == 1 && addOne(mc, fetch, fetchState)) return 1;
+			if (h == 0) return -1;
+		}
+		return result;
+	}
+
+	/** The property that grows with every further block of its kind clicked onto it, or null. */
+	private static net.minecraft.state.property.Property<?> moreOf(BlockState st) {
+		if (st.contains(Properties.SLAB_TYPE)) return st.get(Properties.SLAB_TYPE) == SlabType.DOUBLE ? null : Properties.SLAB_TYPE;
+		for (var k : COUNTS) if (st.contains(k) && st.getBlock().asItem() != Items.AIR) return k;
+		return null;
+	}
+
+	private static final net.minecraft.state.property.IntProperty[] COUNTS = {Properties.CANDLES, Properties.PICKLES, Properties.LAYERS, Properties.EGGS, Properties.FLOWER_AMOUNT};
+
+	private static boolean needsMore(BlockState want, BlockState real, net.minecraft.state.property.Property<?> k) {
+		if (!want.contains(k)) return false;
+		if (k == Properties.SLAB_TYPE) return want.get(Properties.SLAB_TYPE) == SlabType.DOUBLE;
+		return want.get((net.minecraft.state.property.IntProperty) k) > real.get((net.minecraft.state.property.IntProperty) k);
+	}
+
+	/** The property an empty click on the block changes, or null. */
+	private static net.minecraft.state.property.Property<?> switchOf(BlockState st) {
+		Block b = st.getBlock();
+		if ((b instanceof net.minecraft.block.TrapdoorBlock || b instanceof net.minecraft.block.FenceGateBlock) && b != net.minecraft.block.Blocks.IRON_TRAPDOOR) return Properties.OPEN;
+		if (b instanceof net.minecraft.block.DoorBlock && b != net.minecraft.block.Blocks.IRON_DOOR && st.get(Properties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER) return Properties.OPEN;
+		if (b == net.minecraft.block.Blocks.REPEATER) return Properties.DELAY;
+		if (b == net.minecraft.block.Blocks.COMPARATOR) return Properties.COMPARATOR_MODE;
+		if (b == net.minecraft.block.Blocks.DAYLIGHT_DETECTOR) return Properties.INVERTED;
+		if (b == net.minecraft.block.Blocks.NOTE_BLOCK) return Properties.NOTE;
+		return null;
+	}
+
+	/** One more of the same onto it: the second slab on the open side of the first, else a click on the top (never sneaking: that would put it beside). */
+	private static boolean addOne(MinecraftClient mc, BlockPos pos, BlockState real) {
+		if (!mc.player.getMainHandStack().isOf(real.getBlock().asItem())) return false;
+		boolean slab = real.contains(Properties.SLAB_TYPE);
+		Direction side = slab && real.get(Properties.SLAB_TYPE) != SlabType.BOTTOM ? Direction.DOWN : Direction.UP;
+		return click(mc, pos, real, side, 0.5, true);
+	}
+
+	/** A click without sneak on a block that is there. */
+	private static boolean click(MinecraftClient mc, BlockPos pos, BlockState real, Direction side, double hy, boolean puts) {
+		ClientPlayerEntity p = mc.player;
+		if (p.isSneaking() && !real.contains(Properties.SLAB_TYPE)) return false;
+		BlockHitResult hit = new BlockHitResult(new Vec3d(pos.getX() + 0.5, pos.getY() + hy, pos.getZ() + 0.5), side, pos, false);
+		if (puts) PoxShapesApi.placing(pos.getX(), pos.getY(), pos.getZ());
+		return send(mc, p, hit, pos, real, puts);
+	}
+
+	/** The click itself; it counts until the server has answered it (Clicks). */
+	private static boolean send(MinecraftClient mc, ClientPlayerEntity p, BlockHitResult hit, BlockPos pos, BlockState before, boolean puts) {
+		int number = Clicks.number();
+		ownClick = true;
+		ActionResult r;
+		try { r = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit); } finally { ownClick = false; }
+		Clicks.sent(mc, pos, before, number, puts);
+		if (!r.isAccepted()) return false;
+		p.swingHand(Hand.MAIN_HAND);
+		return true;
+	}
+
+	/** Somebody stands where the block has to go (the server would turn it down). */
+	private static boolean inTheWay(MinecraftClient mc, ClientPlayerEntity p, BlockPos pos, BlockState want) {
+		var shape = want.getCollisionShape(mc.world, pos);
+		if (shape.isEmpty()) return false;
+		return p.getBoundingBox().intersects(new Box(pos)) || !mc.world.canPlace(want, pos, net.minecraft.block.ShapeContext.absent());
+	}
+
+	/**
+	 * Blocks that hang, stand or lean on others only when the server has all blocks around them; things that fall only on a
+	 * block that is surely there - else they end up somewhere else.
+	 */
+	private static boolean carried(MinecraftClient mc, BlockPos pos, BlockState want) {
+		Block b = want.getBlock();
+		if (b instanceof net.minecraft.block.FallingBlock) {
+			BlockPos d = pos.down();
+			return !Clicks.open(d.asLong()) && !net.minecraft.block.FallingBlock.canFallThrough(mc.world.getBlockState(d));
+		}
+		if (b instanceof net.minecraft.block.AbstractChestBlock<?> || leans(mc, want)) return !Clicks.openAround(pos);
+		return true;
+	}
+
+	private static final java.util.Map<BlockState, Boolean> LEANS = new java.util.IdentityHashMap<>();
+
+	/** The block cannot stand in the open air (torches, rails, carpets, doors, lanterns ...). */
+	private static boolean leans(MinecraftClient mc, BlockState want) {
+		return LEANS.computeIfAbsent(want, w -> {
+			try { return !w.canPlaceAt(mc.world, new BlockPos(0, mc.world.getTopY() + 8, 0)); } catch (Exception e) { return true; }
+		});
 	}
 
 	/** Blocks that cannot be printed right, so they are left out (as with other printers). */
@@ -243,19 +391,12 @@ public final class Printer {
 		return new float[]{Float.isNaN(r[0]) ? p.getYaw() : r[0], aimPitch(p, look, pos)};
 	}
 
-	/** Ticks to wait before a block the printer put down may carry the next one: the server's answer has to be back. */
-	private static int confirmTicks(MinecraftClient mc) {
-		int ping = 100;
-		var e = mc.getNetworkHandler() == null || mc.player == null ? null : mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
-		if (e != null && e.getLatency() > 0) ping = e.getLatency();
-		return Math.max(2, Math.min(40, (int) Math.ceil(ping / 50.0) + 2));
-	}
-
 	/** Where on the neighbour's side the click goes. */
 	private static Vec3d hitPoint(BlockPos np, int side, BlockState want) {
 		int[] so = OFF[side];
 		double hx = np.getX() + 0.5 + so[0] * 0.5, hy = np.getY() + 0.5 + so[1] * 0.5, hz = np.getZ() + 0.5 + so[2] * 0.5;
 		if (so[1] == 0) hy = np.getY() + PoxShapesApi.placeHeight(want);
+		else { hx += clickDx; hz += clickDz; }
 		return new Vec3d(hx, hy, hz);
 	}
 
@@ -279,12 +420,22 @@ public final class Printer {
 			look[0] = 100 + rr;
 			looks = new int[]{100 + ((rr + 8) & 15), -1};                     // (heads count the other way round)
 		}
+		soft = false;
 		BlockPos q = tryClicks(mc, p, pos, want, order, look[0], hy, side);
 		if (q != null || !everyWay) return q;
+		q = anyClick(mc, p, pos, want, looks, look, hy, side);
+		if (q != null || unsure || !hasSoft(want)) return q;
+		// a door whose hinge its walls decide, a rail that can only lie one way here ...: better so than not at all
+		soft = true;
+		try { return anyClick(mc, p, pos, want, looks, look, hy, side); } finally { soft = false; }
+	}
+
+	/** Every side with every look, then the empty place itself. */
+	private static BlockPos anyClick(MinecraftClient mc, ClientPlayerEntity p, BlockPos pos, BlockState want, int[] looks, int[] look, double hy, int[] side) {
+		BlockPos q;
 		// the usual click has nothing to click on (a trapdoor with no block behind it, ...): every side, every look
 		java.util.List<Integer> all = java.util.List.of(0, 1, 2, 3, 4, 5);
 		for (int l : looks) {
-			if (l == look[0]) continue;
 			q = tryClicks(mc, p, pos, want, all, l, 0.5, side);
 			if (q != null) { look[0] = l; return q; }
 		}
@@ -302,10 +453,21 @@ public final class Printer {
 		return null;
 	}
 
+	/**
+	 * Pistons, dispensers, observers ... go by where the player's head points, and on the server the head follows the look
+	 * only with the player's next tick there: a click right behind the look (both often arrive together) would
+	 * still turn them the old way. So they wait until the server has surely had that tick (Clicks.headTurned).
+	 */
+	private static boolean byHead(MinecraftClient mc, ClientPlayerEntity p, BlockState want, BlockPos np, int side, BlockPos pos, float[] rot) {
+		if (!want.contains(Properties.FACING) && !want.contains(Properties.ORIENTATION)) return false;
+		ItemStack stack = new ItemStack(want.getBlock());
+		for (int t = 90; t < 360; t += 90) if (!predicts(mc, p, stack, np, side, want, pos, new float[]{rot[0] + t, rot[1]}, clickSneak)) return true;
+		return false;
+	}
+
 	/** The first of these sides whose click, with this look, puts exactly the wanted block there. */
 	private static BlockPos tryClicks(MinecraftClient mc, ClientPlayerEntity p, BlockPos pos, BlockState want, java.util.List<Integer> order, int look, double hy, int[] side) {
 		float[] rot = look < 0 ? serverLook(p) : look == lookDir ? new float[]{lookYaw, lookPitch} : lookFor(p, look, pos);
-		int wait = confirmTicks(mc);
 		ItemStack stack = new ItemStack(want.getBlock());
 		for (int d : order) {
 			if (hy > 0.6 && d == 0) continue;                              // upper half: never on top of the block below
@@ -313,22 +475,65 @@ public final class Printer {
 			BlockState st = mc.world.getBlockState(q);
 			if (st == null || st.isAir() || st.isReplaceable()) continue;
 			if (st.getOutlineShape(mc.world, q).isEmpty()) continue;
-			Long t = fresh.get(q.asLong());
-			if (t != null && ticks - t < wait) continue;                   // just put down: the server may not have it yet
 			int s = d ^ 1;
 			if (!predictsEither(mc, p, stack, q, s, want, pos, rot, opens(mc, q))) continue;
+			if (Clicks.open(q.asLong()) && !sameBelongsThere(mc, q, want)) { unsure = true; continue; }   // the server may not have it yet
 			side[0] = s;
 			return q;
 		}
 		return null;
 	}
 
+	/** A click was found, but the block to click on is not sure to be on the server yet. */
+	private static boolean unsure;
+
+	/**
+	 * If the block to click on is missing on the server after all, the click lands in its empty place. That does no harm
+	 * when the same plain block belongs there too (a wall, a pillar of one kind): so those go up without waiting.
+	 */
+	private static boolean sameBelongsThere(MinecraftClient mc, BlockPos q, BlockState want) {
+		Block b = want.getBlock();
+		if (b instanceof net.minecraft.block.FallingBlock || mc.world.getBlockState(q) != want || PoxShapesApi.plannedAt(q.getX(), q.getY(), q.getZ()) != want) return false;
+		return want.isFullCube(mc.world, q) && !want.hasBlockEntity() && !want.contains(Properties.FACING) && !want.contains(Properties.HORIZONTAL_FACING);
+	}
+
+	/** Blocks the plan wants turned a way the surroundings may not allow: tried exactly first, then without these. */
+	private static boolean soft;
+
+	private static boolean hasSoft(BlockState want) {
+		return want.contains(Properties.DOOR_HINGE) || want.contains(Properties.CHEST_TYPE) || railTurn(want) != null;
+	}
+
+	/** north_south / east_west of a straight, flat rail, else null (corners and slopes come from the rails around it). */
+	private static net.minecraft.block.enums.RailShape railTurn(BlockState st) {
+		var s = st.contains(Properties.RAIL_SHAPE) ? st.get(Properties.RAIL_SHAPE) : st.contains(Properties.STRAIGHT_RAIL_SHAPE) ? st.get(Properties.STRAIGHT_RAIL_SHAPE) : null;
+		return s == net.minecraft.block.enums.RailShape.NORTH_SOUTH || s == net.minecraft.block.enums.RailShape.EAST_WEST ? s : null;
+	}
+
+	private static boolean softFits(MinecraftClient mc, BlockState want, BlockState got, BlockPos pos) {
+		if (want.contains(Properties.DOOR_HINGE) && got.get(Properties.DOOR_HINGE) != want.get(Properties.DOOR_HINGE)) return false;
+		if (railTurn(want) != null && railTurn(got) != railTurn(want)) return false;
+		if (want.contains(Properties.CHEST_TYPE)) {
+			var w = want.get(Properties.CHEST_TYPE);
+			if (w != net.minecraft.block.enums.ChestType.SINGLE) {             // the first half stands alone until the second one comes
+				BlockState o = mc.world.getBlockState(pos.offset(net.minecraft.block.ChestBlock.getFacing(want)));
+				if (o.getBlock() != want.getBlock() || o.get(Properties.CHEST_TYPE) != net.minecraft.block.enums.ChestType.SINGLE
+					|| o.get(Properties.HORIZONTAL_FACING) != want.get(Properties.HORIZONTAL_FACING)) w = net.minecraft.block.enums.ChestType.SINGLE;
+			}
+			if (got.get(Properties.CHEST_TYPE) != w) return false;
+		}
+		return true;
+	}
+
 	private static final net.minecraft.state.property.Property<?>[] KEY = {Properties.FACING, Properties.HORIZONTAL_FACING, Properties.HOPPER_FACING,
 		Properties.AXIS, Properties.HORIZONTAL_AXIS, Properties.BLOCK_HALF, Properties.SLAB_TYPE, Properties.BLOCK_FACE, Properties.ORIENTATION,
-		Properties.HANGING, Properties.ATTACHMENT, Properties.DOUBLE_BLOCK_HALF, Properties.ROTATION, Properties.ATTACHED};
+		Properties.HANGING, Properties.ATTACHMENT, Properties.DOUBLE_BLOCK_HALF, Properties.ROTATION, Properties.ATTACHED, Properties.VERTICAL_DIRECTION};
 
 	/** Sneak with the click being placed now (set by `predictsEither`, used by `place`). */
 	private static boolean clickSneak = true;
+	/** Where on the side that click goes (a door's hinge goes by the half of the block clicked on). */
+	private static double clickDx, clickDz;
+	private static final double[][] MIDDLE = {{0, 0}}, AROUND = {{0, 0}, {0.3, 0}, {-0.3, 0}, {0, 0.3}, {0, -0.3}};
 	/** The player rides something this tick; a riding click sent its own look. */
 	private static boolean riding, ridingLook;
 
@@ -337,6 +542,15 @@ public final class Printer {
 	 * hanging sign hangs straight under a full block only when one does not sneak). Remembers which in clickSneak.
 	 */
 	private static boolean predictsEither(MinecraftClient mc, ClientPlayerEntity p, ItemStack stack, BlockPos q, int side, BlockState want, BlockPos pos, float[] rot, boolean opens) {
+		for (double[] v : want.contains(Properties.DOOR_HINGE) && side < 2 ? AROUND : MIDDLE) {
+			clickDx = v[0];
+			clickDz = v[1];
+			if (predictsSneak(mc, p, stack, q, side, want, pos, rot, opens)) return true;
+		}
+		return false;
+	}
+
+	private static boolean predictsSneak(MinecraftClient mc, ClientPlayerEntity p, ItemStack stack, BlockPos q, int side, BlockState want, BlockPos pos, float[] rot, boolean opens) {
 		boolean sneak = Config.sneak && !riding;
 		if (sneak) {
 			if (predicts(mc, p, stack, q, side, want, pos, rot, true)) { clickSneak = true; return true; }
@@ -373,39 +587,13 @@ public final class Printer {
 			} else got = want.getBlock().getPlacementState(ctx);
 			if (got == null || !got.canPlaceAt(mc.world, pos)) return false;
 			for (var k : KEY) if (want.contains(k) && (!got.contains(k) || !got.get(k).equals(want.get(k)))) return false;
-			return true;
+			return soft || softFits(mc, want, got, pos);
 		} catch (Exception e) {
 			return true;                                                   // a block that cannot be tried: as before
 		} finally {
 			p.setYaw(yaw);
 			p.setPitch(pitch);
 		}
-	}
-
-	/** Puts the block in the main hand. @return 1 in the hand, 0 moved from the inventory (wait a tick), -1 not there */
-	static int hold(MinecraftClient mc, Block block) {
-		ClientPlayerEntity p = mc.player;
-		ItemStack stack = new ItemStack(block);
-		Item item = stack.getItem();
-		if (stack.isEmpty()) return -1;
-		if (p.getMainHandStack().isOf(item)) return 1;
-		PlayerInventory inv = p.getInventory();
-		int h = inHotbar(p, item);
-		if (h >= 0) { inv.selectedSlot = h; return 1; }
-		if (p.isCreative()) {
-			inv.addPickBlock(stack);
-			mc.interactionManager.clickCreativeStack(p.getMainHandStack(), 36 + inv.selectedSlot);
-			return 1;
-		}
-		for (int i = 9; i < inv.main.size(); i++) {
-			if (inv.getStack(i).isOf(item)) {
-				mc.interactionManager.pickFromInventory(i);
-				picking = item;
-				pickTicks = 0;
-				return 0;
-			}
-		}
-		return -1;
 	}
 
 	/** Pitch that looks at the block (for horizontal looks), so the look also points at what is placed. */
@@ -416,43 +604,7 @@ public final class Printer {
 		return (float) Math.max(-89, Math.min(89, -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)))));
 	}
 
-	/** Puts the second slab into a single one: a click on its open side (top of a lower slab, bottom of an upper one). */
-	private static boolean second(MinecraftClient mc, BlockPos pos, BlockState real) {
-		ClientPlayerEntity p = mc.player;
-		if (!p.getMainHandStack().isOf(real.getBlock().asItem())) return false;
-		boolean lower = real.get(Properties.SLAB_TYPE) == SlabType.BOTTOM;
-		Direction side = lower ? Direction.UP : Direction.DOWN;
-		BlockHitResult hit = new BlockHitResult(new Vec3d(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5), side, pos, false);
-		PoxShapesApi.placing(pos.getX(), pos.getY(), pos.getZ());
-		ownClick = true;
-		ActionResult r;
-		try { r = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit); } finally { ownClick = false; }
-		if (!r.isAccepted()) return false;
-		p.swingHand(Hand.MAIN_HAND);
-		fresh.put(pos.asLong(), ticks);
-		return true;
-	}
-
-	/** Opens or shuts a trapdoor / fence gate with a click (never while sneaking: that would put a block down). */
-	private static boolean toggle(MinecraftClient mc, BlockPos pos) {
-		ClientPlayerEntity p = mc.player;
-		if (p.isSneaking()) return false;
-		BlockHitResult hit = new BlockHitResult(pos.toCenterPos(), Direction.UP, pos, false);
-		ownClick = true;
-		ActionResult r;
-		try { r = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit); } finally { ownClick = false; }
-		if (!r.isAccepted()) return false;
-		p.swingHand(Hand.MAIN_HAND);
-		fresh.put(pos.asLong(), ticks);
-		return true;
-	}
-
-	static int inHotbar(ClientPlayerEntity p, Item item) {
-		for (int i = 0; i < 9; i++) if (p.getInventory().getStack(i).isOf(item)) return i;
-		return -1;
-	}
-
-	private static boolean place(MinecraftClient mc, BlockPos pos, BlockState want, BlockPos np, int side, int look) {
+	private static boolean place(MinecraftClient mc, BlockPos pos, BlockState want, BlockPos np, int side, int look, float[] rot) {
 		ClientPlayerEntity p = mc.player;
 		if (!p.getMainHandStack().isOf(want.getBlock().asItem())) return false;   // never with another block in the hand
 		BlockHitResult hit = new BlockHitResult(hitPoint(np, side, want), Direction.byId(side), np, false);
@@ -462,29 +614,19 @@ public final class Printer {
 		var net = mc.getNetworkHandler();
 		try {
 			if (look >= 0 && riding) {                                     // riding: the look goes out right with the click, back after
-				float[] rr = lookFor(p, look, pos);
-				net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(rr[0], rr[1], p.isOnGround()));
-				p.setYaw(rr[0]);
-				p.setPitch(rr[1]);
-				turned = true;
+				net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(rot[0], rot[1], p.isOnGround()));
 				ridingLook = true;
-			} else if (look >= 0) {                                        // the server has this look already (movement packet)
-				p.setYaw(lookYaw);                                         // the game's own guess of the result uses it too
-				p.setPitch(lookPitch);
-				turned = true;
 			}
+			p.setYaw(rot[0]);                                              // the look the server has: the game's own guess of the result uses it too
+			p.setPitch(rot[1]);
+			turned = true;
 			if (clickSneak && !p.isSneaking()) {                            // a click never opens, switches or flips what it lands on
 				net.sendPacket(new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY));
 				p.setSneaking(true);
 				sneaked = true;
 			}
 			PoxShapesApi.placing(pos.getX(), pos.getY(), pos.getZ());
-			ownClick = true;
-			ActionResult r;
-			try { r = mc.interactionManager.interactBlock(p, Hand.MAIN_HAND, hit); } finally { ownClick = false; }
-			if (!r.isAccepted()) return false;
-			p.swingHand(Hand.MAIN_HAND);
-			fresh.put(pos.asLong(), ticks);
+			if (!send(mc, p, hit, pos, mc.world.getBlockState(pos), true)) return false;
 			if (want.getBlock() instanceof net.minecraft.block.AbstractSignBlock) signAt = System.currentTimeMillis();
 			return true;
 		} finally {

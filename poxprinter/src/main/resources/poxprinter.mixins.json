@@ -4,8 +4,12 @@
   "package": "dev.pox.poxprinter.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "ClientConnectionMixin",
     "ClientPlayerEntityMixin",
-    "ClientPlayerInteractionManagerMixin"
+    "ClientPlayerInteractionManagerMixin",
+    "ClientWorldAccessor",
+    "ClientWorldMixin",
+    "InteractionSlotInvoker"
   ],
   "injectors": {
     "defaultRequire": 1

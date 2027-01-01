@@ -16,7 +16,6 @@ public abstract class ClientPlayerEntityMixin {
 	private void poxprinter$look(Operation<Void> original) {
 		if (Printer.lookDir < 0) {
 			original.call();
-			Printer.serverFake = false;
 			return;
 		}
 		ClientPlayerEntity p = (ClientPlayerEntity) (Object) this;
@@ -26,9 +25,6 @@ public abstract class ClientPlayerEntityMixin {
 		try {
 			original.call();
 			Printer.lookSent++;
-			Printer.serverFake = true;
-			Printer.sentYaw = Printer.lookYaw;
-			Printer.sentPitch = Printer.lookPitch;
 		} finally {
 			p.setYaw(yaw);
 			p.setPitch(pitch);

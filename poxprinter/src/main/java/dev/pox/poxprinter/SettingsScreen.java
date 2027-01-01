@@ -29,7 +29,8 @@ public class SettingsScreen extends SettingsView {
 			.details("Blocks are taken from the hotbar or the inventory; only empty places are filled. Many servers do not allow "
 				+ "printers - check their rules.", "Switch it on while you stand at a plan, off when you are done.");
 		o.slider("Blocks per second", 1, 20, 1, () -> Config.speed, v -> Config.speed = (int) Math.round(v), 8)
-			.tip("How fast blocks are put down.").details("Higher is faster but some servers notice it.", "Lower it if blocks come out wrong or the server complains.");
+			.tip("How fast blocks are put down.").details("Each block only counts once the server has answered its click, so nothing is built on a block that is not there. "
+				+ "If a server turns many blocks down, the printer slows down by itself and speeds up again.", "Some servers do not like fast building: lower it there.");
 		o.slider("Reach", 2, 6, 0.5, () -> Config.reach, v -> Config.reach = Math.round(v * 2) / 2.0, 4.5)
 			.tip("How far from your eyes blocks are printed (never further than the game allows).")
 			.details("Blocks further away wait until you come closer.", "Lower it on strict servers.");

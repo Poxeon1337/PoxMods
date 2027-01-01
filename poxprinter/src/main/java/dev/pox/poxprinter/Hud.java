@@ -12,7 +12,7 @@ public final class Hud {
 	public static final String PART = "poxprinter:status";
 
 	static void declare() {
-		PoxPanel.declare(PART, "Printer", PoxPanel.row("count", "Blocks printed"), PoxPanel.row("why", "What it waits for"));
+		PoxPanel.declare(PART, "Printer", PoxPanel.row("count", "Blocks printed"), PoxPanel.row("pace", "Slower for this server"), PoxPanel.row("why", "What it waits for"));
 	}
 
 	static void render(DrawContext g) {
@@ -24,6 +24,7 @@ public final class Hud {
 			PoxPanel.Builder p = PoxPanel.begin(PART, 120).accent(PoxPanel.GOOD);
 			p.header("Printer", "On");
 			if (p.shown("count")) p.row("count", "Printed", String.valueOf(sample ? 128 : Printer.printed));
+			if (!sample && Clicks.slowed() && p.shown("pace")) p.row("pace", "Slower here", Math.round(Clicks.rate) + " / s");
 			String why = sample ? "No Oak Stairs in the inventory" : Printer.waiting;
 			if (why != null && p.shown("why")) p.text("why", PoxPanel.trim(why, p.inner()), Printer.lacking != null || sample ? PoxPanel.WARN : PoxPanel.TEXT_DIM);
 			p.draw(g, g.getScaledWindowWidth() - p.width() - 6, g.getScaledWindowHeight() / 2);

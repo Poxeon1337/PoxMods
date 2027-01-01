@@ -2,11 +2,13 @@ package dev.pox.poxprinter.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import dev.pox.poxprinter.Hotbar;
 import dev.pox.poxprinter.Printer;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.ClientPlayerInteractionManager;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
 import net.minecraft.util.hit.BlockHitResult;
@@ -25,5 +27,12 @@ public abstract class ClientPlayerInteractionManagerMixin {
 	private ActionResult poxprinter$handItem(PlayerEntity player, Hand hand, Operation<ActionResult> original) {
 		if (!Printer.ownClick && player instanceof ClientPlayerEntity p) Printer.beforeHandClick(p, MinecraftClient.getInstance().getNetworkHandler());
 		return original.call(player, hand);
+	}
+
+	/** Another block put into a hotbar slot in creative mode, by whoever: see Hotbar.creativeView. */
+	@WrapMethod(method = "clickCreativeStack")
+	private void poxprinter$creative(ItemStack stack, int slot, Operation<Void> original) {
+		original.call(stack, slot);
+		Hotbar.creativeSet(slot - 36, stack);
 	}
 }
