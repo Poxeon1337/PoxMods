@@ -49,7 +49,11 @@ public class SearchScreen extends KScreen {
 
 	private final Screen parent;
 	private int tab;
-	private static final String[] queries = {"", "", "", "", "", "", "", ""};
+	private static final String[] queries = new String[TAB_NAMES.length]; // one search text per tab (grows with the tabs)
+
+	static {
+		java.util.Arrays.fill(queries, "");
+	}
 	private static String traceId, traceName;
 	private double lastMx, lastMy;
 	private static boolean allDims, showLost;
