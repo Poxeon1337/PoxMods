@@ -48,9 +48,11 @@ public final class ChatLogic {
 	private static final Map<String, Line> cache = new LinkedHashMap<>(256, 0.75f, true) {
 		@Override
 		protected boolean removeEldestEntry(Map.Entry<String, Line> e) {
-			return size() > 3000;
+			return size() > cacheLimit;
 		}
 	};
+	/** As many analysed lines as the chat keeps (mods can raise vanilla's 100 to many thousands), at least this. */
+	private static int cacheLimit = 3000;
 	private static int allUnread;
 	private static String partner;
 	private static boolean writingNote;
@@ -63,6 +65,10 @@ public final class ChatLogic {
 		String shown;
 		int count = 1;
 		long time;
+		/** The stored line itself (null: look it up by its text). */
+		ChatHudLine line;
+		/** While the line is being added: its text with the count (null: as it came). */
+		Text text;
 
 		Recent(String base, String shown, long time) {
 			this.base = base;
@@ -169,8 +175,16 @@ public final class ChatLogic {
 
 		if (c.brighten) shown = brighten(shown);
 		if (c.timestamps) shown = Text.empty().append(Text.literal("[" + LocalTime.now().format(TIME) + "] ").withColor(TIME_COLOR)).append(shown);
-		if (c.collapse) shown = collapse(hud, plain, shown);
+		Recent copy = c.collapse ? collapse(hud, plain, shown) : null;
+		if (copy != null && copy.text != null) shown = copy.text;
+		List<ChatHudLine> stored = ((ChatHudAccess) hud).poxchat$messages();
+		cacheLimit = Math.max(3000, stored.size() + 500);
+		ChatHudLine top = stored.isEmpty() ? null : stored.get(0);
 		original.call(shown, sig, mark);
+		if (copy != null) {
+			copy.text = null;
+			copy.line = !stored.isEmpty() && stored.get(0) != top ? stored.get(0) : null;
+		}
 	}
 
 	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -305,10 +319,13 @@ public final class ChatLogic {
 		return false;
 	}
 
-	/** Same line again within the time window: the earlier copy is taken out, the new one gets "x2", "x3" ... */
-	private static Text collapse(ChatHud hud, String base, Text shown) {
+	/**
+	 * Same line again within the time window: the earlier copy is taken out, the new one gets "x2", "x3" ...
+	 * @return the line to watch for more copies, null for lines that are never merged
+	 */
+	private static Recent collapse(ChatHud hud, String base, Text shown) {
 		String key = base.strip();
-		if (key.length() < 3 || !key.codePoints().anyMatch(Character::isLetterOrDigit)) return shown;
+		if (key.length() < 3 || !key.codePoints().anyMatch(Character::isLetterOrDigit)) return null;
 		long now = System.currentTimeMillis();
 		long window = Config.get().collapseMinutes * 60_000L;
 		Recent hit = null;
@@ -321,29 +338,81 @@ public final class ChatLogic {
 				it.remove();
 			}
 		}
-		if (hit != null && removeLine(hud, hit.shown)) {
+		if (hit != null && removeLine(hud, hit)) {
 			hit.count++;
 			Text counted = Text.empty().append(shown).append(Text.literal(" x" + hit.count).formatted(Formatting.GRAY));
 			hit.shown = counted.getString();
+			hit.text = counted;
 			hit.time = now;
 			recent.addFirst(hit);
-			return counted;
+			return hit;
 		}
-		recent.addFirst(new Recent(key, shown.getString(), now));
+		Recent fresh = new Recent(key, shown.getString(), now);
+		recent.addFirst(fresh);
 		while (recent.size() > 60) recent.removeLast();
-		return shown;
+		return fresh;
 	}
 
-	/** Takes the newest stored line with this text out of the chat. */
-	private static boolean removeLine(ChatHud hud, String shownPlain) {
+	/** Takes the stored line out of the chat. */
+	private static boolean removeLine(ChatHud hud, Recent old) {
 		List<ChatHudLine> messages = ((ChatHudAccess) hud).poxchat$messages();
-		int limit = Math.min(messages.size(), 300);
-		for (int i = 0; i < limit; i++) {
-			if (messages.get(i).content().getString().equals(shownPlain)) {
-				messages.remove(i);
-				refresh(hud);
-				return true;
-			}
+		int limit = Math.min(messages.size(), 300), at = -1;
+		if (old.line != null) {
+			for (int i = 0; i < limit && at < 0; i++) if (messages.get(i) == old.line) at = i;
+		}
+		for (int i = 0; i < limit && at < 0; i++) if (messages.get(i).content().getString().equals(old.shown)) at = i;
+		if (at < 0) return false;
+		ChatHudLine line = messages.remove(at);
+		if (!removeRows(hud, line)) refresh(hud);
+		return true;
+	}
+
+	// ------------------------------------------------------------------ rows on screen
+
+	/**
+	 * The rows the game made of the newest stored lines. Taking one line out used to rebuild the whole chat; with a mod
+	 * that keeps thousands of lines every "x3" then cost a tenth of a second, and a spammed chat froze the game.
+	 */
+	private record Placed(ChatHudLine line, List<ChatHudLine.Visible> rows) {}
+
+	private static final Deque<Placed> placed = new ArrayDeque<>();
+	private static final int PLACED_MAX = 400;
+
+	/** Puts a stored line into the visible chat if the open tab shows it (wraps ChatHud.addVisibleMessage). */
+	public static void place(ChatHud hud, ChatHudLine line, Operation<Void> original) {
+		List<ChatHudLine.Visible> rows = List.of();
+		if (shows(line)) {
+			List<ChatHudLine.Visible> visible = ((ChatHudAccess) hud).poxchat$visibleMessages();
+			ChatHudLine.Visible before = visible.isEmpty() ? null : visible.get(0);
+			original.call(line);
+			int n = 0;
+			while (n < visible.size() && visible.get(n) != before) n++;
+			rows = List.copyOf(visible.subList(0, n)); // new rows go in front
+		}
+		placed.addFirst(new Placed(line, rows));
+		if (placed.size() > PLACED_MAX) placed.removeLast();
+	}
+
+	/** Takes only this line's rows out of the visible chat; false if they are not where they were put. */
+	private static boolean removeRows(ChatHud hud, ChatHudLine line) {
+		for (Iterator<Placed> it = placed.iterator(); it.hasNext(); ) {
+			Placed p = it.next();
+			if (p.line != line) continue;
+			it.remove();
+			int n = p.rows.size();
+			if (n == 0) return true; // not in this tab
+			ChatHudAccess a = (ChatHudAccess) hud;
+			List<ChatHudLine.Visible> visible = a.poxchat$visibleMessages();
+			int at = 0;
+			while (at < visible.size() && visible.get(at) != p.rows.get(0)) at++;
+			if (at + n > visible.size()) return false;
+			for (int i = 1; i < n; i++) if (visible.get(at + i) != p.rows.get(i)) return false;
+			visible.subList(at, at + n).clear();
+			// scrolled up: what you read stays where it is
+			int scrolled = a.poxchat$scrolledLines();
+			if (at < scrolled) scrolled -= Math.min(n, scrolled - at);
+			a.poxchat$setScrolledLines(Math.max(0, Math.min(scrolled, visible.size() - hud.getVisibleLineCount())));
+			return true;
 		}
 		return false;
 	}

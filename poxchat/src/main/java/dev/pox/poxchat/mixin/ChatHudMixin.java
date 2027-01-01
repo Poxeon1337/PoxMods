@@ -48,6 +48,6 @@ public abstract class ChatHudMixin {
 	/** Only lines of the open tab become visible (the others stay stored for the other tabs). */
 	@WrapMethod(method = "addVisibleMessage")
 	private void poxchat$visible(ChatHudLine line, Operation<Void> original) {
-		if (ChatLogic.shows(line)) original.call(line);
+		ChatLogic.place((ChatHud) (Object) this, line, original);
 	}
 }
