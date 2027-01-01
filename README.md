@@ -34,7 +34,7 @@ The file name of each jar says which Minecraft version and loader it is for.
 | PoxInventory | Remembers what is in your chests, finds items, sorts and locks slots. | - |
 | PoxJournal | An old leather journal that writes down your adventures by itself. | - |
 | PoxMap | Minimap and world map with waypoints, drawn as an old parchment scroll. | - |
-| PoxShapes | Building helper: circles, spheres, domes, blueprints and paths as a ghost outline, plus project lists. Parts snap together, blueprints turn by 45 degrees and play as a time-lapse. Paths wind up mountains by themselves and cross gaps on 13 kinds of bridges; big blueprints can be built in parts. In Creative also as real blocks, with area tools and a terrain brush. | - |
+| PoxShapes | Building helper: circles, spheres, domes, blueprints and paths as a ghost outline, plus project lists. Parts snap together, blueprints turn by 45 degrees and play as a time-lapse. Paths, walls and rivers can split off; paths wind up mountains by themselves and cross gaps on 13 kinds of bridges; big blueprints can be built in parts. In Creative also as real blocks, with area tools and a terrain brush. | - |
 | PoxPrinter | Prints PoxShapes plans: the missing blocks around you are put down by themselves, turned the right way. | PoxShapes |
 | PoxMon | Helpers for Cobblemon: team planner, damage calculator and hints. | Cobblemon (optional) |
 | PoxHud | Move and resize every HUD part, plus a to-do list (also places the HUD parts of the other Pox mods). | - |

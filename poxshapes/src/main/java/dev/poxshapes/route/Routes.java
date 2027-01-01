@@ -54,6 +54,12 @@ public final class Routes {
     /** The handle under the cursor (-1 none) and the place on the line where a new point would go (or null). */
     public static int hot = -1;
     public static double[] hotLine;
+    /** The line the next point goes to: 0 = the drawn one, 1 ... = a branch. */
+    public static int line;
+    /** A new way starts here with the next click: the line it splits off from, where on it, the place. */
+    public record Split(int on, double at, double[] place) {}
+    public static Split split;
+    private static void lines() { line = 0; split = null; }
     /** Blueprint name -> route text its blocks were made from. */
     private static final Map<String, String> made = new HashMap<>();
     private static long saveAt;
@@ -66,7 +72,7 @@ public final class Routes {
     /** The route that is edited. Follows the selected shape. */
     public static Route current() {
         String w = ShapeManager.worldKey + "|" + ShapeManager.currentDim();
-        if (!w.equals(worldOf)) { worldOf = w; shape = null; result = null; Route n = new Route(); look(route, n); route = n; }
+        if (!w.equals(worldOf)) { worldOf = w; lines(); shape = null; result = null; Route n = new Route(); look(route, n); route = n; }
         if (shape != null && !ShapeManager.shapes.contains(shape)) {     // undo in the menu makes new shape objects
             Shape again = null;
             for (Shape s : ShapeManager.shapes) if (!s.route.isEmpty() && s.blueprint.equals(shape.blueprint)) again = s;
@@ -97,6 +103,7 @@ public final class Routes {
         Route r = s == null ? null : Route.read(s.route);
         if (r == null) return false;
         flush();
+        if (shape != s) lines();
         shape = s;
         route = r;
         if (s.x != r.ox || s.y != r.oy || s.z != r.oz) {     // the shape was moved: the line goes along, the ground is another one
@@ -121,6 +128,7 @@ public final class Routes {
         route = n;
         shape = null;
         result = null;
+        lines();
     }
 
     private static void look(Route from, Route to) {
@@ -162,6 +170,8 @@ public final class Routes {
         if (st.blueprint() != null) for (Shape o : ShapeManager.shapes) if (!o.route.isEmpty() && o.blueprint.equals(st.blueprint()) && ShapeManager.inThisDim(o)) s = o;
         shape = s;
         route = r;
+        split = null;
+        if (line > r.branches.size()) line = 0;
         if (s == null && st.blueprint() != null) wantName = st.blueprint();
         apply();
         wantName = null;
@@ -224,9 +234,10 @@ public final class Routes {
         Route r = current();
         keyUntil = System.currentTimeMillis() + 25_000;
         int[] g = onGround(b);
-        edit(x -> x.points.add(new Route.P(g[0], g[1], g[2])));
+        if (line > r.branches.size()) line = 0;
+        edit(x -> x.insert(line, x.line(line).size(), new Route.P(g[0], g[1], g[2])));
         r = current();
-        Stats.toast(r.kind().label + ": point " + r.points.size() + (result != null ? "  \u00b7  " + Math.round(result.length) + " blocks long" : " - now the next one"));
+        Stats.toast(r.kind().label + ": point " + r.line(line).size() + (result != null ? "  \u00b7  " + Math.round(result.length) + " blocks long" : " - now the next one"));
     }
 
     public static boolean handles() { return toolOpen || System.currentTimeMillis() < keyUntil; }
@@ -293,7 +304,8 @@ public final class Routes {
 
     public static void delete() {
         Shape s = shape;
-        if (s == null) { route.points.clear(); result = null; return; }
+        lines();
+        if (s == null) { route.points.clear(); route.branches.clear(); result = null; return; }
         if (s.locked) { Stats.toast("This one is locked"); return; }
         saveAt = 0;
         shape = null;
@@ -370,14 +382,14 @@ public final class Routes {
         }
     }
 
-    /** What the plan already wants, by place: blocks that were built for it are not "in the way". */
+    /** What the plan already wants, by place: blocks that were built for it are not "in the way", and what it dug away still counts as dug. */
     private static Map<Long, String> planned(Shape s) {
         Blueprint b = Blueprint.get(s.blueprint);
         if (b == null) return Map.of();
         Map<Long, String> m = new HashMap<>(b.size() * 2);
         for (int i = 0; i < b.size(); i++) {
             String st = b.palette[b.pal[i]];
-            if (!st.equals(RouteMaker.AIR)) m.put(BlockPos.asLong(b.xyz[3 * i] + s.x, b.xyz[3 * i + 1] + s.y, b.xyz[3 * i + 2] + s.z), st);
+            m.put(BlockPos.asLong(b.xyz[3 * i] + s.x, b.xyz[3 * i + 1] + s.y, b.xyz[3 * i + 2] + s.z), st);
         }
         return m;
     }
@@ -441,7 +453,9 @@ public final class Routes {
         @Override public boolean trunk(int x, int z, int ground) { int[] c = column(x, z, ground); return c != null && c[2] == 1; }
 
         @Override public boolean blocked(int x, int y, int z) {
+            if (RouteMaker.AIR.equals(plan.get(BlockPos.asLong(x, y, z)))) return true;      // was in the way when the plan was made
             BlockState s = w.getBlockState(p.set(x, y, z));
+            if (s.getBlock() instanceof net.minecraft.block.FluidBlock && !s.getFluidState().isStill()) return false;      // flows down from the river itself
             return !s.isAir() && !ShapeManager.isDecoration(s) && !own(x, y, z, s);
         }
 

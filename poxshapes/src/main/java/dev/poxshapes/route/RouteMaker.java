@@ -52,13 +52,42 @@ public final class RouteMaker {
         public final List<double[]> line = new ArrayList<>();
         public double length;
         public int placed, dug;
-        /** Sample of each clicked point, and first / last sample and design of every bridge ({@link #line} has every second one). */
+        /** Sample of each clicked point, and first / last sample, design and line of every bridge (a line has every second sample). */
         public int[] at;
+        /** The drawn line and what splits off from it. */
+        public final List<Line> lines = new ArrayList<>();
         public final List<int[]> bridges = new ArrayList<>();
         /** Blocks up per block at the steepest place of a way. */
         public double steep;
         /** What to tell the player (null: nothing). */
         public String note;
+
+        /** The line with this number, null when it was not made (too short). */
+        public Line line(int no) { for (Line l : lines) if (l.no == no) return l; return null; }
+    }
+
+    /** One line for drawing and choosing: its number (0 = the drawn one, 1 = the first branch ...), points half a block apart, the sample of each clicked point. */
+    public static final class Line {
+        public int no;
+        public final List<double[]> points = new ArrayList<>();
+        public int[] at;
+        /** It ends on another line. */
+        public boolean joined;
+
+        /** A place on it (index in {@link #points}) as number of the point + share of the way to the next one. */
+        public double where(int index) {
+            int s = Math.min(index * 2, (points.size() - 1) * 2), k = 0;
+            while (k < at.length - 1 && at[k + 1] <= s) k++;
+            int a = at[k], b = k + 1 < at.length ? at[k + 1] : (points.size() - 1) * 2;
+            return b <= a ? k : k + Math.min(0.999, Math.max(0, (s - a) / (double) (b - a)));
+        }
+
+        public int nearest(double x, double z) {
+            int o = 0;
+            double least = 1e18;
+            for (int i = 0; i < points.size(); i++) { double d = Math.pow(points.get(i)[0] - x, 2) + Math.pow(points.get(i)[2] - z, 2); if (d < least) { least = d; o = i; } }
+            return o;
+        }
     }
 
     final Route r;
@@ -80,6 +109,28 @@ public final class RouteMaker {
     private boolean[] over;
     /** Sample of each clicked point. */
     private int[] at;
+
+    /**
+     * One line of the route: the drawn one or a way that splits off. All of them lie behind each other in the same
+     * arrays, and every column belongs to the line whose edge it is nearest to: so they grow together where they meet.
+     */
+    private static final class Leg {
+        /** Its number, first and last sample, and the samples that are built (the others lie inside the way it splits off from). */
+        int no, a, b, from, to;
+        /** The lines it starts and ends on (null = a free end), and the samples there. */
+        Leg on, tail;
+        int onAt, tailAt;
+        /** Another line goes on from its first / last point: a round corner there instead of an end. */
+        boolean goesA, goesB;
+        /** Sample of each of its points. */
+        int[] at;
+        List<Route.P> points;
+        double len() { return (b - a) * STEP; }
+    }
+
+    private final List<Leg> legs = new ArrayList<>();
+    /** The maker of the whole route when this one only works out the course of a branch. */
+    private RouteMaker root;
 
     // columns near the line
     private int bx0, bz0, bw, bl;
@@ -110,7 +161,7 @@ public final class RouteMaker {
     private void line() {
         int segs = closed() ? r.points.size() : r.points.size() - 1;
         List<List<double[]>> winding = new ArrayList<>();
-        double from = Double.NaN;
+        double from = away;
         for (int i = 0; i < segs; i++) {
             List<double[]> w = wind(i, from);
             winding.add(w);
@@ -226,6 +277,7 @@ public final class RouteMaker {
                     double v = e.water(x, z, f) != NONE ? 8 : 0;
                     int k = wide > 5 ? 2 : 1;
                     for (int dx = -k; dx <= k; dx++) for (int dz = -k; dz <= k; dz++) if (e.trunk(x + dx, z + dz, f)) v += 3;
+                    if (avoid != null && avoid.contains(column(x, z))) v += 60;       // not along a way that is there already
                     return v;
                 }
             }, new double[]{p.x, p.y, p.z}, new double[]{q.x, q.y, q.z}, g * 0.9, wide, r.on("over"), from);      // some reserve: soft curves are shorter
@@ -275,7 +327,13 @@ public final class RouteMaker {
     }
 
     /** Dips narrower than two times {@code w} samples count as filled (a bridge goes over them). */
-    private static double[] shut(double[] b, int w) { return slide(slide(b, w, true), w, false); }
+    private static double[] shut(double[] b, int w) {
+        double[] o = slide(slide(b, w, true), w, false);
+        // a dip needs two sides: where the line begins or ends low nothing is bridged
+        for (int i = 0; i < o.length && o[i] > b[i] + 1e-9; i++) o[i] = b[i];
+        for (int i = o.length - 1; i >= 0 && o[i] > b[i] + 1e-9; i--) o[i] = b[i];
+        return o;
+    }
 
     private static double[] slide(double[] b, int w, boolean max) {
         int n = b.length;
@@ -510,6 +568,8 @@ public final class RouteMaker {
         java.util.Arrays.fill(near, -1);
         float[] best = new float[bw * bl];
         double r2 = reach * reach;
+        if (legs.size() > 1) { fields(R, r2, best); return true; }
+        next = null;
         for (int i = 0; i < n; i++) {
             if ((i & 1) == 1 && i != n - 1) continue;
             int cx = round(lx[i]), cz = round(lz[i]);
@@ -524,9 +584,56 @@ public final class RouteMaker {
         return true;
     }
 
+    /** How far it is to the edge of the second nearest line (only with branches). */
+    private float[] next;
+
+    /** The same with branches: the line whose edge is nearest gets the column. */
+    private void fields(int R, double r2, float[] best) {
+        double width = wide();
+        int[] who = new int[near.length];
+        next = new float[near.length];
+        java.util.Arrays.fill(next, 1e9f);
+        for (Leg g : legs) for (int i = g.from; i <= g.to; i++) {
+            if ((i - g.from & 1) == 1 && i != g.to) continue;
+            int cx = round(lx[i]), cz = round(lz[i]);
+            double half = half(i, width);
+            // a way that is there already keeps its width; only where they meet the new one opens its edge
+            boolean mouth = g.on != null && (i - g.from) * STEP < 3 || g.tail != null && (g.to - i) * STEP < 3;
+            for (int z = cz - R; z <= cz + R; z++) for (int x = cx - R; x <= cx + R; x++) {
+                int c = (z - bz0) * bw + x - bx0;
+                if (x < bx0 || z < bz0 || x >= bx0 + bw || z >= bz0 + bl) continue;
+                double dx = x - lx[i], dz = z - lz[i], d = dx * dx + dz * dz;
+                if (d > r2) continue;
+                // where it splits off it begins with a straight edge
+                if (g.on != null && i == g.from && along(i, x, z) < -0.6 || g.tail != null && i == g.to && along(i, x, z) > 0.6) continue;
+                float v = (float) (Math.sqrt(d) - half);
+                if (near[c] < 0) { near[c] = i; best[c] = v; who[c] = g.no; }
+                else if (who[c] == g.no) { if (v < best[c]) { near[c] = i; best[c] = v; } }
+                else if (v < best[c] && (mouth || best[c] >= 0)) { next[c] = best[c]; near[c] = i; best[c] = v; who[c] = g.no; }
+                else if (v < next[c]) next[c] = v;
+            }
+        }
+        // in the corners between two ways: how much is rounded off
+        double k = Math.max(1.5, Math.min(4, 1 + width * 0.5));
+        for (int c = 0; c < near.length; c++) {
+            double h = near[c] < 0 ? 0 : Math.max(0, k - Math.abs(next[c] - best[c])) / k;
+            next[c] = (float) (h * h * k / 4);
+        }
+    }
+
+    private Leg legAt(int i) {
+        for (Leg g : legs) if (i <= g.b) return g;
+        return legs.get(legs.size() - 1);
+    }
+
+    /** The way along its line; the lines are far apart from each other, so nothing of one reaches into the next. */
+    double pos(int i) { Leg g = legAt(i); return (i - g.a) * STEP + g.no * 1000.0; }
+
     /** One column near the line. */
     private final class Cell {
         int x, z, i;
+        /** In a corner between two ways: so much wider. */
+        double more;
         /** Distance to the right of the line (negative: left), its amount, the way along the line. */
         double d, ad, s;
         /** Beyond the first or last point. */
@@ -546,10 +653,15 @@ public final class RouteMaker {
             double a = along(i, c.x, c.z);
             c.d = lat(i, c.x, c.z);
             c.dist = Math.hypot(c.x - lx[i], c.z - lz[i]);
-            c.past = !closed() && ((i == 0 && a < -0.5) || (i == n - 1 && a > 0.5));
+            if (legs.size() > 1) {
+                Leg g = legAt(i);
+                c.past = !(g.no == 0 && closed()) && (i == g.a && a < -0.5 && g.on == null || i == g.b && a > 0.5 && g.tail == null);
+                if (c.past && (i == g.a ? g.goesA : g.goesB)) { c.past = false; c.d = c.dist * (c.d < 0 ? -1 : 1); }
+                c.more = next[q];
+            } else c.past = !closed() && ((i == 0 && a < -0.5) || (i == n - 1 && a > 0.5));
             if (c.past) c.d = c.dist * (c.d < 0 ? -1 : 1);
             c.ad = Math.abs(c.d);
-            c.s = i * STEP + a;
+            c.s = pos(i) + a;
             v.cell(c);
         }
     }
@@ -658,7 +770,13 @@ public final class RouteMaker {
             }
         }
         smooth(1);
-        if (ov) for (int i = 0; i < n; i++) if (h[i] - b[i] >= 9) over[i] = true;
+        if (ov) {
+            // above the water, and up to there with an easy slope
+            double[] low = new double[n];
+            for (int i = 0; i < n; i++) low[i] = wy[i] == NONE ? -1e9 : wy[i] + 1;
+            slopes(low, Math.max(g, 0.34));
+            for (int i = 0; i < n; i++) { h[i] = Math.max(h[i], low[i]); if (h[i] - b[i] >= 9) over[i] = true; }
+        }
         decks(false);
     }
 
@@ -686,7 +804,7 @@ public final class RouteMaker {
         boolean[] raw = new boolean[n];
         for (int i = 0; i < n; i++) {
             int y = round(h[i]);
-            boolean on = bent[i] > 0.5 || Math.abs(gy[i] - y) >= 2;
+            boolean on = bent[i] > 0.5 || Math.abs(gy[i] - y) >= 2 || Math.abs(gy[i] - gy[Math.max(0, i - 5)]) >= 2 || Math.abs(gy[i] - gy[Math.min(n - 1, i + 5)]) >= 2;
             for (int d = -1; d <= 1 && !on; d += 2) {
                 int gr = e.ground(round(lx[i] - tz[i] * d * side), round(lz[i] + tx[i] * d * side), gy[i]);
                 on = gr != NONE && Math.abs(gr - y) >= 2;
@@ -738,16 +856,31 @@ public final class RouteMaker {
             int hw = NONE;
             for (int k = a; k <= b; k++) if (wy[k] != NONE) hw = Math.max(hw, wy[k]);
             if (hw != NONE && !(r.old && s.design == Bridges.SIMPLE)) rise = Math.max(rise, Math.min(hw + 1 + Bridges.room(s.design, l) - (ya + yb) / 2, l * 0.13));
+            double[] low = hw == NONE || r.old ? null : above(a, b, more);
             for (int k = a; k <= b; k++) {
                 double t = b == a ? 0 : (k - a) / (double) (b - a);
                 double y = ya + (yb - ya) * t + rise * 4 * t * (1 - t);
-                if (hw != NONE && k > a + more && k < b - more) y = Math.max(y, hw + 1);
+                if (hw != NONE && k > a + more && k < b - more) y = Math.max(y, low == null ? hw + 1 : low[k - a]);
                 h[k] = y;
                 over[k] = true;
             }
             spans.add(s);
             i = b;
         }
+    }
+
+    /** How high the deck has to be to stay above the water: every lake on the way at its own height, with slopes between them. */
+    private double[] above(int a, int b, int more) {
+        double[] l = new double[b - a + 1];
+        for (int k = a; k <= b; k++) l[k - a] = wy[k] == NONE || k <= a + more || k >= b - more ? -1e9 : wy[k] + 1;
+        slopes(l, 0.5);
+        return l;
+    }
+
+    /** From every height down to both sides, so many blocks per block. */
+    private static void slopes(double[] l, double g) {
+        for (int k = 1; k < l.length; k++) l[k] = Math.max(l[k], l[k - 1] - STEP * g);
+        for (int k = l.length - 2; k >= 0; k--) l[k] = Math.max(l[k], l[k + 1] - STEP * g);
     }
 
     /** The design of a bridge: its own (set at a place near it), else the one of the line. */
@@ -827,8 +960,16 @@ public final class RouteMaker {
     // ================================================================== run
     private void run() {
         ax = (int) Math.round(r.points.get(0).x); ay = (int) Math.round(r.points.get(0).y); az = (int) Math.round(r.points.get(0).z);
+        Map<String, String> had = new HashMap<>(r.ways);
         line();
         chain();
+        plan();
+        Leg first = new Leg();
+        first.b = first.to = n - 1;
+        first.at = at;
+        first.points = r.points;
+        legs.add(first);
+        if (!r.branches.isEmpty()) branches(had);
         switch (kind) {
             case PATH, ROAD, RAIL -> way();
             case WALL -> wall();
@@ -848,37 +989,284 @@ public final class RouteMaker {
             if (st.equals(AIR)) res.dug++; else c++;
         }
         res.placed = c;
-        res.length = len();
-        for (int i = 0; i < n; i += 2) res.line.add(new double[]{lx[i], h != null ? h[i] : gy[i], lz[i]});
-        if ((n - 1) % 2 == 1) res.line.add(new double[]{lx[n - 1], h != null ? h[n - 1] : gy[n - 1], lz[n - 1]});
+        for (Leg g : legs) {
+            res.length += g.len();
+            Line l = new Line();
+            l.no = g.no;
+            l.joined = g.tail != null;
+            List<double[]> to = g.no == 0 ? res.line : l.points;
+            for (int i = g.a; i <= g.b; i += 2) to.add(new double[]{lx[i], h != null ? h[i] : gy[i], lz[i]});
+            if ((g.b - g.a) % 2 == 1) to.add(new double[]{lx[g.b], h != null ? h[g.b] : gy[g.b], lz[g.b]});
+            if (g.no == 0) l.points.addAll(res.line);
+            l.at = g.at.clone();
+            for (int k = 0; k < l.at.length; k++) l.at[k] -= g.a;
+            res.lines.add(l);
+        }
         res.at = at;
-        for (Span s : spans) res.bridges.add(new int[]{s.a, s.b, s.design});
+        for (Span s : spans) { Leg g = legAt(s.a); res.bridges.add(new int[]{s.a - g.a, s.b - g.a, s.design, g.no}); }
         if (way0()) {
             double[] v = h;
             if (r.i("height") == 0 && !uphill()) { v = new double[n]; for (int i = 0; i < n; i++) v[i] = over[i] ? h[i] : gy[i]; }
-            for (int i = 12; i < n; i++) res.steep = Math.max(res.steep, Math.abs(v[i] - v[i - 12]) / 3);
+            for (Leg g : legs) for (int i = g.a + 12; i <= g.b; i++) res.steep = Math.max(res.steep, Math.abs(v[i] - v[i - 12]) / 3);
         }
+    }
+
+    /** The course and the heights of this line, before anything is built. */
+    private void plan() {
+        switch (kind) {
+            case PATH, ROAD, RAIL -> planWay();
+            case WALL -> { wallTops(); over = new boolean[n]; }
+            case FENCE, ROW -> { heights(0, 1); over = new boolean[n]; }
+            case RIVER -> planRiver();
+            case BRIDGE -> planBridge();
+            case TUNNEL -> {
+                over = new boolean[n];
+                h = new double[n];
+                for (int i = 0; i < n; i++) h[i] = ly[i];
+                smooth(3);
+                limit(1);
+            }
+        }
+    }
+
+    // ================================================================== ways that split off
+    /** Width of what is built along the line. */
+    private double wide() {
+        return switch (kind) {
+            case RAIL -> r.get("width") + (r.i("tracks") == 2 ? 4 : 0);
+            case ROW -> 0.5;
+            default -> r.get("width");
+        };
+    }
+
+    /** Height of the finished way at a sample. */
+    private double surface(int i) {
+        return switch (kind) {
+            case PATH, ROAD, RAIL -> over[i] || level[i] ? h[i] : base(i);
+            case RIVER, BRIDGE, TUNNEL -> h[i];
+            default -> gy[i];
+        };
+    }
+
+    private static double cent(double v) { return Math.round(v * 100) / 100.0; }
+
+    private static long column(int x, int z) { return ((long) x << 32) ^ (z & 0xFFFFFFFFL); }
+
+    /** The sample of a place on a line: number of the point + share of the way to the next. */
+    private int place(Leg g, double where) {
+        boolean ring = g.no == 0 && closed();
+        int pts = g.at.length;
+        double q = Math.max(0, Math.min(ring ? pts : pts - 1, Math.round(where * 1000) / 1000.0));
+        int k = Math.min(pts - 1, (int) q), s = g.at[k], t = k + 1 < pts ? g.at[k + 1] : ring ? g.b : s;
+        return s + (int) Math.round((t - s) * (q - k));
+    }
+
+    /** The sample of a line nearest to a place; {@code j}: where the search starts, -1 = everywhere. */
+    private int nearest(Leg g, int j, double x, double z) {
+        int a = j < 0 ? g.a : Math.max(g.a, j - 16), b = j < 0 ? g.b : Math.min(g.b, j + 16), o = Math.max(a, j);
+        double least = 1e18;
+        for (int i = a; i <= b; i++) { double d = Math.pow(lx[i] - x, 2) + Math.pow(lz[i] - z, 2); if (d < least) { least = d; o = i; } }
+        return o;
+    }
+
+    /** Close to the free end of a line: that end is meant. */
+    private int end(Leg g, int j, double near) {
+        if (g.no == 0 && closed()) return j;
+        near = Math.min(near, g.len() / 4);
+        if (g.on == null && (j - g.a) * STEP <= near) { g.goesA = true; return g.a; }
+        if (g.tail == null && (g.b - j) * STEP <= near) { g.goesB = true; return g.b; }
+        return j;
+    }
+
+    private void branches(Map<String, String> had) {
+        double width = wide();
+        for (int k = 0; k < r.branches.size(); k++) {
+            Route.Branch b = r.branches.get(k);
+            Leg on = null;
+            for (Leg g : legs) if (g.no == b.on) on = g;
+            if (on == null || b.points.size() < 2) continue;
+            Leg g = new Leg();
+            g.no = k + 1;
+            g.on = on;
+            g.onAt = place(on, b.at);
+            g.onAt = end(on, g.onAt, half(g.onAt, width));
+            Route.P first = b.points.get(0);
+            first.x = cent(lx[g.onAt]); first.y = cent(surface(g.onAt)); first.z = cent(lz[g.onAt]);
+            Route q = r.part();
+            q.closed = false;
+            q.ways.clear();
+            q.ways.putAll(had);
+            // two tracks: one of them splits off
+            double thin = kind == RouteStyles.Kind.RAIL && r.i("tracks") == 2 ? r.get("width") / width : 1;
+            for (Route.P p : b.points) { Route.P c = p.copy(); c.w *= thin; q.points.add(c); }
+            Route.P last = q.points.get(q.points.size() - 1);
+            if (q.points.size() == 2 && Math.hypot(last.x - first.x, last.z - first.z) < 1) continue;
+            // does it end on another line?
+            double away = 1e9;
+            for (Leg o : legs) {
+                int j = nearest(o, -1, last.x, last.z);
+                double d = Math.hypot(lx[j] - last.x, lz[j] - last.z), half = half(j, width);
+                if (d > half + 1.3 || d - half > away || Math.abs(surface(j) - last.y) > 5 || Math.hypot(lx[j] - first.x, lz[j] - first.z) < 2 * half + 3) continue;
+                away = d - half;
+                g.tail = o;
+                g.tailAt = j;
+            }
+            if (g.tail != null) g.tailAt = end(g.tail, g.tailAt, 2 * half(g.tailAt, width) + 3);
+            if (g.tail != null) { last.x = cent(lx[g.tailAt]); last.y = cent(surface(g.tailAt)); last.z = cent(lz[g.tailAt]); }
+            RouteMaker m = new RouteMaker(q, e);
+            m.root = this;
+            if (m.way0()) m.avoid = beside(g, first, last, width * last.w / 2 + r.i("edge") + 4);
+            // up a slope it leaves the way at a right angle, on the side it wants to go to
+            Route.P to = q.points.get(1);
+            double side = lat(g.onAt, to.x, to.z) < 0 ? -1 : 1;
+            m.away = Math.atan2(tx[g.onAt] * side, -tz[g.onAt] * side);
+            m.line();
+            m.chain();
+            if (!m.pins(g)) continue;
+            m.plan();
+            m.settle(g);
+            used.putAll(m.used);
+            if (m.res.note != null) res.note = m.res.note;
+            append(m, g);
+        }
+        r.ways.clear();
+        r.ways.putAll(used);
+    }
+
+    /** Direction in which a branch leaves the line (only looked at where it finds its way up a slope). */
+    private double away = Double.NaN;
+    /** Columns along the ways that are there already: a way up a slope keeps away from them. */
+    private java.util.Set<Long> avoid;
+
+    private java.util.Set<Long> beside(Leg g, Route.P first, Route.P last, double more) {
+        java.util.Set<Long> s = new java.util.HashSet<>();
+        double width = wide();
+        for (Leg o : legs) for (int i = o.a; i <= o.b; i += 3) {
+            double half = half(i, width) + more, free = half + 6;
+            if (Math.hypot(lx[i] - first.x, lz[i] - first.z) < free || g.tail != null && Math.hypot(lx[i] - last.x, lz[i] - last.z) < free) continue;
+            int R = (int) Math.ceil(half), cx = round(lx[i]), cz = round(lz[i]);
+            for (int dx = -R; dx <= R; dx++) for (int dz = -R; dz <= R; dz++) if (dx * dx + dz * dz <= half * half) s.add(column(cx + dx, cz + dz));
+        }
+        return s;
+    }
+
+    /** Samples of this branch that lie inside a way it joins: the sample there (-1: outside). How many at the start and at the end, and how many of them are not built. */
+    private int[] pin;
+    private int in0, in1, hide0, hide1;
+
+    /** @return false when nothing of the branch is left outside */
+    private boolean pins(Leg g) {
+        pin = new int[n];
+        java.util.Arrays.fill(pin, -1);
+        in0 = inside(0, 1, g.on, g.onAt);
+        if (g.tail != null) in1 = inside(n - 1, -1, g.tail, g.tailAt);
+        if (in0 + in1 >= n || hide0 + hide1 >= n - 1) return false;
+        if (way0()) for (int i = 0; i < n; i++) if (pin[i] >= 0) { gy[i] = round(root.surface(pin[i])); wy[i] = NONE; }
+        return true;
+    }
+
+    private int inside(int i, int d, Leg g, int j) {
+        int c = 0;
+        double width = root.wide();
+        for (; i >= 0 && i < n && pin[i] < 0; i += d, c++) {
+            j = root.nearest(g, j, lx[i], lz[i]);
+            double o = Math.hypot(lx[i] - root.lx[j], lz[i] - root.lz[j]), half = root.half(j, width);
+            if (o > half && c > 0) break;
+            pin[i] = j;
+            if (o <= half - 1) { if (d > 0) hide0 = c + 1; else hide1 = c + 1; }
+        }
+        return c;
+    }
+
+    /** The branch starts (and ends) as high as the way it joins. */
+    private void settle(Leg g) {
+        if (kind == RouteStyles.Kind.WALL) { for (int i = 0; i < n; i++) if (pin[i] >= 0) wallTop[i] = root.wallTop[pin[i]]; return; }
+        if (!way0() && kind != RouteStyles.Kind.BRIDGE && kind != RouteStyles.Kind.TUNNEL) return;
+        for (int end = 0; end < 2; end++) {
+            int c = end == 0 ? in0 : in1, e0 = end == 0 ? in0 - 1 : n - in1, d = end == 0 ? 1 : -1;
+            if (c == 0) continue;
+            double off = root.surface(pin[e0]) - h[e0], run = Math.abs(off) / 0.3 + 1;
+            for (int k = 1; k * STEP < run; k++) {
+                int i = e0 + d * k;
+                if (i < 0 || i >= n || pin[i] >= 0) break;
+                h[i] += off * (1 - k * STEP / run);
+            }
+        }
+        for (int i = 0; i < n; i++) if (pin[i] >= 0) h[i] = root.surface(pin[i]);
+        if (!way0()) { for (Span s : spans) { s.a = hide0; s.b = n - 1 - hide1; } return; }
+        for (int i = 0; i < n; i++) if (pin[i] >= 0) { over[i] = root.over[pin[i]]; level[i] |= root.level[pin[i]]; }
+        // dug in or built up there: it stays level until it is back on the ground
+        for (int end = 0; end < 2; end++) {
+            int c = end == 0 ? in0 : in1, d = end == 0 ? 1 : -1;
+            if (c == 0 || !root.level[pin[end == 0 ? in0 - 1 : n - in1]]) continue;
+            for (int k = 0; k < 60; k++) {
+                int i = (end == 0 ? in0 : n - 1 - in1) + d * k;
+                if (i < 0 || i >= n || level[i] || k > 6 && Math.abs(h[i] - gy[i]) < 0.6) break;
+                level[i] = true;
+            }
+        }
+        // bridges begin outside the way; where it leaves another bridge its own deck begins there
+        spans.removeIf(s -> s.b < in0 || s.a > n - 1 - in1);
+        for (Span s : spans) { s.a = Math.max(s.a, in0); s.b = Math.min(s.b, n - 1 - in1); }
+        for (int end = 0; end < 2; end++) {
+            int c = end == 0 ? in0 : in1;
+            if (c == 0) continue;
+            int out = end == 0 ? in0 - 1 : n - in1, j = pin[out], a = end == 0 ? hide0 : n - in1, b = end == 0 ? in0 : n - 1 - hide1;
+            if (!root.over[j]) continue;
+            Span s = null;
+            for (Span o : spans) if (end == 0 ? o.a <= in0 + 8 : o.b >= n - 1 - in1 - 8) s = o;
+            if (s == null) {
+                s = new Span();
+                s.a = a; s.b = b;
+                s.design = Bridges.SIMPLE;
+                for (Span o : root.spans) if (j >= o.a && j <= o.b) s.design = o.design;
+                spans.add(s);
+            } else if (end == 0) s.a = a; else s.b = b;
+            for (int i = s.a; i <= s.b; i++) over[i] = true;
+        }
+    }
+
+    private static double[] both(double[] a, double[] b) { double[] c = java.util.Arrays.copyOf(a, a.length + b.length); System.arraycopy(b, 0, c, a.length, b.length); return c; }
+    private static int[] both(int[] a, int[] b) { int[] c = java.util.Arrays.copyOf(a, a.length + b.length); System.arraycopy(b, 0, c, a.length, b.length); return c; }
+    private static boolean[] both(boolean[] a, boolean[] b) { boolean[] c = java.util.Arrays.copyOf(a, a.length + b.length); System.arraycopy(b, 0, c, a.length, b.length); return c; }
+
+    /** Puts a finished branch behind the lines that are there. */
+    private void append(RouteMaker m, Leg g) {
+        g.a = n;
+        g.b = n + m.n - 1;
+        g.from = g.a + m.hide0;
+        g.to = g.b - m.hide1;
+        g.at = m.at;
+        for (int i = 0; i < g.at.length; i++) g.at[i] += n;
+        g.points = m.r.points;
+        for (Span s : m.spans) { s.a += n; s.b += n; spans.add(s); }
+        lx = both(lx, m.lx); lz = both(lz, m.lz); ly = both(ly, m.ly); lw = both(lw, m.lw); tx = both(tx, m.tx); tz = both(tz, m.tz);
+        gy = both(gy, m.gy); wy = both(wy, m.wy); bent = both(bent, m.bent); h = both(h, m.h); over = both(over, m.over);
+        if (level != null) level = both(level, m.level);
+        if (wallTop != null) wallTop = both(wallTop, m.wallTop);
+        n += m.n;
+        legs.add(g);
     }
 
     private final Map<String, Integer> colors = new HashMap<>();
 
     // ================================================================== paths, roads and the bed of a railway
+    private void planWay() {
+        int mode = r.i("height");
+        if (kind == RouteStyles.Kind.RAIL && mode == 0) mode = 1;
+        if (mode != 2 && uphill()) mountain(mode);
+        else { heights(mode, r.get("smooth")); bridges(mode); }
+        levels(mode, wide() / 2 + r.i("edge"));
+        if (kind == RouteStyles.Kind.RAIL) limit(0.34);
+    }
+
     private void way() {
         int mode = r.i("height");
         boolean rail = kind == RouteStyles.Kind.RAIL;
         if (rail && mode == 0) mode = 1;
         final int fm = mode;
-        double width = r.get("width") + (rail && r.i("tracks") == 2 ? 4 : 0);
+        double width = wide();
         int edge = r.i("edge");
-        if (mode != 2 && uphill()) mountain(mode);
-        else { heights(mode, r.get("smooth")); bridges(mode); }
-        levels(mode, width / 2 + edge);
-        int tracks = rail ? r.i("tracks") : 0;
-        List<List<int[]>> rails = new ArrayList<>();
-        if (rail) {
-            limit(0.34);
-            for (int t = 0; t < tracks; t++) rails.add(track(tracks == 1 ? 0 : t == 0 ? -2 : 2));
-        }
         double vary = kind == RouteStyles.Kind.PATH ? r.get("vary") : 0, rough = rail ? 0 : r.get("rough");
         int up = rail ? 0 : r.i("edgeUp"), clear = r.i("clear"), line = kind == RouteStyles.Kind.ROAD ? r.i("line") : 0, carry = r.i("carry");
         double edgeCover = rail ? 1 : r.get("edgeCover"), cover = rail ? 1 : r.get("cover");
@@ -895,11 +1283,11 @@ public final class RouteMaker {
             double hw = half(c.i, width);
             if (vary > 0) hw *= 1 + calm * vary * 0.8 * Generators.noise(c.s / 9, 1.3, c.d > 0 ? 40 : 0, r.seed);
             if (rough > 0) hw += calm * rough * (0.9 * Generators.noise(c.x * 0.45, 5.5, c.z * 0.45, r.seed) + 0.8 * (rnd(c.x, 1, c.z, 3) - 0.6));
-            hw = Math.max(hw, 0.5 * (Math.abs(tx[c.i]) + Math.abs(tz[c.i])) - 0.001);
+            hw = Math.max(hw, 0.5 * (Math.abs(tx[c.i]) + Math.abs(tz[c.i])) - 0.001) + c.more;
             int g = e.ground(c.x, c.z, gy[c.i]);
             if (over[c.i]) {
                 Bridges br = bridgeAt(c.i);
-                if (br == null) deck(c, half(c.i, width), clear, tops); else if (!c.past) br.add(c.x, c.z, c.i, c.d, c.ad, c.s, half(c.i, width));
+                if (br == null) deck(c, half(c.i, width) + c.more, clear, tops); else if (!c.past) br.add(c.x, c.z, c.i, c.d, c.ad, c.s, half(c.i, width) + c.more);
                 return;
             }
             if (g == NONE) g = gy[c.i];
@@ -967,8 +1355,8 @@ public final class RouteMaker {
             int x = (int) b[0], z = (int) b[1];
             if (rnd(x, 7, z, 11) < deco * (1.1 - 0.7 * b[2] / decoW)) plant(x, (int) b[3], z, "plants");
         }
-        for (List<int[]> t : rails) rail(t);
-        lamps(width / 2 + edge, tops, rails.isEmpty() ? 0 : 1);
+        if (rail) rails();
+        lamps(width / 2 + edge, tops);
     }
 
     private Bridges bridgeAt(int i) {
@@ -1025,7 +1413,7 @@ public final class RouteMaker {
     private String pillar() { return Bridges.log(this, "y"); }
     private String beam(int i) { return Bridges.log(this, Math.abs(tx[i]) > Math.abs(tz[i]) ? "z" : "x"); }
 
-    private double maxW() { double m = 1; for (Route.P p : r.points) m = Math.max(m, p.w); return m; }
+    private double maxW() { double m = 1; for (Route.P p : r.points) m = Math.max(m, p.w); for (Route.Branch b : r.branches) for (Route.P p : b.points) m = Math.max(m, p.w); return m; }
 
     static String or(String a, String b) { return a == null ? b : a; }
 
@@ -1135,7 +1523,7 @@ public final class RouteMaker {
         put(x, g + 1, z, st);
     }
 
-    private void lamps(double side, Map<Long, Integer> tops, int more) {
+    private void lamps(double side, Map<Long, Integer> tops) {
         int every = r.i("lights");
         if (every <= 0) return;
         String[] parts = RouteStyles.LAMPS[r.i("lamp")][1].split(",");
@@ -1153,12 +1541,12 @@ public final class RouteMaker {
         boolean arm = l.get(0).startsWith("@");
         if (arm) l.set(0, l.get(0).substring(1));
         int where = r.i("lightSide"), k = 0;
-        for (double s = Math.min(3, len() / 2); s <= len() - 1; s += every, k++) {
-            int i = Math.min(n - 1, (int) Math.round(s / STEP));
+        for (Leg g : legs) for (double s = g.on == null ? Math.min(3, g.len() / 2) : (g.from - g.a) * STEP + 4, end = g.len() - (g.tail == null ? 1 : (g.b - g.to) * STEP + 3); s <= end; s += every, k++) {
+            int i = Math.min(g.b, g.a + (int) Math.round(s / STEP));
             for (int d = -1; d <= 1; d += 2) {
                 if (where == 0 && (k % 2 == 0 ? -1 : 1) != d) continue;
                 if (where == 2 && d > 0 || where == 3 && d < 0) continue;
-                double hw = Math.max(half(i, r.get("width")), side) + 1 + more * 0;
+                double hw = Math.max(half(i, r.get("width")), side) + 1;
                 for (int tries = 0; tries < 4; tries++, hw += 0.7) {
                     int x = round(lx[i] - tz[i] * d * hw), z = round(lz[i] + tx[i] * d * hw);
                     if (tops.containsKey(key(x - ax, 0, z - az))) continue;
@@ -1174,14 +1562,16 @@ public final class RouteMaker {
                         String o = has(x, round(h[i]), z);
                         y = round(h[i]);
                         if (o == null || AIR.equals(o) || has(x, y + 1, z) != null && has(x, y + 1, z).contains("_slab")) break;
+                        if (legs.size() > 1 && tops.containsKey(key(x - ax, 0, z - az))) break;
                         drop(x, y + 1, z);
                     }
                     else {
-                        int g = e.ground(x, z, round(h[i]));
-                        if (g == NONE || e.water(x, z, g) != NONE || Math.abs(g - round(h[i])) > 4) break;
-                        y = g;
-                        while (has(x, y + 1, z) != null && !AIR.equals(has(x, y + 1, z)) && e.full(id(has(x, y + 1, z))) && y < g + 24) y++;
+                        int q = e.ground(x, z, round(h[i]));
+                        if (q == NONE || e.water(x, z, q) != NONE || Math.abs(q - round(h[i])) > 4) break;
+                        y = q;
+                        while (has(x, y + 1, z) != null && !AIR.equals(has(x, y + 1, z)) && e.full(id(has(x, y + 1, z))) && y < q + 24) y++;
                     }
+                    if (legs.size() > 1 && tops.containsKey(key(x - ax, 0, z - az))) break;
                     lamp(l, arm, x, y, z, dir(tz[i] * d, -tx[i] * d), i);
                     break;
                 }
@@ -1202,9 +1592,9 @@ public final class RouteMaker {
 
     // ------------------------------------------------------------------ rails
     /** The columns of a track, each touching the next with a side: {x, z, sample}. */
-    private List<int[]> track(double off) {
+    private List<int[]> track(Leg g, double off) {
         List<int[]> l = new ArrayList<>();
-        for (int i = 0; i < n; i++) {
+        for (int i = g.a; i <= g.b; i++) {
             double px = lx[i] - tz[i] * off, pz = lz[i] + tx[i] * off;
             int x = round(px), z = round(pz);
             if (!l.isEmpty()) {
@@ -1223,31 +1613,183 @@ public final class RouteMaker {
                 }
             } else l.add(new int[]{x, z, i});
         }
-        // no step back on itself
-        for (int i = 2; i < l.size(); i++) if (l.get(i)[0] == l.get(i - 2)[0] && l.get(i)[1] == l.get(i - 2)[1]) { l.remove(i); l.remove(i - 1); i = Math.max(1, i - 2); }
+        noStepBack(l);
         return l;
     }
 
-    private void rail(List<int[]> t) {
+    private static void noStepBack(List<int[]> l) {
+        for (int i = 2; i < l.size(); i++) if (l.get(i)[0] == l.get(i - 2)[0] && l.get(i)[1] == l.get(i - 2)[1]) { l.remove(i); l.remove(i - 1); i = Math.max(1, i - 2); }
+    }
+
+    /** One track with its heights; the places where others split off. */
+    private static final class Track {
+        Leg leg;
+        List<int[]> cells;
+        int[] y;
+        /** It starts / ends on a switch of another track: that rail is not its own. */
+        boolean first, last;
+        final Map<Integer, Integer> switches = new HashMap<>();     // cell -> direction of what splits off
+        /** Where another track goes on from its first / last rail (-1: nowhere). */
+        final int[] on = {-1, -1};
+        int find(int x, int z) { for (int i = 0; i < cells.size(); i++) if (cells.get(i)[0] == x && cells.get(i)[1] == z) return i; return -1; }
+    }
+
+    private void rails() {
+        List<Track> all = new ArrayList<>();
+        int tracks = r.i("tracks");
+        for (Leg g : legs) {
+            if (g.no == 0) {
+                for (int t = 0; t < tracks; t++) {
+                    Track k = new Track();
+                    k.leg = g;
+                    k.cells = track(g, tracks == 1 ? 0 : t == 0 ? -2 : 2);
+                    k.y = climb(k.cells, NONE, NONE);
+                    all.add(k);
+                }
+                continue;
+            }
+            Track k = new Track();
+            k.leg = g;
+            k.cells = track(g, 0);
+            int[] a = split(all, g.on, k.cells, g.onAt), b = null;
+            if (g.tail != null) {
+                java.util.Collections.reverse(k.cells);
+                b = split(all, g.tail, k.cells, g.tailAt);
+                java.util.Collections.reverse(k.cells);
+            }
+            if (k.cells.size() < 3) continue;
+            k.first = a != null; k.last = b != null;
+            k.y = climb(k.cells, a == null ? NONE : a[0], b == null ? NONE : b[0]);
+            all.add(k);
+        }
+        for (Track k : all) rail(k);
+        for (Track k : all) for (Map.Entry<Integer, Integer> s : k.switches.entrySet()) turnout(k, s.getKey(), s.getValue());
+    }
+
+    /**
+     * Leads a track to a level rail (straight if there is one) of the one it splits off from: away from it at a right angle first, so
+     * that no rails lie side by side. @return its height, or null when there is no place for a switch
+     */
+    private int[] split(List<Track> all, Leg on, List<int[]> t, int at) {
+        // the first place well away from every rail of that line
+        java.util.Set<Long> taken = new java.util.HashSet<>();
+        for (Track o : all) for (int[] c : o.cells) taken.add(column(c[0], c[1]));
+        int m = 0;
+        for (; m < t.size() - 1; m++) {
+            boolean free = true;
+            for (int dx = -2; dx <= 2 && free; dx++) for (int dz = -2; dz <= 2 && free; dz++) if (Math.abs(dx) + Math.abs(dz) <= 2 && taken.contains(column(t.get(m)[0] + dx, t.get(m)[1] + dz))) free = false;
+            if (free) break;
+        }
+        int[] goal = t.get(m);
+        double least = 1e9;
+        Track best = null;
+        int where = -1, side = -1;
+        for (Track o : all) if (o.leg == on && o.cells.size() > 4) for (int e = 0; e < 2; e++) {
+            // end to end: it simply goes on
+            int i = e == 0 ? 0 : o.cells.size() - 1;
+            int[] c = o.cells.get(i), p = o.cells.get(e == 0 ? 1 : i - 1);
+            if (o.on[e] >= 0 || (e == 0 ? o.first : o.last) || Math.abs(c[2] - at) * STEP > 2) continue;
+            for (int d = 0; d < 4; d++) {
+                if (taken.contains(column(c[0] + DO[d][0], c[1] + DO[d][1]))) continue;
+                int out = d < 2 ? (goal[1] - c[1]) * DO[d][1] : (goal[0] - c[0]) * DO[d][0], along = d < 2 ? Math.abs(goal[0] - c[0]) : Math.abs(goal[1] - c[1]);
+                if (out < 1) continue;
+                double v = out + along * 1.6 - 100;
+                if (v < least && open(c, d, goal, taken)) { least = v; best = o; where = i; side = d; }
+            }
+        }
+        for (Track o : all) if (o.leg == on && least > 0) for (int i = 2; i < o.cells.size() - 2; i++) {
+            int[] c = o.cells.get(i), p = o.cells.get(i - 1), q = o.cells.get(i + 1);
+            if (Math.abs(c[2] - at) > 24 / STEP || o.switches.containsKey(i) || o.switches.containsKey(i - 1) || o.switches.containsKey(i + 1)) continue;
+            if (o.y[i - 1] != o.y[i] || o.y[i + 1] != o.y[i]) continue;
+            boolean bend = p[0] != q[0] && p[1] != q[1];
+            for (int d = 0; d < 4; d++) {
+                int ex = c[0] + DO[d][0], ez = c[1] + DO[d][1];
+                if (taken.contains(column(ex, ez)) || taken.contains(column(ex + DO[d][0], ez + DO[d][1]))) continue;
+                // straight out to the height of the goal, then along to it
+                int out = d < 2 ? (goal[1] - c[1]) * DO[d][1] : (goal[0] - c[0]) * DO[d][0], along = d < 2 ? Math.abs(goal[0] - c[0]) : Math.abs(goal[1] - c[1]);
+                if (out < 2) continue;
+                boolean tight = taken.contains(column(ex + DO[d ^ 2][0], ez + DO[d ^ 2][1])) || taken.contains(column(ex + DO[d ^ 3][0], ez + DO[d ^ 3][1]));
+                double v = out + along * 1.6 + Math.abs(c[2] - at) * STEP * 0.3 + (bend ? 6 : 0) + (tight ? 6 : 0);
+                if (v < least && open(c, d, goal, taken)) { least = v; best = o; where = i; side = d; }
+            }
+        }
+        if (best == null) { for (int i = 0; i < m; i++) t.remove(0); return null; }
+        List<int[]> head = corner(best.cells.get(where), side, goal);
+        for (int i = 0; i <= m; i++) t.remove(0);
+        t.addAll(0, head);
+        noStepBack(t);
+        if (least < 0) best.on[where == 0 ? 0 : 1] = side; else best.switches.put(where, side);
+        return new int[]{best.y[where]};
+    }
+
+    /** From a rail straight out to the height of the goal, then along to it. */
+    private static List<int[]> corner(int[] c, int side, int[] goal) {
+        List<int[]> l = new ArrayList<>();
+        int x = c[0], z = c[1];
+        l.add(new int[]{x, z, goal[2]});
+        while (side < 2 ? z != goal[1] : x != goal[0]) { x += DO[side][0]; z += DO[side][1]; l.add(new int[]{x, z, goal[2]}); }
+        while (x != goal[0] || z != goal[1]) { x += Integer.compare(goal[0], x); z += Integer.compare(goal[1], z); l.add(new int[]{x, z, goal[2]}); }
+        return l;
+    }
+
+    /** No other rail lies on the way there. */
+    private static boolean open(int[] c, int side, int[] goal, java.util.Set<Long> taken) {
+        List<int[]> l = corner(c, side, goal);
+        for (int i = 1; i < l.size(); i++) if (taken.contains(column(l.get(i)[0], l.get(i)[1]))) return false;
+        return true;
+    }
+
+    /** The rail where a track splits off lies the way the game would lay it; a lever beside it lets the train go straight on. */
+    private void turnout(Track k, int i, int side) {
+        int[] c = k.cells.get(i), p = k.cells.get(i - 1), q = k.cells.get(i + 1);
+        boolean[] to = new boolean[4];
+        to[side] = to[dir(p[0] - c[0], p[1] - c[1])] = to[dir(q[0] - c[0], q[1] - c[1])] = true;
+        String shape = to[1] && to[3] ? "south_east" : to[1] && to[2] ? "south_west" : to[0] && to[3] ? "north_east" : "north_west";
+        int free = 0;
+        while (free < 3 && to[free]) free++;
+        int y = k.y[i], px = c[0] + DO[free][0], pz = c[1] + DO[free][1];
+        String bed = has(c[0], y, c[1]);
+        if (bed == null || bed.equals(AIR) || bed.equals("minecraft:redstone_block")) put(c[0], y, c[1], or(pick("main", c[0], y, c[1]), "minecraft:gravel"));
+        put(c[0], y + 1, c[1], "minecraft:rail[shape=" + shape + "]");
+        String o = has(px, y + 1, pz);
+        if (o != null && !o.equals(AIR)) return;
+        bed = has(px, y, pz);
+        if (bed == null || bed.equals(AIR)) put(px, y, pz, or(pick("main", px, y, pz), "minecraft:gravel"));
+        put(px, y + 1, pz, "minecraft:lever[face=floor,facing=" + DIR[free < 2 ? 3 : 0] + ",powered=false]");
+    }
+
+    /** Heights of the rails: a rail can only climb where the track runs straight. {@code from}, {@code to}: heights of the switches at the ends. */
+    private int[] climb(List<int[]> t, int from, int to) {
         int c = t.size();
-        if (c < 2) return;
         int[] y = new int[c];
-        y[0] = round(h[t.get(0)[2]]);
+        if (c < 2) return y;
+        y[0] = from != NONE ? from : round(h[t.get(0)[2]]);
         for (int i = 1; i < c; i++) {
             int want = round(h[t.get(i)[2]]);
             y[i] = y[i - 1];
+            if (from != NONE && i <= 2) continue;
+            if (to != NONE) { int left = c - 1 - i; want = left <= 2 ? to : Math.max(to - (left - 2), Math.min(to + left - 2, want)); }
             if (want == y[i]) continue;
             // a rail can only climb where it runs straight on both sides
             boolean st = straight(t, i - 1) && straight(t, i) && (i < 2 || y[i - 1] == y[i - 2] || Integer.compare(want, y[i]) == Integer.compare(y[i - 1], y[i - 2]));
             if (st) y[i] += Integer.compare(want, y[i]);
         }
+        return y;
+    }
+
+    private void rail(Track k) {
+        List<int[]> t = k.cells;
+        int[] y = k.y;
+        int c = t.size();
+        if (c < 2) return;
         int power = r.i("power"), since = power / 2;
         boolean sleepers = r.on("sleepers");
         for (int i = 0; i < c; i++) {
+            if (i == 0 && k.first || i == c - 1 && k.last) continue;
             int[] a = t.get(i), p = i > 0 ? t.get(i - 1) : null, q = i < c - 1 ? t.get(i + 1) : null;
             int dp = p == null ? -1 : dir(p[0] - a[0], p[1] - a[1]), dq = q == null ? -1 : dir(q[0] - a[0], q[1] - a[1]);
-            if (dp < 0) dp = dq ^ 1;
-            if (dq < 0) dq = dp ^ 1;
+            if (dp < 0) dp = k.on[0] >= 0 && c > 1 ? k.on[0] : dq ^ 1;
+            if (dq < 0) dq = k.on[1] >= 0 && c > 1 ? k.on[1] : dp ^ 1;
             String shape;
             boolean climb = false;
             if ((dp ^ 1) == dq) {
@@ -1296,7 +1838,7 @@ public final class RouteMaker {
         if (mode == 0) smooth(3);
         int height = r.i("h"), hold = (int) (4 / STEP), last = -hold;
         wallTop = new int[n];
-        int cur = round(h[0]) + height;
+        int cur = root != null && pin[0] >= 0 ? root.wallTop[pin[0]] : round(h[0]) + height;
         for (int i = 0; i < n; i++) {
             int want = round(h[i]) + height;
             if (want != cur && (i - last >= hold || Math.abs(want - cur) >= 2)) { cur += Integer.compare(want, cur) * Math.max(1, Math.abs(want - cur) - 1); last = i; }
@@ -1305,13 +1847,10 @@ public final class RouteMaker {
     }
 
     private void wall() {
-        wallTops();
-        over = new boolean[n];
         double width = r.get("width");
         int foot = r.i("foot"), sink = r.i("sink"), crest = r.i("crest"), butt = r.i("buttress"), lights = r.i("lights"), outer = r.i("out") == 0 ? -1 : 1;
-        List<double[]> gates = new ArrayList<>();
         int gw = r.i("gateW");
-        for (int p = 0; p < r.points.size(); p++) if (r.points.get(p).gate) gates.add(new double[]{at[p] * STEP, at[p]});
+        List<double[]> gates = gates();
         cells(width / 2 * maxW() + foot + 4, c -> {
             if (c.past) return;
             double hw = half(c.i, width);
@@ -1368,15 +1907,34 @@ public final class RouteMaker {
         // towers: on the points, and between them by distance
         List<Integer> spots = new ArrayList<>();
         double keep = r.get("towerR") * 2.5 + 2;
-        if (r.on("towerAt")) for (int p = 0; p < r.points.size(); p++) if (!r.points.get(p).gate) spots.add(at[p]);
-        int every = r.i("towers");
-        if (every > 0) for (double s = closed() || !r.on("towerAt") ? 0 : every; s <= len() + 0.01; s += every) {
-            int i = Math.min(n - 1, (int) Math.round(s / STEP));
-            boolean free = near(gates, i * STEP, gw / 2.0 + r.get("towerR") + 1) < 0;
-            for (int o : spots) if (Math.abs(o - i) * STEP < keep || closed() && (n - 1 - Math.abs(o - i)) * STEP < keep) { free = false; break; }
-            if (free) spots.add(i);
+        for (Leg g : legs) {
+            boolean ring = g.no == 0 && closed();
+            if (r.on("towerAt")) for (int p = 0; p < g.points.size(); p++) {
+                if (g.points.get(p).gate) continue;
+                int i = g.at[p];
+                boolean free = true;       // where it splits off one tower is enough
+                if (g.no > 0) for (int o : spots) if (Math.hypot(lx[o] - lx[i], lz[o] - lz[i]) < keep) free = false;
+                if (free) spots.add(i);
+            }
+            int every = r.i("towers");
+            if (every > 0) for (double s = g.no == 0 && (ring || !r.on("towerAt")) ? 0 : every; s <= g.len() + 0.01; s += every) {
+                int i = Math.min(g.b, g.a + (int) Math.round(s / STEP));
+                boolean free = near(gates, pos(i), gw / 2.0 + r.get("towerR") + 1) < 0;
+                for (int o : spots) {
+                    boolean same = o >= g.a && o <= g.b;
+                    if (same ? Math.abs(o - i) * STEP < keep || ring && (g.b - Math.abs(o - i)) * STEP < keep : Math.hypot(lx[o] - lx[i], lz[o] - lz[i]) < keep) { free = false; break; }
+                }
+                if (free) spots.add(i);
+            }
         }
         for (int i : spots) tower(i, width);
+    }
+
+    /** The places where it opens: the way along the line, the sample. */
+    private List<double[]> gates() {
+        List<double[]> l = new ArrayList<>();
+        for (Leg g : legs) for (int p = g.on == null ? 0 : 1; p < g.points.size(); p++) if (g.points.get(p).gate) l.add(new double[]{pos(g.at[p]), g.at[p]});
+        return l;
     }
 
     private static int near(List<double[]> l, double s, double d) {
@@ -1390,6 +1948,18 @@ public final class RouteMaker {
         boolean square = r.i("towerForm") == 1, roof = r.on("towerRoof");
         int wall = wallTop[i], top = wall + up, base = gy[i];
         double lim = square ? R + 0.01 : R + 0.35;
+        Leg own = legAt(i);
+        boolean ring = own.no == 0 && closed();
+        // other walls that run into it
+        List<double[]> ways = new ArrayList<>();
+        if (legs.size() > 1) for (Leg g : legs) if (g != own) {
+            int o = nearest(g, -1, cx, cz);
+            if (Math.hypot(lx[o] - cx, lz[o] - cz) > R) continue;
+            for (int d = -1; d <= 1; d += 2) for (int q = o; q >= g.a && q <= g.b; q += d) {
+                double f = Math.hypot(lx[q] - cx, lz[q] - cz);
+                if (f > R + 1) { ways.add(new double[]{(lx[q] - cx) / f, (lz[q] - cz) / f}); break; }
+            }
+        }
         // the door on the inner side
         int inner = r.i("out") == 0 ? 1 : -1;
         int dd = dir(-tz[i] * inner, tx[i] * inner);
@@ -1413,7 +1983,9 @@ public final class RouteMaker {
             for (int y = g + 1 - r.i("sink"); y <= top; y++) {
                 boolean floor = y == wall || y == top;
                 if (shell) {
-                    boolean walk = width >= 3 && r.i("crest") >= 2 && y > wall && y <= wall + 2 && side <= width / 2 - 1 && along > side && (i > 0 && i < n - 1 || closed() || (i == 0) == (dx * tx[i] + dz * tz[i] > 0));
+                    boolean walk = width >= 3 && r.i("crest") >= 2 && y > wall && y <= wall + 2 && side <= width / 2 - 1 && along > side && (i > own.a && i < own.b || ring || (i == own.a) == (dx * tx[i] + dz * tz[i] > 0));
+                    if (!ways.isEmpty() && width >= 3 && r.i("crest") >= 2 && y > wall && y <= wall + 2)
+                        for (double[] q2 : ways) walk |= Math.abs(dx * q2[1] - dz * q2[0]) <= width / 2 - 1 && dx * q2[0] + dz * q2[1] > Math.abs(dx * q2[1] - dz * q2[0]);
                     boolean door = y > base && y <= base + 2 && dx * DO[dd][0] + dz * DO[dd][1] > 0 && (DO[dd][0] != 0 ? dz == 0 : dx == 0);
                     boolean slit = !door && !walk && y > wall + 2 && y < top - 1 && Math.floorMod(y - wall, 4) != 3 && (dx == 0 || dz == 0) && up >= 5;
                     if (walk || door || slit) { drop(x, y, z); dig(x, y, z); continue; }
@@ -1444,13 +2016,9 @@ public final class RouteMaker {
 
     // ================================================================== fences and hedges
     private void fence() {
-        heights(0, 1);
-        over = new boolean[n];
         int width = r.i("width"), high = r.i("h"), post = r.i("post"), postUp = r.i("postUp"), gw = r.i("gateW");
         double uneven = r.get("uneven");
-        List<double[]> gates = new ArrayList<>();
-        for (int p = 0; p < r.points.size(); p++) if (r.points.get(p).gate) gates.add(new double[]{at[p] * STEP, at[p]});
-        List<int[]> t = track(0);
+        List<double[]> gates = gates();
         if (width > 1) {
             cells(width / 2.0 * maxW() + 2, c -> {
                 if (c.past || !in(c.d, half(c.i, width)) || near(gates, c.s, gw / 2.0) >= 0) return;
@@ -1459,9 +2027,21 @@ public final class RouteMaker {
                 int hh = uneven(high, uneven, c.x, c.z);
                 for (int y = g + 1; y <= g + hh; y++) put(c.x, y, c.z, pick("body", c.x, y, c.z, g, g + hh));
             });
-        } else for (int k = 0; k < t.size(); k++) {
+            return;
+        }
+        // posts where others split off
+        List<List<int[]>> all = new ArrayList<>();
+        java.util.Set<Long> splits = new java.util.HashSet<>(), taken = new java.util.HashSet<>();
+        for (Leg g : legs) {
+            List<int[]> t = track(g, 0);
+            all.add(t);
+            if (g.on != null && !t.isEmpty()) splits.add(column(t.get(0)[0], t.get(0)[1]));
+            if (g.tail != null && !t.isEmpty()) splits.add(column(t.get(t.size() - 1)[0], t.get(t.size() - 1)[1]));
+        }
+        for (List<int[]> t : all) for (int k = 0; k < t.size(); k++) {
             int[] a = t.get(k);
-            double s = a[2] * STEP;
+            if (!taken.add(column(a[0], a[1])) && legs.size() > 1) continue;
+            double s = pos(a[2]);
             if (near(gates, s, gw / 2.0) >= 0) {
                 // a gate of the same wood where there is one
                 String b = pick("body", a[0], gy[a[2]] + 1, a[1]);
@@ -1474,8 +2054,8 @@ public final class RouteMaker {
             int lowest = g, highest = g;
             for (int o = -1; o <= 1; o += 2) if (k + o >= 0 && k + o < t.size()) { lowest = Math.min(lowest, gy[t.get(k + o)[2]]); highest = Math.max(highest, gy[t.get(k + o)[2]]); }
             int hh = uneven(high, uneven, a[0], a[1]);
-            int top = Math.max(g + hh, highest - g > 1 ? highest + 1 : 0);
-            boolean isPost = post > 0 && (k % post == 0 || k == t.size() - 1) || near(gates, s, gw / 2.0 + 1.1) >= 0;
+            int top = Math.max(g + hh, highest - g > 1 ? highest + 1 : g);
+            boolean isPost = post > 0 && (k % post == 0 || k == t.size() - 1 || splits.contains(column(a[0], a[1]))) || near(gates, s, gw / 2.0 + 1.1) >= 0;
             if (isPost && r.mix("post") != null) {
                 int pt = top + postUp;
                 for (int y = g + 1; y <= pt; y++) put(a[0], y, a[1], pick("post", a[0], y, a[1]));
@@ -1495,10 +2075,10 @@ public final class RouteMaker {
     }
 
     // ================================================================== rivers
-    private void river() {
-        double width = r.get("width"), vary = r.get("vary"), rough = r.get("rough"), stony = r.get("stony"), reeds = r.get("reeds"), deco = r.get("deco");
-        int depth = r.i("depth"), banks = r.i("banks"), level = r.i("level"), decoW = r.i("decoW");
-        boolean lined = r.on("lined"), flow = r.on("flow");
+    private void planRiver() {
+        double width = r.get("width");
+        int level = r.i("level");
+        boolean flow = r.on("flow");
         over = new boolean[n];
         h = new double[n];
         // the lowest ground across the river; existing water keeps its level
@@ -1512,6 +2092,7 @@ public final class RouteMaker {
             } else if (i > 0) low = Math.min(low, (int) h[i - 1]);
             h[i] = low;
         }
+        if (root != null) { joinRiver(level, flow); return; }
         // from the higher end down to the lower one, in level pieces
         boolean down = h[0] >= h[n - 1];
         double cur = 1e9;
@@ -1521,6 +2102,28 @@ public final class RouteMaker {
             for (int q = 0; q < n; q++) { int i = down ? q : n - 1 - q; cur = Math.min(cur, h[i]); h[i] = cur; }
         }
         for (int i = 0; i < n; i++) h[i] -= level;
+    }
+
+    /** A branch meets the river at its level: from the higher end down, never below the lower one. */
+    private void joinRiver(int level, boolean flow) {
+        double a = root.h[pin[0]] + level, b = pin[n - 1] >= 0 ? root.h[pin[n - 1]] + level : h[n - 1], low = Math.min(a, b);
+        if (!flow) java.util.Arrays.fill(h, a);
+        else {
+            boolean down = a >= b;
+            double cur = 1e9;
+            for (int q = 0; q < n; q++) {
+                int i = down ? q : n - 1 - q;
+                cur = Math.min(cur, pin[i] >= 0 ? root.h[pin[i]] + level : h[i]);
+                h[i] = cur = Math.max(low, cur);
+            }
+        }
+        for (int i = 0; i < n; i++) h[i] = pin[i] >= 0 ? root.h[pin[i]] : h[i] - level;
+    }
+
+    private void river() {
+        double width = r.get("width"), vary = r.get("vary"), rough = r.get("rough"), stony = r.get("stony"), reeds = r.get("reeds"), deco = r.get("deco");
+        int depth = r.i("depth"), banks = r.i("banks"), level = r.i("level"), decoW = r.i("decoW");
+        boolean lined = r.on("lined");
         String water = r.mix("water");
         boolean dry = water != null && water.contains("minecraft:air"), wet = water != null && water.contains("minecraft:water");
         List<int[]> shore = new ArrayList<>();
@@ -1529,7 +2132,7 @@ public final class RouteMaker {
             double hw = half(c.i, width);
             if (vary > 0) hw *= 1 + vary * 0.8 * Generators.noise(c.s / 11, 1.3, c.d > 0 ? 40 : 0, r.seed);
             if (rough > 0) hw += rough * (1.3 * Generators.noise(c.x * 0.3, 5.5, c.z * 0.3, r.seed) + 0.7 * (rnd(c.x, 1, c.z, 3) - 0.5));
-            hw = Math.max(0.6, hw);
+            hw = Math.max(0.6, hw) + (lined ? 0 : c.more);
             if (c.past && lined) return;
             int W = (int) h[c.i];
             int g = e.ground(c.x, c.z, gy[c.i]);
@@ -1590,13 +2193,7 @@ public final class RouteMaker {
         });
         if (!dry) dam(river);
         // below a small waterfall the water coming down would wash a lily pad away
-        List<Long> pads = new ArrayList<>();
-        for (Map.Entry<Long, String> q : out.entrySet()) if (q.getValue().equals("minecraft:lily_pad"))
-            for (int[] d : DO) {
-                String o = out.get(BlueprintModel.pack(BlueprintModel.x(q.getKey()) + d[0], BlueprintModel.y(q.getKey()), BlueprintModel.z(q.getKey()) + d[1]));
-                if (o != null && o.startsWith("minecraft:water")) { pads.add(q.getKey()); break; }
-            }
-        for (long k : pads) out.remove(k);
+        for (long k : new ArrayList<>(out.keySet())) if ("minecraft:lily_pad".equals(out.get(k)) && washed(k, r.old ? 1 : 2)) out.remove(k);
         for (int[] q : shore) {
             int x = q[0], g = q[1], z = q[2];
             if (has(x, g + 1, z) != null && e.full(id(has(x, g + 1, z)))) continue;
@@ -1609,8 +2206,18 @@ public final class RouteMaker {
                 else if (under == null && e.soil(x, g, z) == 0) continue;
                 int hi = 1 + (int) (rnd(x, 17, z, 59) * 2.99);
                 for (int y = g + 1; y <= g + hi; y++) if (!e.blocked(x, y, z)) put(x, y, z, "minecraft:sugar_cane");
-            } else if (deco > 0 && rnd(x, 18, z, 61) < deco * (1.05 - 0.05 * q[3] / 10.0)) plant(x, g, z, "plants");
+            } else if (deco > 0 && rnd(x, 18, z, 61) < deco * (1.05 - 0.05 * q[3] / 10.0) && (r.old || !washed(key(x - ax, g + 1 - ay, z - az), 1))) plant(x, g, z, "plants");
         }
+    }
+
+    /** Water beside this place, or a little higher: it would run in here. */
+    private boolean washed(long k, int far) {
+        for (int dx = -far; dx <= far; dx++) for (int dz = -far; dz <= far; dz++) for (int up = 0; up <= (r.old ? 0 : 5); up++) {
+            if (Math.abs(dx) + Math.abs(dz) > far || dx == 0 && dz == 0) continue;
+            String o = out.get(BlueprintModel.pack(BlueprintModel.x(k) + dx, BlueprintModel.y(k) + up, BlueprintModel.z(k) + dz));
+            if (o != null && (o.startsWith("minecraft:water") || !r.old && (o.contains("seagrass") || o.contains("kelp")))) return true;
+        }
+        return false;
     }
 
     private boolean stone(int x, int z, double share) {
@@ -1618,24 +2225,37 @@ public final class RouteMaker {
     }
 
     // ================================================================== bridges
+    private void planBridge() {
+        over = new boolean[n];
+        h = new double[n];
+        for (int i = 0; i < n; i++) h[i] = ly[i];
+        smooth(4);
+        double rise = r.get("rise");
+        if (r.i("bridge") != Bridges.SIMPLE) {
+            java.util.Arrays.fill(over, true);
+            Span s = new Span();
+            s.b = n - 1;
+            s.design = design(0, n - 1);
+            if (!r.values.containsKey("rise")) rise = Bridges.rise(s.design, len());
+            spans.add(s);
+        }
+        if (root != null) rise *= Math.min(1, len() / Math.max(1, root.legs.get(0).len()));
+        for (int i = 0; i < n; i++) { double t = i / (double) (n - 1); h[i] += rise * 4 * t * (1 - t); }
+    }
+
     private void bridge() {
         if (r.i("bridge") != Bridges.SIMPLE) { crossing(); return; }
         double width = r.get("width"), rise = r.get("rise");
         int piers = r.i("piers"), under = r.i("under"), rail = r.i("railing"), lights = r.i("lights"), where = r.i("lightSide");
         boolean channel = r.on("channel") && width >= 3, roof = r.on("covered");
-        over = new boolean[n];
-        h = new double[n];
-        for (int i = 0; i < n; i++) h[i] = ly[i];
-        smooth(4);
-        for (int i = 0; i < n; i++) { double t = i / (double) (n - 1); h[i] += rise * 4 * t * (1 - t); }
         String deckMix = r.mix("deck");
         boolean slabs = deckMix != null && deckMix.contains("_slab*");
-        double half0 = width / 2;
-        // pillars: even distances, the ends stand on the banks
-        int spans = piers <= 0 ? 1 : Math.max(1, (int) Math.round(len() / piers));
-        double span = len() / spans;
         cells(width / 2 * maxW() + 3, c -> {
             if (c.past) return;
+            // pillars: even distances, the ends stand on the banks
+            Leg leg = legAt(c.i);
+            int spans = piers <= 0 ? 1 : Math.max(1, (int) Math.round(leg.len() / piers));
+            double span = leg.len() / spans, cs = c.s - pos(leg.a);
             double hw = half(c.i, width);
             boolean in = in(c.d, hw), side = !in && c.ad <= hw + 1;
             if (!in && !side) return;
@@ -1678,9 +2298,8 @@ public final class RouteMaker {
             }
             if (g == NONE || g >= y) return;
             // below the deck: distance to the nearest pillar line
-            double k = c.s / span, u = k - Math.floor(k);
+            double k = cs / span, u = k - Math.floor(k);
             double toPier = Math.min(u, 1 - u) * span;
-            boolean end = c.s < span / 2 || c.s > len() - span / 2;
             int nearest = (int) Math.round(k);
             boolean inner = nearest > 0 && nearest < spans;
             double pw = under == 1 ? Math.max(0.8, span * 0.09) : 0.55;
@@ -1707,8 +2326,9 @@ public final class RouteMaker {
             }
         });
         // rope bridges: strong posts at the ends
-        if (rise < 0 && rail > 0) for (int end = 0; end < 2; end++) for (int d = -1; d <= 1; d += 2) {
-            int i = end == 0 ? 0 : n - 1;
+        if (rise < 0 && rail > 0) for (Leg g : legs) for (int end = 0; end < 2; end++) for (int d = -1; d <= 1; d += 2) {
+            if ((end == 0 ? g.on : g.tail) != null) continue;
+            int i = end == 0 ? g.a : g.b;
             double hw = half(i, width) + 0.6;
             int x = round(lx[i] - tz[i] * d * hw), z = round(lz[i] + tx[i] * d * hw), y = round(h[i]);
             for (int q = y; q <= y + 3; q++) put(x, q, z, pick("pier", x, q, z));
@@ -1719,21 +2339,10 @@ public final class RouteMaker {
     /** The whole line is one bridge in one of the designs. */
     private void crossing() {
         double width = r.get("width");
-        over = new boolean[n];
-        java.util.Arrays.fill(over, true);
-        h = new double[n];
-        for (int i = 0; i < n; i++) h[i] = ly[i];
-        smooth(4);
-        Span s = new Span();
-        s.b = n - 1;
-        s.design = design(0, n - 1);
-        double rise = r.values.containsKey("rise") ? r.get("rise") : Bridges.rise(s.design, len());
-        for (int i = 0; i < n; i++) { double t = i / (double) (n - 1); h[i] += rise * 4 * t * (1 - t); }
-        spans.add(s);
-        s.paint = new Bridges(this, s, width, 3);
-        cells(width / 2 * maxW() + 5, c -> { if (!c.past) s.paint.add(c.x, c.z, c.i, c.d, c.ad, c.s, half(c.i, width)); });
+        for (Span s : spans) s.paint = new Bridges(this, s, width, 3);
+        cells(width / 2 * maxW() + 5, c -> { Bridges b = c.past ? null : bridgeAt(c.i); if (b != null) b.add(c.x, c.z, c.i, c.d, c.ad, c.s, half(c.i, width) + c.more); });
         Map<Long, Integer> tops = new HashMap<>();
-        s.paint.build(tops);
+        for (Span s : spans) s.paint.build(tops);
         steps(tops);
     }
 
@@ -1742,11 +2351,6 @@ public final class RouteMaker {
         double width = r.get("width");
         int high = r.i("h"), form = r.i("form"), frames = r.i("frames"), lights = r.i("lights");
         boolean lining = r.on("lining"), gutter = r.on("gutter") && width >= 4;
-        over = new boolean[n];
-        h = new double[n];
-        for (int i = 0; i < n; i++) h[i] = ly[i];
-        smooth(3);
-        limit(1);
         cells(width / 2 * maxW() + 3, c -> {
             if (c.past) return;
             double hw = half(c.i, width);
@@ -1803,23 +2407,21 @@ public final class RouteMaker {
 
     // ================================================================== a row of builds
     private void row() {
-        heights(0, 1);
-        over = new boolean[n];
         Blueprint b = r.build.isEmpty() ? null : e.build(r.build);
         if (b == null) { res.note = "Choose a blueprint for the row"; return; }
         int every = Math.max(1, r.i("every")), side = r.i("side"), off = r.i("off"), lift = r.i("lift"), face = r.i("face"), k = 0;
         boolean turned = r.on("turned"), any = r.on("anyTurn");
         String[][] states = new String[4][];
         long total = 0;
-        for (double s = 0; s <= len() + 0.01; s += every, k++) {
-            int i = Math.min(n - 1, (int) Math.round(s / STEP));
-            if (closed() && len() - s < every * 0.6) break;
+        for (Leg g : legs) for (double s = g.on == null ? 0 : every; s <= g.len() + 0.01; s += every, k++) {
+            int i = Math.min(g.b, g.a + (int) Math.round(s / STEP));
+            if ((g.no == 0 && closed() || g.tail != null) && g.len() - s < every * 0.6) break;
             for (int d = -1; d <= 1; d += 2) {
                 if (side == 0 && d > 0 || side == 1 && d > 0 || side == 2 && d < 0) continue;
                 double o = side == 0 ? 0 : off * d;
                 int x = round(lx[i] - tz[i] * o), z = round(lz[i] + tx[i] * o);
-                int g = e.ground(x, z, gy[i]);
-                if (g == NONE) g = gy[i];
+                int gr = e.ground(x, z, gy[i]);
+                if (gr == NONE) gr = gy[i];
                 // a blueprint's front looks south: turned so that it looks along the line, on the sides towards it
                 int t = face;
                 if (turned) t += side == 0 ? new int[]{2, 0, 1, 3}[dir(tx[i], tz[i])] : new int[]{2, 0, 1, 3}[dir(tz[i] * d, -tx[i] * d)];
@@ -1834,7 +2436,7 @@ public final class RouteMaker {
                 for (int q = 0; q < b.size(); q++) {
                     int px = b.xyz[3 * q], py = b.xyz[3 * q + 1], pz = b.xyz[3 * q + 2];
                     for (int u = 0; u < t; u++) { int nx = -pz; pz = px; px = nx; }
-                    put(x + px, g + 1 + lift + py, z + pz, states[t][b.pal[q]]);
+                    put(x + px, gr + 1 + lift + py, z + pz, states[t][b.pal[q]]);
                 }
             }
         }

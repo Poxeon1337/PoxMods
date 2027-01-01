@@ -175,7 +175,7 @@ final class Bridges {
     Bridges(RouteMaker m, RouteMaker.Span s, double width, int clear) {
         this.m = m; this.s = s; this.width = width; this.clear = Math.max(3, clear);
         len = (s.b - s.a) * RouteMaker.STEP;
-        s0 = s.a * RouteMaker.STEP;
+        s0 = m.pos(s.a);
         wood = wooden(m);
         lights = m.r.i("lights");
         flat = m.kind == RouteStyles.Kind.RAIL;

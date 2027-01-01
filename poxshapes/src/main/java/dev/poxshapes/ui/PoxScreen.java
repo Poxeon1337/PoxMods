@@ -909,7 +909,7 @@ public class PoxScreen extends Screen {
 
     private void tabPaths() {
         header("Draw a line");
-        for (String l : Ui.wrap("Choose what it becomes, then left click points on the ground and pull them until it fits. Right click a point or a bridge to change it.", cw)) note(l);
+        for (String l : Ui.wrap("Choose what it becomes, then left click points on the ground and pull them until it fits. Right click the line to split off another way, or to change a point or a bridge.", cw)) note(l);
         var kinds = dev.poxshapes.route.RouteStyles.Kind.values();
         for (int i = 0; i < kinds.length; i += 3) {
             W[] row = new W[3];
@@ -2875,7 +2875,7 @@ public class PoxScreen extends Screen {
         answer("see only one layer?", "Build > Layer by layer. " + PoxShapes.keyName(PoxShapes.LAYER_UP) + " and " + PoxShapes.keyName(PoxShapes.LAYER_DOWN) + " go up and down.", null, null, null);
         answer("build a big blueprint in parts?", "Edit shape > Build a part, or \"Part\" in the material list. The rest is hidden and its blocks are not counted; it stays one blueprint, "
                 + "\"Next part\" goes on with the other half.", null, null, null);
-        answer("draw a path, a wall or a bridge?", "Paths & walls, then left click sets points on the ground and pulls them. Right click on a point or a bridge changes it. "
+        answer("draw a path, a wall or a bridge?", "Paths & walls, then left click sets points on the ground and pulls them. Right click on the line splits off another way or changes a point or a bridge. "
                 + "On steep mountains the way winds up by itself.", null, null, null);
         answer("use a file from the internet?", "Put .litematic, .schem or .nbt files into .minecraft/schematics, then Blueprints > Import a schematic. "
                 + ".pxbp files go into the blueprint folder.", null, null, null);

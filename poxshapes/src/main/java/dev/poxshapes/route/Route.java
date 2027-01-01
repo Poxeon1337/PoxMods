@@ -49,6 +49,22 @@ public final class Route {
     public final Map<String, String> ways = new LinkedHashMap<>();
 
     public final List<P> points = new ArrayList<>();
+
+    /**
+     * A way that splits off from the line: from which one (0 = the drawn line, 1 = the first branch ...), where on it
+     * (number of the point + share of the way to the next one), and its points; the first one is the place where it splits
+     * off and follows the line.
+     */
+    public static final class Branch {
+        public int on;
+        public double at;
+        public final List<P> points = new ArrayList<>();
+
+        public Branch(int on, double at) { this.on = on; this.at = at; }
+        Branch copy() { Branch b = new Branch(on, at); for (P p : points) b.points.add(p.copy()); return b; }
+    }
+
+    public final List<Branch> branches = new ArrayList<>();
     public String style = "country_lane";
     /** The line ends where it starts. */
     public boolean closed;
@@ -99,8 +115,15 @@ public final class Route {
     }
 
     public Route copy() {
-        Route r = new Route();
+        Route r = part();
         for (P p : points) r.points.add(p.copy());
+        for (Branch b : branches) r.branches.add(b.copy());
+        return r;
+    }
+
+    /** The same look without any points. */
+    Route part() {
+        Route r = new Route();
         r.style = style; r.closed = closed; r.seed = seed; r.build = build;
         r.values.putAll(values); r.blocks.putAll(blocks);
         r.bridges.addAll(bridges);
@@ -113,8 +136,79 @@ public final class Route {
     public void move(int dx, int dy, int dz) {
         for (P p : points) { p.x += dx; p.y += dy; p.z += dz; }
         ways.clear();       // another ground
+        for (Branch b : branches) for (P p : b.points) { p.x += dx; p.y += dy; p.z += dz; }
         bridges.replaceAll(b -> new Own(b.x + dx, b.z + dz, b.design));
         ox += dx; oy += dy; oz += dz;
+    }
+
+    // ------------------------------------------------------------------ lines and their points
+    // A point is told by one number: line * LINE + index (the drawn line is 0, so its points are simply counted).
+    public static final int LINE = 100_000;
+
+    public static int ref(int line, int i) { return line * LINE + i; }
+
+    public int lines() { return 1 + branches.size(); }
+
+    /** The points of the drawn line (0) or of a branch (1 ...). */
+    public List<P> line(int no) { return no <= 0 || no > branches.size() ? points : branches.get(no - 1).points; }
+
+    public boolean has(int ref) { return ref >= 0 && ref / LINE <= branches.size() && ref % LINE < line(ref / LINE).size(); }
+
+    /** The point, null when it is gone. */
+    public P at(int ref) { return has(ref) ? line(ref / LINE).get(ref % LINE) : null; }
+
+    public boolean ring(int no) { return no == 0 && closed && points.size() >= 3; }
+
+    private static double far(P a, P b) { return Math.max(0.01, Math.hypot(a.x - b.x, a.z - b.z)); }
+
+    /** A new point in a line; what splits off there stays where it is. */
+    public void insert(int no, int i, P p) {
+        List<P> l = line(no);
+        int c = l.size();
+        i = Math.max(0, Math.min(i, c));
+        if (i < c || ring(no)) for (Branch b : branches) if (b.on == no) {
+            if (i == 0) { b.at++; continue; }
+            int k = i - 1, seg = (int) b.at;
+            double t = b.at - seg, d = far(l.get(k), p), u = d / (d + far(p, l.get(i % c)));
+            if (seg > k) b.at++;
+            else if (seg == k && t > 0) b.at = t < u ? k + t / u : k + 1 + (t - u) / (1 - u);
+        }
+        l.add(i, p);
+    }
+
+    /** Takes a point away; a branch without points goes with everything that splits off from it. */
+    public void remove(int ref) {
+        if (!has(ref)) return;
+        int no = ref / LINE, i = ref % LINE;
+        List<P> l = line(no);
+        int c = l.size();
+        if (no > 0 && (i == 0 || c <= 2)) { cut(no); return; }
+        boolean ring = ring(no) && c > 3;
+        if (c > 1) for (Branch b : branches) if (b.on == no) {
+            int seg = (int) b.at;
+            double t = b.at - seg;
+            if (!ring && (i == 0 || i == c - 1)) { b.at = i == 0 ? Math.max(0, b.at - 1) : Math.min(c - 2, b.at); continue; }
+            int k = Math.floorMod(i - 1, c), into = i == 0 ? c - 2 : i - 1;      // the pieces before and after become one
+            double before = far(l.get(k), l.get(i)), after = far(l.get(i), l.get((i + 1) % c));
+            if (seg == k) b.at = into + t * before / (before + after);
+            else if (seg == i) b.at = into + (before + t * after) / (before + after);
+            else if (seg > i) b.at--;
+        }
+        l.remove(i);
+    }
+
+    /** Takes a branch away, with those that split off from it. */
+    public void cut(int no) {
+        for (int k = branches.size(); k > no; k--) if (branches.get(k - 1).on == no) cut(k);
+        branches.remove(no - 1);
+        for (Branch b : branches) if (b.on > no) b.on--;
+    }
+
+    /** The drawn line runs the other way. */
+    public void turn() {
+        int c = points.size();
+        java.util.Collections.reverse(points);
+        for (Branch b : branches) if (b.on == 0) b.at = b.at > c - 1 ? c - 1 + (c - b.at) : c - 1 - b.at;
     }
 
     // ------------------------------------------------------------------ text
@@ -125,18 +219,18 @@ public final class Route {
     public String write() {
         JsonObject o = new JsonObject();
         o.addProperty("style", style);
-        StringBuilder b = new StringBuilder();
-        for (P p : points) {
-            if (b.length() > 0) b.append(';');
-            b.append(num(p.x)).append(',').append(num(p.y)).append(',').append(num(p.z));
-            boolean more = p.gate || p.sharp || p.up != 0 || p.go != 0;
-            if (p.w != 1 || more) b.append(',').append(num(p.w));
-            if (p.gate) b.append(",g");
-            if (p.sharp) b.append(",s");
-            if (p.up != 0) b.append(",u").append(p.up);
-            if (p.go != 0) b.append(",n").append(p.go);
+        o.addProperty("points", text(points));
+        if (!branches.isEmpty()) {
+            com.google.gson.JsonArray l = new com.google.gson.JsonArray();
+            for (Branch b : branches) {
+                JsonObject q = new JsonObject();
+                q.addProperty("on", b.on);
+                q.addProperty("at", num(b.at));
+                q.addProperty("points", text(b.points));
+                l.add(q);
+            }
+            o.add("branches", l);
         }
-        o.addProperty("points", b.toString());
         if (!old) o.addProperty("v", 2);
         if (closed) o.addProperty("closed", true);
         if (!bridges.isEmpty()) {
@@ -165,6 +259,38 @@ public final class Route {
         return o.toString();
     }
 
+    private static String text(List<P> points) {
+        StringBuilder b = new StringBuilder();
+        for (P p : points) {
+            if (b.length() > 0) b.append(';');
+            b.append(num(p.x)).append(',').append(num(p.y)).append(',').append(num(p.z));
+            boolean more = p.gate || p.sharp || p.up != 0 || p.go != 0;
+            if (p.w != 1 || more) b.append(',').append(num(p.w));
+            if (p.gate) b.append(",g");
+            if (p.sharp) b.append(",s");
+            if (p.up != 0) b.append(",u").append(p.up);
+            if (p.go != 0) b.append(",n").append(p.go);
+        }
+        return b.toString();
+    }
+
+    private static void points(String text, List<P> to) {
+        for (String s : text.split(";")) {
+            if (s.isBlank()) continue;
+            String[] q = s.split(",");
+            P p = new P(Double.parseDouble(q[0]), Double.parseDouble(q[1]), Double.parseDouble(q[2]));
+            if (q.length > 3) p.w = Double.parseDouble(q[3]);
+            for (int i = 4; i < q.length; i++) switch (q[i].charAt(0)) {
+                case 'g' -> p.gate = true;
+                case 's' -> p.sharp = true;
+                case 'u' -> p.up = Integer.parseInt(q[i].substring(1));
+                case 'n' -> p.go = Integer.parseInt(q[i].substring(1));
+                default -> { }
+            }
+            to.add(p);
+        }
+    }
+
     /** @return the route, or null when the text cannot be read */
     public static Route read(String text) {
         if (text == null || text.isEmpty()) return null;
@@ -172,19 +298,13 @@ public final class Route {
             JsonObject o = JsonParser.parseString(text).getAsJsonObject();
             Route r = new Route();
             r.style = o.get("style").getAsString();
-            for (String s : o.get("points").getAsString().split(";")) {
-                if (s.isBlank()) continue;
-                String[] q = s.split(",");
-                P p = new P(Double.parseDouble(q[0]), Double.parseDouble(q[1]), Double.parseDouble(q[2]));
-                if (q.length > 3) p.w = Double.parseDouble(q[3]);
-                for (int i = 4; i < q.length; i++) switch (q[i].charAt(0)) {
-                    case 'g' -> p.gate = true;
-                    case 's' -> p.sharp = true;
-                    case 'u' -> p.up = Integer.parseInt(q[i].substring(1));
-                    case 'n' -> p.go = Integer.parseInt(q[i].substring(1));
-                    default -> { }
-                }
-                r.points.add(p);
+            points(o.get("points").getAsString(), r.points);
+            if (o.has("branches")) for (JsonElement e : o.getAsJsonArray("branches")) {
+                JsonObject q = e.getAsJsonObject();
+                Branch b = new Branch(q.get("on").getAsInt(), q.get("at").getAsDouble());
+                if (b.on < 0 || b.on > r.branches.size()) throw new IllegalArgumentException("a branch of a line that is not there");
+                points(q.get("points").getAsString(), b.points);
+                r.branches.add(b);
             }
             r.old = !o.has("v");
             if (o.has("bridges")) for (String s : o.get("bridges").getAsString().split(";")) {

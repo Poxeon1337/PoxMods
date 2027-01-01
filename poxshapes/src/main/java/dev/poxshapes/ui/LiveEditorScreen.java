@@ -715,7 +715,7 @@ public class LiveEditorScreen extends Screen {
             "%s: puts a saved blueprint there. Wheel: the next one.",
             "%s a shape, then change or move it.",
             "Click two blocks: the corners. Then hold a wall and move the mouse to push or pull it (wheel: one block).",
-            "Left click: points on the ground, pull a point or the line to bend it. Right click a point or a bridge to change it.",
+            "Left click: points on the ground, pull a point or the line to bend it. Right click the line: split off another one, change a point or a bridge.",
             "Hold the button and move over the ground."};
     /** The button the tools work with: left always removes when the buttons are like in the game. */
     static String useButton() { return Settings.liveCreative ? "Right click" : "Click"; }
@@ -960,7 +960,7 @@ public class LiveEditorScreen extends Screen {
         String[][] more = {{"W A S D", "fly"}, {"Space / Shift", "up / down"}, {"Ctrl", "fast"}, {"Ctrl + wheel", "speed"},
                 {"1-9 / wheel", "hotbar slot"}, {"E", "edit the hotbar"}, {"+ / -", "brush size"}, {"Shift + click", "two corners: box"},
                 {"F X Q G B V C P T", "tools"}, {"O", "plan / real blocks"}, {"Area: hold a wall", "push / pull it"},
-                {"Path: hold a point", "pull it"}, {"Path: hold the line", "bend it"}, {"Path: wheel", "width"}, {"Path: H", "gate at a point"}, {"Path: Enter", "new line"}, {"Tab", "next tool"}, {"R", "turn (also the block)"}, {"Ctrl+C / X / V", "area: copy, cut, paste"}, {"Del", "area: take away"}, {"Terrain: wheel", "brush size"}, {"Ctrl+Z / Y", "undo / redo"}, {"Esc", "done"}};
+                {"Path: hold a point", "pull it"}, {"Path: hold the line", "bend it"}, {"Path: wheel", "width"}, {"Path: H", "gate at a point"}, {"Path: B on the line", "split off"}, {"Path: Enter", "new line"}, {"Tab", "next tool"}, {"R", "turn (also the block)"}, {"Ctrl+C / X / V", "area: copy, cut, paste"}, {"Del", "area: take away"}, {"Terrain: wheel", "brush size"}, {"Ctrl+Z / Y", "undo / redo"}, {"Esc", "done"}};
         for (String[][] part : new String[][][]{keys, more}) for (String[] k : part) panel.add(new Info(k[0], () -> k[1], () -> ACCENT_LIGHT), 9);
     }
 
@@ -2212,10 +2212,11 @@ public class LiveEditorScreen extends Screen {
         if (panel.key(key, mods)) return true;
         if (panel.typing()) return true;
         if (tool == AREA && area.key(key, Screen.hasControlDown(), letter(key, scan))) return true;
+        if (key == 256 && tool == PATH && path.cancel()) return true;
         if (key == 256) { close(); return true; }
         if (Screen.hasControlDown() && isLetter(key, scan, 'z')) { if (Screen.hasShiftDown()) redoLast(); else undoLast(); return true; }
         if (Screen.hasControlDown() && isLetter(key, scan, 'y')) { redoLast(); return true; }
-        if (tool == PATH && path.key(key, isLetter(key, scan, 'h') ? 'h' : ' ')) return true;
+        if (tool == PATH && path.key(key, isLetter(key, scan, 'h') ? 'h' : isLetter(key, scan, 'b') ? 'b' : ' ')) return true;
         if (key == 259) { undoLast(); return true; }                                          // Backspace: undo
         Shape s = ShapeManager.selected();
         if (key >= 49 && key <= 57) { selectSlot(key - 49); buildPanel(); return true; }   // 1-9: hotbar

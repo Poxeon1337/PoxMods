@@ -419,33 +419,42 @@ public final class ShapeRenderer {
     private static boolean routeHandles(BufferBuilder bb, Vec3d cam, float rx, float rz) {
         var route = dev.poxshapes.route.Routes.current();
         var res = dev.poxshapes.route.Routes.result();
-        int cyan = 0x22D3EE, yellow = 0xFDE047, green = 0x34D399;
-        if (res != null) {
+        int cyan = 0x22D3EE, yellow = 0xFDE047, green = 0x34D399, orange = 0xFB923C;
+        if (res != null) for (var one : res.lines) {
             double[] o = null;
-            for (int i = 0; i < res.line.size(); i++) {
-                if (i % 2 == 1 && i != res.line.size() - 1) continue;
-                double[] q = res.line.get(i);
+            for (int i = 0; i < one.points.size(); i++) {
+                if (i % 2 == 1 && i != one.points.size() - 1) continue;
+                double[] q = one.points.get(i);
                 if (o != null && Math.abs(q[0] - cam.x) < 200 && Math.abs(q[2] - cam.z) < 200)
                     beam(bb, (float) (o[0] + 0.5 - cam.x), (float) (o[1] + 1.12 - cam.y), (float) (o[2] + 0.5 - cam.z),
                             (float) (q[0] + 0.5 - cam.x), (float) (q[1] + 1.12 - cam.y), (float) (q[2] + 0.5 - cam.z), 0.035f, 210, cyan);
                 o = q;
             }
         }
-        for (int i = 0; i < route.points.size(); i++) {
-            var q = route.points.get(i);
-            boolean hot = i == dev.poxshapes.route.Routes.hot;
+        for (int no = 0; no < route.lines(); no++) for (int i = 0; i < route.line(no).size(); i++) {
+            var q = route.line(no).get(i);
+            boolean hot = dev.poxshapes.route.Route.ref(no, i) == dev.poxshapes.route.Routes.hot, start = no > 0 && i == 0;
             float x = (float) (q.x + 0.5 - cam.x), y = (float) (q.y + 1 - cam.y), z = (float) (q.z + 0.5 - cam.z);
-            float d = (float) Math.sqrt(x * x + y * y + z * z), s = Math.max(0.16f, Math.min(0.9f, d * 0.012f)) * (hot ? 1.45f : 1f);
-            int c = hot ? yellow : q.gate ? green : cyan;
+            float d = (float) Math.sqrt(x * x + y * y + z * z), s = Math.max(0.16f, Math.min(0.9f, d * 0.012f)) * (hot ? 1.45f : 1f) * (start ? 0.7f : 1f);
+            int c = hot ? yellow : start ? orange : q.gate ? green : cyan;
             box(bb, x - 0.03f, y - 0.9f, z - 0.03f, x + 0.03f, y + 0.3f, z + 0.03f, 200, (c >> 16) & 255, (c >> 8) & 255, c & 255);
             box(bb, x - s, y + 0.3f, z - s, x + s, y + 0.3f + 2 * s, z + s, 235, (c >> 16) & 255, (c >> 8) & 255, c & 255);
-            pixelText(bb, (i + 1) + (q.gate ? " gate" : ""), x, y + 0.6f + 2 * s, z, rx, rz, Math.max(0.05f, Math.min(0.24f, d * 0.004f)), c);
+            if (!start) pixelText(bb, (no > 0 ? no + "-" + i : "" + (i + 1)) + (q.gate ? " gate" : ""), x, y + 0.6f + 2 * s, z, rx, rz, Math.max(0.05f, Math.min(0.24f, d * 0.004f)), c);
         }
         double[] l = dev.poxshapes.route.Routes.hotLine;
         if (l != null) {
             float x = (float) (l[0] + 0.5 - cam.x), y = (float) (l[1] + 1.12 - cam.y), z = (float) (l[2] + 0.5 - cam.z);
             float s = Math.max(0.12f, Math.min(0.7f, (float) Math.sqrt(x * x + y * y + z * z) * 0.009f));
             box(bb, x - s, y - s, z - s, x + s, y + s, z + s, 240, 0xFD, 0xE0, 0x47);
+        }
+        // a way that is about to split off: from there to the cursor
+        var split = dev.poxshapes.route.Routes.split;
+        if (split != null) {
+            double[] p = split.place(), to = l != null ? l : LiveRender.target == null ? null : new double[]{LiveRender.target[0], LiveRender.target[1], LiveRender.target[2]};
+            float x = (float) (p[0] + 0.5 - cam.x), y = (float) (p[1] + 1.12 - cam.y), z = (float) (p[2] + 0.5 - cam.z);
+            float s = Math.max(0.14f, Math.min(0.8f, (float) Math.sqrt(x * x + y * y + z * z) * 0.011f));
+            box(bb, x - s, y - s, z - s, x + s, y + s, z + s, 240, 0xFB, 0x92, 0x3C);
+            if (to != null) beam(bb, x, y, z, (float) (to[0] + 0.5 - cam.x), (float) (to[1] + 1.12 - cam.y), (float) (to[2] + 0.5 - cam.z), 0.05f, 220, orange);
         }
         return !route.points.isEmpty();
     }
