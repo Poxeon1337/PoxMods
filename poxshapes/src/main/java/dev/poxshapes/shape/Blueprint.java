@@ -124,7 +124,15 @@ public final class Blueprint {
         if (slanted(name)) return slantedOf(name);
         Blueprint b = ALL.get(name.toLowerCase(Locale.ROOT));
         if (b == null && dir != null) {
-            try { Path f = locate(name); b = f == null ? null : read(f); if (b != null) ALL.put(name.toLowerCase(Locale.ROOT), b); } catch (Exception ignored) {}
+            try {
+                Path f = locate(name);
+                Stamp st = f == null ? null : stamp(f);               // before reading: a change meanwhile is noticed then
+                b = f == null ? null : read(f);
+                if (b != null) {
+                    ALL.put(name.toLowerCase(Locale.ROOT), b);
+                    if (st != null) STAMPS.put(name.toLowerCase(Locale.ROOT), st);
+                }
+            } catch (Exception ignored) {}
         }
         return b;
     }
@@ -171,6 +179,56 @@ public final class Blueprint {
         } catch (IOException ignored) {}
         write(b, f);
         if (!f.equals(file(b.name))) FILES.put(b.name.toLowerCase(Locale.ROOT), f);
+        Stamp st = stamp(f);
+        if (st != null) STAMPS.put(b.name.toLowerCase(Locale.ROOT), st);
+    }
+
+    // ------------------------------------------------------------------ files somebody else changes while the game runs
+    /** A file as it was when it was last read or written here. */
+    private record Stamp(Path file, long time, long size) {}
+    private static final Map<String, Stamp> STAMPS = new ConcurrentHashMap<>();
+    /** Seen changed the last time: taken when it is still the same the next time, so a file is never read half written. */
+    private static final Map<String, Stamp> SEEN = new ConcurrentHashMap<>();
+
+    /** New content of a file, and what was known of it before. */
+    public record Changed(String key, Object before, Object after, Blueprint now) {}
+
+    private static Stamp stamp(Path f) {
+        try {
+            var a = Files.readAttributes(f, java.nio.file.attribute.BasicFileAttributes.class);
+            return new Stamp(f, a.lastModifiedTime().toMillis(), a.size());
+        } catch (IOException e) { return null; }
+    }
+
+    /** Loaded blueprints whose files somebody else has written since (off the game's thread; `take` puts them in). Not the live edits: those are the game's own. */
+    public static List<Changed> changedFiles() {
+        List<Changed> l = new ArrayList<>();
+        for (Map.Entry<String, Stamp> e : STAMPS.entrySet()) {
+            String key = e.getKey();
+            Stamp was = e.getValue(), is = key.startsWith("~") ? null : stamp(was.file);
+            if (is == null || is.equals(was)) { SEEN.remove(key); continue; }
+            if (!is.equals(SEEN.put(key, is))) continue;
+            try {
+                Blueprint b = read(is.file);
+                if (b != null && b.name.equalsIgnoreCase(key)) { l.add(new Changed(key, was, is, b)); SEEN.remove(key); }
+            } catch (Exception ignored) { /* not a whole file yet: again the next time */ }
+        }
+        return l;
+    }
+
+    /** Puts a changed file in (game thread). @return false when it was saved here meanwhile, or holds the same blocks as before */
+    public static boolean take(Changed c) {
+        if (!c.before.equals(STAMPS.get(c.key))) return false;
+        STAMPS.put(c.key, (Stamp) c.after);
+        Blueprint old = ALL.get(c.key);
+        if (old != null && old.same(c.now)) return false;
+        put(c.now);
+        return true;
+    }
+
+    private boolean same(Blueprint o) {
+        return sizeX == o.sizeX && sizeY == o.sizeY && sizeZ == o.sizeZ && Arrays.equals(palette, o.palette) && Arrays.equals(pal, o.pal)
+                && Arrays.equals(xyz, o.xyz) && extras.equals(o.extras);
     }
 
     static Path historyDir(String name) { return dir.resolve(".history").resolve(fileName(name)); }
@@ -240,6 +298,7 @@ public final class Blueprint {
 
     public static void delete(String name) {
         ALL.remove(name.toLowerCase(Locale.ROOT));
+        STAMPS.remove(name.toLowerCase(Locale.ROOT));
         VERSION.merge(name.toLowerCase(Locale.ROOT), 1, Integer::sum);
         if (dir != null) try { Path f = locate(name); if (f != null) dev.poxshapes.core.PoxFiles.delete(f); FILES.remove(name.toLowerCase(Locale.ROOT)); } catch (IOException ignored) {}
     }

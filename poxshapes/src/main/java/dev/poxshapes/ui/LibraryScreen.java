@@ -103,6 +103,9 @@ public class LibraryScreen extends Screen {
         return l;
     }
 
+    /** Files were replaced while this is open. */
+    public void filesChanged() { listAt = 0; buildSide(); }
+
     private static int size(String n) { Blueprint b = Blueprint.get(n); return b == null ? 0 : b.size(); }
     private static long vol(String n) { Blueprint b = Blueprint.get(n); return b == null ? 0 : (long) b.sizeX * b.sizeY * b.sizeZ; }
 

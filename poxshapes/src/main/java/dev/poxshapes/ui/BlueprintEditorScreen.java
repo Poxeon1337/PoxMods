@@ -398,6 +398,14 @@ public class BlueprintEditorScreen extends Screen {
         say("Brush: " + bv.name(i));
     }
 
+    /** The file of the blueprint that is open here was replaced outside the game. */
+    public void fileChanged(java.util.List<String> names) {
+        if (names.stream().noneMatch(n -> n.equalsIgnoreCase(model.name))) return;
+        Blueprint b = Blueprint.get(model.name);
+        if (model.modified || b == null) say("The file has changed. Saving puts yours over it (the other one stays under Older versions)", CONFLICT);
+        else client.setScreen(new BlueprintEditorScreen(parent, b));
+    }
+
     private void save() {
         if (truncated) { say("Too big to save from the editor", DANGER); return; }
         String n = saveName.trim();

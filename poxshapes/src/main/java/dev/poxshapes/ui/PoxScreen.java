@@ -2499,7 +2499,7 @@ public class PoxScreen extends Screen {
     }
 
     private static String[] bpCache = new String[0];
-    static long bpCacheAt;
+    public static long bpCacheAt;
 
     /** Saved blueprint names (re-read at most every 2 s). */
     static String[] bpNames() {

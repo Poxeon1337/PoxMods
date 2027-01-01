@@ -71,6 +71,7 @@ public final class PoxShapes implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(CopyBuild::tick);
         ClientTickEvents.START_CLIENT_TICK.register(BuildWatch::tick);
         ClientTickEvents.START_CLIENT_TICK.register(PickBlock::tick);
+        ClientTickEvents.END_CLIENT_TICK.register(FileWatch::tick);
         ClientTickEvents.END_CLIENT_TICK.register(PoxShapes::tick);
         ClientTickEvents.END_CLIENT_TICK.register(dev.poxshapes.ui.LiveEditorScreen::keepCamera);
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(ctx -> { if (Settings.renderStage == 0) ShapeRenderer.render(ctx); });
