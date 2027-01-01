@@ -3,7 +3,9 @@ package dev.pox.poxprinter;
 import dev.poxshapes.api.PoxShapesApi;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.ChestBlock;
 import net.minecraft.block.enums.BedPart;
+import net.minecraft.block.enums.ChestType;
 import net.minecraft.block.enums.DoubleBlockHalf;
 import net.minecraft.block.enums.SlabType;
 import net.minecraft.client.MinecraftClient;
@@ -167,6 +169,7 @@ public final class Printer {
 			if (!want.canPlaceAt(mc.world, pos)) continue;                // a torch without its wall yet ...: later
 			if (inTheWay(mc, p, pos, want)) continue;
 			if (!carried(mc, pos, want)) { answer = true; continue; }
+			if (otherHalfFirst(mc, pos, want)) continue;
 			jobs.add(new Job(pos, want, ranks.computeIfAbsent(want.getBlock().asItem(), i -> Hotbar.rank(p, i))));
 		}
 		Hotbar.BUSY.clear();
@@ -361,8 +364,38 @@ public final class Printer {
 			BlockPos d = pos.down();
 			return !Clicks.open(d.asLong()) && !net.minecraft.block.FallingBlock.canFallThrough(mc.world.getBlockState(d));
 		}
+		if (want.contains(Properties.CHEST_TYPE) && want.contains(Properties.HORIZONTAL_FACING)) {
+			// what the chests left and right of it have joined to has to be sure, so the clicks beside those count too
+			Direction f = want.get(Properties.HORIZONTAL_FACING);
+			return !Clicks.openAround(pos) && !Clicks.openAround(pos.offset(f.rotateYClockwise())) && !Clicks.openAround(pos.offset(f.rotateYCounterclockwise()));
+		}
 		if (b instanceof net.minecraft.block.AbstractChestBlock<?> || leans(mc, want)) return !Clicks.openAround(pos);
 		return true;
+	}
+
+	/**
+	 * Without sneak (riding, or switched off) a chest joins whatever single chest stands beside it, the one on its
+	 * clockwise side first. So the right half of a pair is always put down first: then the left one can only join that.
+	 */
+	private static boolean otherHalfFirst(MinecraftClient mc, BlockPos pos, BlockState want) {
+		if (Config.sneak && !riding || !want.contains(Properties.CHEST_TYPE) || want.get(Properties.CHEST_TYPE) != ChestType.LEFT) return false;
+		BlockPos half = pos.offset(ChestBlock.getFacing(want));
+		if (!mc.world.getBlockState(half).isReplaceable()) return false;
+		BlockState o = PoxShapesApi.plannedAt(half.getX(), half.getY(), half.getZ());
+		return o != null && o.getBlock() == want.getBlock() && o.get(Properties.CHEST_TYPE) == ChestType.RIGHT
+			&& o.get(Properties.HORIZONTAL_FACING) == want.get(Properties.HORIZONTAL_FACING);
+	}
+
+	/** Alone until the other half of the pair stands there, then joined to that one: never to the chest of another pair beside it. */
+	private static boolean chestFits(MinecraftClient mc, BlockState want, BlockState got, BlockPos pos) {
+		ChestType w = want.get(Properties.CHEST_TYPE);
+		if (w != ChestType.SINGLE) {
+			BlockState o = mc.world.getBlockState(pos.offset(ChestBlock.getFacing(want)));
+			if (o.getBlock() != want.getBlock() || o.get(Properties.CHEST_TYPE) != ChestType.SINGLE
+				|| o.get(Properties.HORIZONTAL_FACING) != want.get(Properties.HORIZONTAL_FACING)) w = ChestType.SINGLE;
+		}
+		// two single chests side by side cannot be placed without sneak: with the setting off better so than not at all
+		return got.get(Properties.CHEST_TYPE) == w || soft && !Config.sneak && !riding && want.get(Properties.CHEST_TYPE) == ChestType.SINGLE;
 	}
 
 	private static final java.util.Map<BlockState, Boolean> LEANS = new java.util.IdentityHashMap<>();
@@ -501,7 +534,7 @@ public final class Printer {
 	private static boolean soft;
 
 	private static boolean hasSoft(BlockState want) {
-		return want.contains(Properties.DOOR_HINGE) || want.contains(Properties.CHEST_TYPE) || railTurn(want) != null;
+		return want.contains(Properties.DOOR_HINGE) || want.contains(Properties.CHEST_TYPE) && !Config.sneak || railTurn(want) != null;
 	}
 
 	/** north_south / east_west of a straight, flat rail, else null (corners and slopes come from the rails around it). */
@@ -510,18 +543,9 @@ public final class Printer {
 		return s == net.minecraft.block.enums.RailShape.NORTH_SOUTH || s == net.minecraft.block.enums.RailShape.EAST_WEST ? s : null;
 	}
 
-	private static boolean softFits(MinecraftClient mc, BlockState want, BlockState got, BlockPos pos) {
+	private static boolean softFits(BlockState want, BlockState got) {
 		if (want.contains(Properties.DOOR_HINGE) && got.get(Properties.DOOR_HINGE) != want.get(Properties.DOOR_HINGE)) return false;
 		if (railTurn(want) != null && railTurn(got) != railTurn(want)) return false;
-		if (want.contains(Properties.CHEST_TYPE)) {
-			var w = want.get(Properties.CHEST_TYPE);
-			if (w != net.minecraft.block.enums.ChestType.SINGLE) {             // the first half stands alone until the second one comes
-				BlockState o = mc.world.getBlockState(pos.offset(net.minecraft.block.ChestBlock.getFacing(want)));
-				if (o.getBlock() != want.getBlock() || o.get(Properties.CHEST_TYPE) != net.minecraft.block.enums.ChestType.SINGLE
-					|| o.get(Properties.HORIZONTAL_FACING) != want.get(Properties.HORIZONTAL_FACING)) w = net.minecraft.block.enums.ChestType.SINGLE;
-			}
-			if (got.get(Properties.CHEST_TYPE) != w) return false;
-		}
 		return true;
 	}
 
@@ -534,8 +558,13 @@ public final class Printer {
 	/** Where on the side that click goes (a door's hinge goes by the half of the block clicked on). */
 	private static double clickDx, clickDz;
 	private static final double[][] MIDDLE = {{0, 0}}, AROUND = {{0, 0}, {0.3, 0}, {-0.3, 0}, {0, 0.3}, {0, -0.3}};
-	/** The player rides something this tick; a riding click sent its own look. */
-	private static boolean riding, ridingLook;
+	/** The player rides something this tick. */
+	private static boolean riding;
+	/**
+	 * Riding: the look this click needs and the player's own {yaw, pitch, yaw, pitch}. Both go out around the click in one
+	 * go (ClientConnectionMixin), so the server cannot turn the rider back with the mount in between.
+	 */
+	public static float[] ridingLook;
 
 	/**
 	 * The click with sneak (as usual), else - when the clicked block cannot be opened or switched - without it (a
@@ -587,7 +616,8 @@ public final class Printer {
 			} else got = want.getBlock().getPlacementState(ctx);
 			if (got == null || !got.canPlaceAt(mc.world, pos)) return false;
 			for (var k : KEY) if (want.contains(k) && (!got.contains(k) || !got.get(k).equals(want.get(k)))) return false;
-			return soft || softFits(mc, want, got, pos);
+			if (want.contains(Properties.CHEST_TYPE) && !chestFits(mc, want, got, pos)) return false;
+			return soft || softFits(want, got);
 		} catch (Exception e) {
 			return true;                                                   // a block that cannot be tried: as before
 		} finally {
@@ -609,13 +639,14 @@ public final class Printer {
 		if (!p.getMainHandStack().isOf(want.getBlock().asItem())) return false;   // never with another block in the hand
 		BlockHitResult hit = new BlockHitResult(hitPoint(np, side, want), Direction.byId(side), np, false);
 		float yaw = p.getYaw(), pitch = p.getPitch();
-		boolean turned = false, sneaked = false;
-		ridingLook = false;
+		boolean turned = false, sneaked = false, stood = false;
+		boolean key = p.input.sneaking;
+		ridingLook = null;
 		var net = mc.getNetworkHandler();
 		try {
-			if (look >= 0 && riding) {                                     // riding: the look goes out right with the click, back after
-				net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(rot[0], rot[1], p.isOnGround()));
-				ridingLook = true;
+			// also when the last look told would do: a mount turns its rider back towards its own front on the server, without a word
+			if (riding && (look >= 0 || turned(want))) {
+				ridingLook = new float[]{rot[0], rot[1], yaw, pitch};
 			}
 			p.setYaw(rot[0]);                                              // the look the server has: the game's own guess of the result uses it too
 			p.setPitch(rot[1]);
@@ -624,25 +655,33 @@ public final class Printer {
 				net.sendPacket(new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY));
 				p.setSneaking(true);
 				sneaked = true;
+			} else if (!clickSneak && p.isSneaking() && !riding) {           // the sneak key is held, but this click needs to go without
+				net.sendPacket(new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY));
+				stood = true;
 			}
+			if (sneaked || stood) p.input.sneaking = clickSneak;             // (so the game's own guess is the server's result)
 			PoxShapesApi.placing(pos.getX(), pos.getY(), pos.getZ());
 			if (!send(mc, p, hit, pos, mc.world.getBlockState(pos), true)) return false;
 			if (want.getBlock() instanceof net.minecraft.block.AbstractSignBlock) signAt = System.currentTimeMillis();
 			return true;
 		} finally {
+			p.input.sneaking = key;
 			if (sneaked) {
 				p.setSneaking(false);
 				net.sendPacket(new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.RELEASE_SHIFT_KEY));
-			}
+			} else if (stood) net.sendPacket(new ClientCommandC2SPacket(p, ClientCommandC2SPacket.Mode.PRESS_SHIFT_KEY));
 			if (turned) {
 				p.setYaw(yaw);
 				p.setPitch(pitch);
 			}
-			if (ridingLook) {
-				net.sendPacket(new net.minecraft.network.packet.c2s.play.PlayerMoveC2SPacket.LookAndOnGround(yaw, pitch, p.isOnGround()));
-				ridingLook = false;
-			}
+			ridingLook = null;                                             // (nothing was sent)
 		}
+	}
+
+	/** Blocks that face by the look of whoever places them. */
+	private static boolean turned(BlockState st) {
+		return st.contains(Properties.HORIZONTAL_FACING) || st.contains(Properties.FACING) || st.contains(Properties.ROTATION) || st.contains(Properties.ORIENTATION)
+			|| st.contains(Properties.HORIZONTAL_AXIS);
 	}
 
 	/** Clicking this block would open or switch it (chests, crafting tables, doors, levers ...). */
