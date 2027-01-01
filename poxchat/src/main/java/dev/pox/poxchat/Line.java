@@ -96,10 +96,16 @@ public final class Line {
 	public static volatile java.util.function.Predicate<String> playerCheck;
 
 	/** "Badges Name" in front of ": " is a speaker if it carries a badge / symbol or the name is an online player. */
+	private static final java.util.regex.Pattern CHANNEL_SPEAKER =
+		java.util.regex.Pattern.compile("^\\[[^\\]\\s][^\\]]{0,15}\\]\\s*[A-Za-z0-9_.*~-]{2,20}$");
+
 	static boolean speaker(String part) {
 		java.util.function.Predicate<String> check = playerCheck;
 		if (check == null) return true;
 		if (part.codePoints().anyMatch(cp -> cp >= 0x2000)) return true;
+		// an extra chat channel in brackets in front of one name ("[Delta] Benny: hi", a rank chat across the whole
+		// network, so the name is often not on this server's player list): a player line, not a server line
+		if (CHANNEL_SPEAKER.matcher(part.trim()).matches()) return true;
 		String[] words = part.trim().split("\\s+");
 		String name = cleanName(words[words.length - 1]);
 		return name != null && check.test(name);
