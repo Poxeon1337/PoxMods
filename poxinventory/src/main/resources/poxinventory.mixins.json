@@ -6,7 +6,9 @@
   "client": [
     "ClickSlotMixin",
     "DropMixin",
-    "ActionPacketMixin"
+    "ActionPacketMixin",
+    "ClickRecipeMixin",
+    "RecipeButtonMixin"
   ],
   "injectors": {
     "defaultRequire": 1

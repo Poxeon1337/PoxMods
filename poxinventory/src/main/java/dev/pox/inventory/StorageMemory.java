@@ -78,6 +78,8 @@ public final class StorageMemory {
 	private static final Map<String, Map<Long, Entry>> dims = new LinkedHashMap<>();
 	private static Entry ender;
 	private static boolean dirty;
+	/** counts up with every change (for the shared PoxStorage) */
+	static long version;
 
 	// ------------------------------------------------------------------ persistence
 
@@ -95,6 +97,7 @@ public final class StorageMemory {
 		dims.clear();
 		ender = null;
 		load();
+		version++;
 		return true;
 	}
 
@@ -581,6 +584,7 @@ public final class StorageMemory {
 			d.put(e.pos, e);
 		}
 		dirty = true;
+		version++;
 		flush();
 		if (Config.autoUnmark) SearchScreen.onContainerSaved(e, beforeItems);
 	}
@@ -630,6 +634,7 @@ public final class StorageMemory {
 		gone.keySet().retainAll(still);
 		if (changed) {
 			dirty = true;
+			version++;
 			flush();
 		}
 	}
@@ -678,6 +683,7 @@ public final class StorageMemory {
 			else dims.computeIfAbsent(e.dim, x -> new LinkedHashMap<>()).put(e.pos, e);
 		}
 		dirty = true;
+		version++;
 		flush();
 	}
 
@@ -723,6 +729,7 @@ public final class StorageMemory {
 			if (d != null) d.remove(e.pos);
 		}
 		dirty = true;
+		version++;
 		flush();
 	}
 
@@ -731,6 +738,7 @@ public final class StorageMemory {
 		dims.clear();
 		ender = null;
 		dirty = true;
+		version++;
 		flush();
 	}
 

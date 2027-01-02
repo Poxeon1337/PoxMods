@@ -90,6 +90,7 @@ public final class InventoryUi {
 		};
 	}
 
+
 	/** @return the button id under the mouse or -1 */
 	private static int buttonAt(HandledScreen<?> s, double mx, double my) {
 		if (!showButtons(s)) return -1;

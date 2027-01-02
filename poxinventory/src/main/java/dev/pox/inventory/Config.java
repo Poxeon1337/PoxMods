@@ -32,6 +32,7 @@ public final class Config {
 	public static int lockColor = 0;
 	public static boolean lockTint = false;
 	public static boolean lockPopups = true;
+	public static boolean lockRecipes = true; // recipe book: lock on recipes that need items from locked slots
 	public static boolean lockPickGuard = true; // pick block never swaps a locked hotbar slot
 	public static boolean lockTooltip = true;
 	public static int lockHud = 0; // 0 auto, 1 on, 2 off
@@ -123,6 +124,7 @@ public final class Config {
 				lockColor = clamp(Json.i(m, "lockColor", lockColor), LOCK_COLORS.length);
 				lockTint = Json.b(m, "lockTint", lockTint);
 				lockPopups = Json.b(m, "lockPopups", lockPopups);
+				lockRecipes = Json.b(m, "lockRecipes", lockRecipes);
 				lockPickGuard = Json.b(m, "lockPickGuard", lockPickGuard);
 				lockTooltip = Json.b(m, "lockTooltip", lockTooltip);
 				lockHud = clamp(Json.i(m, "lockHud", lockHud), LOCK_HUD.length);
@@ -202,6 +204,7 @@ public final class Config {
 		m.put("lockColor", lockColor);
 		m.put("lockTint", lockTint);
 		m.put("lockPopups", lockPopups);
+		m.put("lockRecipes", lockRecipes);
 		m.put("lockPickGuard", lockPickGuard);
 		m.put("lockTooltip", lockTooltip);
 		m.put("lockHud", lockHud);

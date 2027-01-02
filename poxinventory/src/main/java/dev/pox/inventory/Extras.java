@@ -35,6 +35,7 @@ public final class Extras {
 	/** Called after a handled screen was drawn. */
 	public static void afterRender(HandledScreen<?> s, DrawContext g, int mx, int my) {
 		pumpFastRecipe();
+		LockedCraft.render(s, g);
 		if (Config.stackTotals || Config.durabilityPercent) slotNumbers(s, g);
 		if (Config.shulkerPreview) shulkerPreview(s, g, mx, my);
 	}
@@ -143,6 +144,7 @@ public final class Extras {
 	// ------------------------------------------------------------------ fast recipe (Ctrl + click in the recipe book)
 
 	private static int frSync = -1, frRevision;
+	private static boolean frLaid; // the grid is laid in by LockedCraft, not by the server
 	private static long frUntil;
 
 	// bulk crafting (Ctrl + Shift + Alt): after every craft the same recipe is requested again from the server
@@ -152,6 +154,7 @@ public final class Extras {
 	private static long bSince, bChanged;
 	private static int bSeenRev, bHave;
 	private static long bLastAsk;
+	private static boolean bLaid; // this round is laid in by LockedCraft, not by the server
 	private static net.minecraft.recipe.RecipeEntry<?> bRecipe;
 	private static ItemStack bResult = ItemStack.EMPTY;
 
@@ -312,12 +315,26 @@ public final class Extras {
 	public static void pumpFastRecipe() {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		tickAutoCompress(mc);
+		LockedCraft.pump();
 		if (frSync >= 0) pumpFirst(mc);
 		if (bState == B_WAIT_EMPTY || bState == B_WAIT_FILL) pumpBulk(mc);
 	}
 
 	/** The click itself: the recipe book fills the grid, then the result is shift-clicked out. */
 	private static void pumpFirst(MinecraftClient mc) {
+		if (LockedCraft.running()) { // the ingredients are being laid in from slots that are not locked
+			frUntil = System.currentTimeMillis() + 1500;
+			frLaid = true;
+			return;
+		}
+		if (frLaid) {
+			frLaid = false;
+			if (LockedCraft.result() != LockedCraft.Result.FILLED) { // only locked items, or it did not work
+				frSync = -1;
+				bState = B_OFF;
+				return;
+			}
+		}
 		if (mc.player == null || mc.interactionManager == null || System.currentTimeMillis() > frUntil) {
 			frSync = -1;
 			bState = B_OFF;
@@ -349,7 +366,7 @@ public final class Extras {
 			long now = System.currentTimeMillis();
 			bChanged = now;
 			bSeenRev = h.getRevision();
-			nextRound(mc, h, now, false);
+			nextRound(mc, h, now, false, true);
 		}
 	}
 
@@ -357,16 +374,18 @@ public final class Extras {
 	 * One round: craft out what is in the grid (unless just done) and at once ask for the recipe again. The server
 	 * handles both in order, so the client does not wait in between - one answer from the server per round.
 	 */
-	private static void nextRound(MinecraftClient mc, ScreenHandler h, long now, boolean craft) {
+	private static void nextRound(MinecraftClient mc, ScreenHandler h, long now, boolean craft, boolean crafted) {
 		if (craft) mc.interactionManager.clickSlot(h.syncId, 0, 0, SlotActionType.QUICK_MOVE, mc.player);
 		bRev = h.getRevision();
-		mc.interactionManager.clickRecipe(h.syncId, bRecipe, true);
+		bLaid = LockedCraft.needed(bRecipe);
+		if (bLaid) LockedCraft.begin(bRecipe, true, craft || crafted, ping(mc) * 2 + 400); // never from locked slots
+		else mc.interactionManager.clickRecipe(h.syncId, bRecipe, true);
 		bLastAsk = now;
 		bState = B_WAIT_FILL;
 		bSince = now;
 	}
 
-	private static int ping(MinecraftClient mc) {
+	static int ping(MinecraftClient mc) {
 		if (mc.getNetworkHandler() == null || mc.player == null) return 0;
 		net.minecraft.client.network.PlayerListEntry e = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
 		return e == null ? 0 : Math.min(1000, Math.max(0, e.getLatency()));
@@ -399,8 +418,23 @@ public final class Extras {
 				return;
 			}
 			bHave = -1;
-			nextRound(mc, h, now, h.getSlot(0).hasStack() && !gridEmpty(h));
+			nextRound(mc, h, now, h.getSlot(0).hasStack() && !gridEmpty(h), false);
 			return;
+		}
+		if (bLaid) { // laid in by clicks: the result comes one way to the server and back after the last click
+			if (LockedCraft.running()) {
+				bSince = bChanged = now;
+				return;
+			}
+			if (LockedCraft.result() == LockedCraft.Result.LOCKED || LockedCraft.result() == LockedCraft.Result.NOTHING) {
+				boolean locked = LockedCraft.result() == LockedCraft.Result.LOCKED;
+				stopBulk(locked ? "Bulk crafting done, the rest is locked" : "Bulk crafting done", Theme.GOOD);
+				return;
+			}
+			if (LockedCraft.result() == LockedCraft.Result.FAILED) {
+				stopBulk("Bulk crafting stopped", Theme.CONFLICT);
+				return;
+			}
 		}
 		// B_WAIT_FILL: the server has answered when something came and then nothing for a moment (one tick)
 		boolean answered = h.getRevision() != bRev;
@@ -437,7 +471,7 @@ public final class Extras {
 				return;
 			}
 			bRounds++;
-			nextRound(mc, h, now, true);
+			nextRound(mc, h, now, true, false);
 		} else if (now - bChanged > 250) {
 			stopBulk("Bulk crafting done", Theme.GOOD); // the recipe found nothing more to put in
 		}

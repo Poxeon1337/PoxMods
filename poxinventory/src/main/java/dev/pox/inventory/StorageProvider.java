@@ -41,4 +41,5 @@ final class StorageProvider implements dev.pox.inventory.core.PoxStorage.Provide
 		cache = List.copyOf(out);
 		return cache;
 	}
+
 }

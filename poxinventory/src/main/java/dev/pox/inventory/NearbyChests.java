@@ -42,8 +42,8 @@ public final class NearbyChests {
 		return state != IDLE;
 	}
 
-	private static boolean ready(MinecraftClient mc) {
-		if (!Config.nearbyChests) {
+	private static boolean ready(MinecraftClient mc, boolean asked) {
+		if (!Config.nearbyChests && !asked) {
 			Pickups.warn(Icon.WARN, null, "Turn on \"Nearby containers\" in the settings");
 			return false;
 		}
@@ -83,7 +83,7 @@ public final class NearbyChests {
 
 	/** Store into nearby containers that hold the same items, then fill up assigned slots. */
 	public static void store(MinecraftClient mc) {
-		if (!ready(mc)) return;
+		if (!ready(mc, false)) return;
 		List<String> mine = new ArrayList<>();
 		for (int i = 9; i < 36; i++) {
 			ItemStack st = mc.player.getInventory().getStack(i);
@@ -97,7 +97,12 @@ public final class NearbyChests {
 
 	/** Fetch these items (amounts) from nearby containers. */
 	public static void fetch(MinecraftClient mc, List<CollectList.Want> list) {
-		if (!ready(mc)) return;
+		fetch(mc, list, false);
+	}
+
+	/** asked: another Pox mod's button for exactly this (works without the setting). @return false: nothing started */
+	static boolean fetch(MinecraftClient mc, List<CollectList.Want> list, boolean asked) {
+		if (!ready(mc, asked)) return false;
 		List<CollectList.Want> copy = new ArrayList<>();
 		for (CollectList.Want w : list) {
 			CollectList.Want c = new CollectList.Want();
@@ -110,6 +115,15 @@ public final class NearbyChests {
 		for (StorageMemory.Entry e : inReach(mc))
 			if (holdsAny(e, (id, n) -> copy.stream().anyMatch(w -> w.id.equals(id) && w.name.equals(n)))) t.add(e);
 		begin(mc, t, false, copy);
+		return running();
+	}
+
+	/** Containers in reach with one of these. */
+	static int count(MinecraftClient mc, List<CollectList.Want> list) {
+		int n = 0;
+		if (mc.player != null && mc.world != null) for (StorageMemory.Entry e : inReach(mc))
+			if (holdsAny(e, (id, name) -> list.stream().anyMatch(w -> w.id.equals(id) && w.name.equals(name)))) n++;
+		return n;
 	}
 
 	private static String key(ItemStack st) {
@@ -121,7 +135,8 @@ public final class NearbyChests {
 			Pickups.warn(Icon.WARN, null, store ? "No matching container in reach" : "Not in a container in reach");
 			return;
 		}
-		if (mc.currentScreen != null) mc.setScreen(null);
+		if (mc.currentScreen instanceof HandledScreen<?> && mc.player.currentScreenHandler.getCursorStack().isEmpty()) mc.player.closeHandledScreen();
+		else if (mc.currentScreen != null) mc.setScreen(null);
 		targets = t;
 		wants = w;
 		storeMode = store;

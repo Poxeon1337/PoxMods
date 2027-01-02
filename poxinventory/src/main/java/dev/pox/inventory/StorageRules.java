@@ -30,6 +30,7 @@ public final class StorageRules {
 		Transfers.deposit(s, p);
 	}
 
+
 	/** Panel left of the container: what changed since the last visit. */
 	public static void drawChanges(HandledScreen<?> s, DrawContext g) {
 		if (!Config.chestHistory) return;

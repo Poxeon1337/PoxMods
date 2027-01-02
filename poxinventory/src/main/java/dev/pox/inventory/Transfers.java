@@ -50,6 +50,12 @@ public final class Transfers {
 			return;
 		}
 		if (!h.getCursorStack().isEmpty()) return;
+		startFull(h, j);
+	}
+
+	/** Like start, but something may be on the cursor (the job puts it away). */
+	static void startFull(ScreenHandler h, Job j) {
+		if (Sorter.running() || job != null) return;
 		job = j;
 		syncId = h.syncId;
 		guard = 0;

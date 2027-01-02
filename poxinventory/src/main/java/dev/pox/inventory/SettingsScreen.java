@@ -50,12 +50,15 @@ public class SettingsScreen extends SettingsView {
 			.enabledIf(() -> Config.inventoryButtons).tip("Where the buttons sit next to the inventory.");
 		// ---------------------------------------------------------------- locking
 		o.cat("Slot locking", Icon.LOCK, "Locked slots cannot be moved, dropped, swapped or sorted.");
-		o.toggle("Slot locking", () -> Config.lockEnabled, v -> Config.lockEnabled = v, true).tip("Locked slots cannot be moved, dropped, swapped or sorted.");
+		o.toggle("Slot locking", () -> Config.lockEnabled, v -> Config.lockEnabled = v, true).tip("Locked slots cannot be moved, dropped, swapped, sorted or used for crafting.");
 		o.choice("Lock icon", Config.LOCK_STYLES, () -> Config.lockStyle, v -> Config.lockStyle = v, 0).preview(lockPreview).tip("How a locked slot is marked.");
 		o.color("Lock colour", Config.LOCK_COLOR_VALUES, Config.LOCK_COLORS, () -> Config.lockColor, v -> Config.lockColor = v, 0)
 			.preview(lockPreview).tip("Colour of the lock marker.");
 		o.toggle("Tint locked slots", () -> Config.lockTint, v -> Config.lockTint = v, false).preview(lockPreview).tip("Fill locked slots with a light colour.");
 		o.toggle("Lock pop-up", () -> Config.lockPopups, v -> Config.lockPopups = v, true).tip("Pop-up and sound when a slot is locked or unlocked.");
+		o.toggle("Lock in recipe book", () -> Config.lockRecipes, v -> Config.lockRecipes = v, true)
+			.tip("The recipe book shows a lock on recipes you could only craft with items from locked slots.")
+			.details("Crafting never takes items from locked slots, also with this switched off.", "Turn it off if you do not want the small lock in the recipe book.").fresh();
 		o.toggle("Protect from pick block", () -> Config.lockPickGuard, v -> Config.lockPickGuard = v, true)
 			.tip("Middle click on a block never swaps the item of a locked hotbar slot out.")
 			.details("A slot that is not locked is used, or a pop-up says that all are locked.", "Leave it on so pick block cannot take your locked items away.").adv();
