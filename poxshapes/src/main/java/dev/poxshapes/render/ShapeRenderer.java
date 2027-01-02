@@ -170,7 +170,7 @@ public final class ShapeRenderer {
         drawGuide(cam, view, proj, shader, now);
         drawHelpers(cam, view, proj, shader, now);
         drawAxes(cam, view, proj, shader);
-        drawMarks(ctx, cam, view, proj, shader);
+        drawMarks(ctx.camera().getYaw(), cam, view, proj, shader);
         drawOrigins(cam, view, proj, shader);
     }
 
@@ -562,10 +562,34 @@ public final class ShapeRenderer {
     private static final int MARK_A = 0x3B82F6, MARK_B = 0xF59E0B, MARK_BOX = 0x7EB0FF;
 
     /** Marker A / B: coloured frame, a short beam and a floating pixel letter; plus a box around the marked area. */
-    private static void drawMarks(WorldRenderContext ctx, Vec3d cam, Matrix4f view, Matrix4f proj, ShaderProgram shader) {
+    /** Marked area and the line of the path tool, for the editor in a window of another mod. */
+    public static void drawTools(float yaw, Vec3d cam, Matrix4f view, Matrix4f proj) {
+        ShaderProgram shader = GameRenderer.getPositionColorProgram();
+        if (shader == null) return;
+        RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        drawMarks(yaw, cam, view, proj, shader);
+        if (!dev.poxshapes.route.Routes.toolOpen) return;
+        try (BufferAllocator alloc = new BufferAllocator(64 * 1024)) {
+            BufferBuilder bb = new BufferBuilder(alloc, Mesh.quads(), VertexFormats.POSITION_COLOR);
+            double a = Math.toRadians(yaw);
+            BuiltBuffer built = routeHandles(bb, cam, (float) -Math.cos(a), (float) -Math.sin(a)) ? bb.endNullable() : null;
+            if (built == null) return;
+            HELPERS.upload(built);
+        }
+        // lines and points are seen through the blocks, so a line in a hollow is never lost
+        forceDepth(false);
+        RenderSystem.disableCull();
+        HELPERS.draw(view, proj, shader);
+        RenderSystem.enableCull();
+        forceDepth(true);
+    }
+
+    private static void drawMarks(float yawDeg, Vec3d cam, Matrix4f view, Matrix4f proj, ShaderProgram shader) {
         int[] a = ShapeManager.markA, b = ShapeManager.markB;
         if (a == null && b == null) return;
-        float yaw = (float) Math.toRadians(ctx.camera().getYaw());
+        float yaw = (float) Math.toRadians(yawDeg);
         float rx = (float) -Math.cos(yaw), rz = (float) -Math.sin(yaw);    // camera "right" on the ground plane
         try (BufferAllocator alloc = new BufferAllocator(64 * 1024)) {
             BufferBuilder bb = new BufferBuilder(alloc, Mesh.quads(), VertexFormats.POSITION_COLOR);

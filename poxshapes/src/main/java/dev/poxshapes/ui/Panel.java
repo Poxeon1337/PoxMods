@@ -73,7 +73,7 @@ final class Panel {
         if (frame) Ui.box(c, x, y, w, h, a(PANEL, 0xF2), a(PANEL_BORDER));
         W hovered = null;
         boolean overlay = open != null && open.open && open.overOverlay(mx, my);
-        c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+        Ui.clip(c, x + 1, y + 1, x + w - 1, y + h - 1);
         for (W wd : ws) {
             if (wd.y + wd.h < y || wd.y > y + h) continue;
             boolean hv = allowHover && !overlay && inside(mx, my) && wd.over(mx, my);

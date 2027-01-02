@@ -88,6 +88,7 @@ public final class Stats {
     public static long toastUntil;
 
     public static void toast(String msg) {
+        if (Space.now() != null) { Space.now().host.say(msg, dev.poxshapes.ui.Theme.TEXT); return; }
         toast = msg;
         toastUntil = System.currentTimeMillis() + Math.max(1800, msg.length() * 60L);     // long ones need time to read
     }

@@ -636,6 +636,7 @@ final class PathTool {
             lifted.clear();
             if (i <= 0 || i > l.size()) fresh(); else { Routes.open(l.get(i - 1)); ed.buildPanel(); }
         }).tip(all.isEmpty() ? "Your lines in this world will be listed here" : "Your paths, walls and rivers in this world: choose one to change it"), 16);
+        if (ed.tools != null) p.add(new Btn("Set", ed.tools::setLine).accent().enabled(() -> Routes.shape() != null).tip("Makes the line real blocks here"), 18);
         String[] kinds = new String[RouteStyles.Kind.values().length];
         for (int i = 0; i < kinds.length; i++) kinds[i] = RouteStyles.Kind.values()[i].label;
         p.add(new Dropdown("Kind", () -> kinds, () -> Routes.current().kind().ordinal(), i -> {
@@ -691,7 +692,7 @@ final class PathTool {
                 .icon(Icon.ROUTE).enabled(() -> Routes.result() != null).tip("A " + what() + " that starts on this line and belongs to it: click where it starts, then where it goes. Also with a right click on the line, or Ctrl + click"), 16);
         p.row(16, new Btn("New line", this::fresh).accent().enabled(() -> !Routes.current().points.isEmpty()).tip("Finish this one and start the next, with the same look  [Enter]"),
                 new Btn("Other mix", () -> { change(x -> x.seed = System.nanoTime() & 0xFFFFFF); Sounds.click(); }).tip("Spreads blocks, plants and bends another way"));
-        if (dev.poxshapes.creative.WorldWriter.creative()) p.add(new Btn("Build it now", () -> {
+        if (ed.tools == null && dev.poxshapes.creative.WorldWriter.creative()) p.add(new Btn("Build it now", () -> {
             Shape sh = Routes.shape();
             if (sh == null) return;
             var e = dev.poxshapes.creative.Placing.shape(sh, null);

@@ -42,6 +42,11 @@ public final class Ui {
         c.drawText(font(), s, right - font().getWidth(s), y, a(rgb), false);
     }
 
+    /** The editor in a window of another mod is drawn away from the corner of the screen: clipping does not know that by itself. */
+    static int atX, atY;
+
+    static void clip(DrawContext c, int x0, int y0, int x1, int y1) { c.enableScissor(x0 + atX, y0 + atY, x1 + atX, y1 + atY); }
+
     public static int width(String s) { return font().getWidth(s); }
 
     /** Cuts text to fit {@code max} pixels, adding "..". */

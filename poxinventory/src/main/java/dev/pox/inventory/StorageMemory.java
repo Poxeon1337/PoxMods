@@ -238,7 +238,7 @@ public final class StorageMemory {
 
 	/** Called on the client when the player right-clicks a block (before the click is sent). */
 	public static void onUseBlock(net.minecraft.world.World w, BlockPos pos) {
-		if (!w.isClient || w.getBlockEntity(pos) == null) return;
+		if (!w.isClient || !isContainerBlock(w, pos)) return;
 		// a chest with a block on top does not open: that click must not be used for the next screen
 		if (w.getBlockState(pos).getBlock() instanceof ChestBlock && ChestBlock.isChestBlocked(w, pos)) return;
 		long now = System.currentTimeMillis();
@@ -250,6 +250,25 @@ public final class StorageMemory {
 	}
 
 	/** The oldest recent click that fits the opened screen (a shulker screen needs a shulker box and back). */
+	/**
+	 * A block that really holds items (chest, barrel, shulker box, containers of other mods) or an ender chest - not
+	 * any block with block data (signs, heads, banners, spawners ...): servers open their own menus from those.
+	 */
+	static boolean isContainerBlock(net.minecraft.world.World w, BlockPos pos) {
+		net.minecraft.block.entity.BlockEntity be = w.getBlockEntity(pos);
+		if (be == null) return false;
+		return be instanceof net.minecraft.inventory.Inventory || w.getBlockState(pos).getBlock() instanceof net.minecraft.block.EnderChestBlock;
+	}
+
+	/** How many slots the window of a game container block has (chest 27 / double 54 ...), 0 = not known. */
+	private static int expectedSlots(BlockState state) {
+		net.minecraft.block.Block b = state.getBlock();
+		if (b == net.minecraft.block.Blocks.CHEST || b == net.minecraft.block.Blocks.TRAPPED_CHEST)
+			return state.get(ChestBlock.CHEST_TYPE) == net.minecraft.block.enums.ChestType.SINGLE ? 27 : 54;
+		if (b == net.minecraft.block.Blocks.BARREL || b == net.minecraft.block.Blocks.ENDER_CHEST || b instanceof net.minecraft.block.ShulkerBoxBlock) return 27;
+		return 0;
+	}
+
 	private static BlockPos clickedFor(MinecraftClient mc, ScreenHandler h) {
 		long now = System.currentTimeMillis();
 		boolean shulkerScreen = h instanceof net.minecraft.screen.ShulkerBoxScreenHandler;
@@ -257,7 +276,7 @@ public final class StorageMemory {
 			long[] c = clicks.pollFirst();
 			if (now - c[1] > CLICK_MS) continue;
 			BlockPos p = BlockPos.fromLong(c[0]);
-			if (mc.world.getBlockEntity(p) == null) continue;
+			if (!isContainerBlock(mc.world, p)) continue;
 			boolean shulkerBlock = mc.world.getBlockState(p).getBlock() instanceof net.minecraft.block.ShulkerBoxBlock;
 			if (shulkerBlock != shulkerScreen) continue; // that click opened nothing (or something else)
 			return p;
@@ -276,16 +295,16 @@ public final class StorageMemory {
 		}
 		// the block that was clicked (the crosshair may already be on the next box when the server answers)
 		if (Sorter.deltaBag(screen.getScreenHandler()) != null) return; // a bag opened from the hand: no block
+		// only a container block right-clicked just before counts: servers open menus as chest windows (commands,
+		// people, items, signs ...), and the block under the crosshair must not get their contents
 		BlockPos pos = clickedFor(mc, screen.getScreenHandler());
-		if (pos == null) {
-			// windows of other mods (backpacks ...) also open without a block: only a clicked block counts there
-			if (!Slots.isVanillaStorage(screen.getScreenHandler())) return;
-			HitResult hit = mc.crosshairTarget;
-			if (!(hit instanceof BlockHitResult bhr)) return;
-			pos = bhr.getBlockPos();
-		}
-		if (mc.world.getBlockEntity(pos) == null) return; // opened something else (minecart, entity, ...)
+		if (pos == null) return;
 		BlockState state = mc.world.getBlockState(pos);
+		int expected = expectedSlots(state), shown = screen.getScreenHandler().slots.size() - 36;
+		if (expected > 0 && shown != expected) { // a server menu that opened instead of the chest
+			PoxInventoryClient.LOG.info("[PoxInventory] window with " + shown + " slots at a block with " + expected + ": not saved");
+			return;
+		}
 		String blockId = String.valueOf(Registries.BLOCK.getId(state.getBlock()));
 
 		Entry e = new Entry();

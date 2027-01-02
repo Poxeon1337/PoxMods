@@ -205,6 +205,7 @@ public final class Storage {
             try { s.days.put(Integer.parseInt(e.getKey()), e.getValue().getAsInt()); } catch (NumberFormatException ignored) {}
         s.blueprint = str(o, "blueprint", "");
         s.foot = str(o, "foot", "");
+        s.block = str(o, "block", "");
         if (o.has("mods") && o.get("mods").isJsonObject()) s.mods.fromJson(o.getAsJsonObject("mods"));
         if (o.has("swaps")) {
             for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("swaps").entrySet()) s.swaps.put(e.getKey(), e.getValue().getAsString());
@@ -263,6 +264,7 @@ public final class Storage {
             if (!s.note.isEmpty()) o.addProperty("note", s.note);
             if (s.type.id.equals("blueprint")) o.addProperty("blueprint", s.blueprint);
             if (!s.foot.isEmpty()) o.addProperty("foot", s.foot);
+            if (!s.block.isEmpty()) o.addProperty("block", s.block);
             if (s.mods.any()) o.add("mods", s.mods.toJson());
             if (!s.swaps.isEmpty()) {
                 JsonObject sw = new JsonObject();

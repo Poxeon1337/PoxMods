@@ -66,6 +66,7 @@ public class LiveEditorScreen extends Screen {
 
     /** Block of the selected hotbar slot, or null when the slot is empty. */
     static String brush() {
+        if (Space.now() != null) return Space.now().host.block();
         String b = bar()[Math.max(0, Math.min(SLOTS - 1, Settings.liveSlot))];
         return b == null || b.isEmpty() ? null : b;
     }
@@ -105,6 +106,21 @@ public class LiveEditorScreen extends Screen {
     private final Panel panel = new Panel();
     private FlyCam cam;
 
+    /** Not in the real world but in the window of another mod ({@link SpaceTools}), else null. */
+    Space space;
+    /** There: the camera {x, y, z, yaw, pitch, angle of view}. */
+    double[] spaceEye;
+
+    /** {x, y, z, yaw, pitch, angle of view} the screen shows. */
+    private double[] eye() {
+        if (spaceEye != null) return spaceEye;
+        var c = client.gameRenderer.getCamera();
+        Vec3d o = c.getPos();
+        return new double[]{o.x, o.y, o.z, c.getYaw(), c.getPitch(), client.options.getFov().getValue()};
+    }
+
+    private static net.minecraft.world.World world() { return Space.world(); }
+
     /** Called every client tick: the game may switch the camera back to the player, so set ours again. */
     public static void keepCamera(MinecraftClient mc) { FlyCam.keep(mc); }
     private long lastFrame;
@@ -130,6 +146,7 @@ public class LiveEditorScreen extends Screen {
     private static void push(Runnable u) { push(u, null); }
 
     private static void push(Runnable u, java.util.function.Supplier<Runnable> again) {
+        if (Space.now() != null) { Space.now().step(u, again); return; }
         checkWorld();
         undo.push(new Step(u, again));
         while (undo.size() > MAX_UNDO) undo.removeLast();
@@ -319,25 +336,23 @@ public class LiveEditorScreen extends Screen {
 
     /** Arrow length: about the same size on screen at any distance. */
     double gizmoLength(double[] c) {
-        Vec3d o = client.gameRenderer.getCamera().getPos();
-        double d = Math.sqrt((c[0] - o.x) * (c[0] - o.x) + (c[1] - o.y) * (c[1] - o.y) + (c[2] - o.z) * (c[2] - o.z));
+        double[] o = eye();
+        double d = Math.sqrt(sq(c[0] - o[0]) + sq(c[1] - o[1]) + sq(c[2] - o[2]));
         return Math.max(1.5, d * 0.16);
     }
 
     /** World point to screen pixels, or null when behind the camera. */
     double[] toScreen(double x, double y, double z) {
-        var camera = client.gameRenderer.getCamera();
-        Vec3d o = camera.getPos();
-        double ry = Math.toRadians(camera.getYaw()), rp = Math.toRadians(camera.getPitch());
+        double[] o = eye();
+        double ry = Math.toRadians(o[3]), rp = Math.toRadians(o[4]);
         double fx = -Math.sin(ry) * Math.cos(rp), fy = -Math.sin(rp), fz = Math.cos(ry) * Math.cos(rp);
-        double rx = -fz, rz = fx, rl = Math.max(1e-9, Math.hypot(rx, rz));
-        rx /= rl; rz /= rl;
+        double rx = -Math.cos(ry), rz = -Math.sin(ry);      // from the yaw: also right when looking straight down
         double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
-        double dx = x - o.x, dy = y - o.y, dz = z - o.z;
+        double dx = x - o[0], dy = y - o[1], dz = z - o[2];
         double cz = dx * fx + dy * fy + dz * fz;
         if (cz < 0.05) return null;
         double cx = dx * rx + dz * rz, cy = dx * ux + dy * uy + dz * uz;
-        double t = Math.tan(Math.toRadians(client.options.getFov().getValue()) / 2), aspect = (double) width / height;
+        double t = Math.tan(Math.toRadians(o[5]) / 2), aspect = (double) width / height;
         return new double[]{(cx / (cz * t * aspect) + 1) / 2 * width, (1 - cy / (cz * t)) / 2 * height};
     }
 
@@ -413,20 +428,18 @@ public class LiveEditorScreen extends Screen {
     }
 
     double[] mouseRay(double mx, double my) {
-        var camera = client.gameRenderer.getCamera();
-        Vec3d o = camera.getPos();
-        double ry = Math.toRadians(camera.getYaw()), rp = Math.toRadians(camera.getPitch());
+        double[] o = eye();
+        double ry = Math.toRadians(o[3]), rp = Math.toRadians(o[4]);
         double fx = -Math.sin(ry) * Math.cos(rp), fy = -Math.sin(rp), fz = Math.cos(ry) * Math.cos(rp);
         // right = forward x up, up = right x forward
-        double rx = -fz, rz = fx, rl = Math.max(1e-9, Math.hypot(rx, rz));
-        rx /= rl; rz /= rl;
+        double rx = -Math.cos(ry), rz = -Math.sin(ry);      // from the yaw: also right when looking straight down
         double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
-        double fov = Math.toRadians(client.options.getFov().getValue());
+        double fov = Math.toRadians(o[5]);
         double t = Math.tan(fov / 2), aspect = (double) width / height;
         double nx = (mx / width) * 2 - 1, ny = 1 - (my / height) * 2;
         double dx = fx + rx * nx * t * aspect + ux * ny * t, dy = fy + uy * ny * t, dz = fz + rz * nx * t * aspect + uz * ny * t;
         double l = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        return new double[]{o.x, o.y, o.z, dx / l, dy / l, dz / l};
+        return new double[]{o[0], o[1], o[2], dx / l, dy / l, dz / l};
     }
 
     /** What the tool aims at: a block or guide cube, or a place in the air when that is switched on and nothing is nearer. */
@@ -442,15 +455,15 @@ public class LiveEditorScreen extends Screen {
     private static double sq(double v) { return v * v; }
 
     private Hit pickBlock(double mx, double my) {
-        if (client.world == null) return null;
+        if (world() == null) return null;
         double[] r = mouseRay(mx, my);
-        double reach = Settings.liveReach;
+        double reach = space != null ? Math.max(96, Settings.liveReach) : Settings.liveReach;
         Vec3d from = new Vec3d(r[0], r[1], r[2]), to = new Vec3d(r[0] + r[3] * reach, r[1] + r[4] * reach, r[2] + r[5] * reach);
         double realDist = reach;
         Hit real = null;
         try {
-            BlockHitResult bh = client.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.values()[1],
-                    RaycastContext.FluidHandling.values()[0], client.player));
+            BlockHitResult bh = space != null ? space.host.aim(from, new Vec3d(r[3], r[4], r[5]), reach, false)
+                    : client.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.values()[1], RaycastContext.FluidHandling.values()[0], client.player));
             if (bh != null && bh.getType().ordinal() == 1) {
                 BlockPos p = bh.getBlockPos();
                 int side = bh.getSide().ordinal();
@@ -484,12 +497,13 @@ public class LiveEditorScreen extends Screen {
 
     /** The ground block under the cursor, through plants, leaves and guide cubes; in the open air a place at height {@code y}. */
     int[] groundAt(double mx, double my, double y) {
-        if (client.world == null) return null;
+        if (world() == null) return null;
         double[] r = mouseRay(mx, my);
         double reach = Math.max(96, Settings.liveReach);
         Vec3d from = new Vec3d(r[0], r[1], r[2]), to = new Vec3d(r[0] + r[3] * reach, r[1] + r[4] * reach, r[2] + r[5] * reach);
         try {
-            BlockHitResult bh = client.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.values()[0], RaycastContext.FluidHandling.values()[2], client.player));
+            BlockHitResult bh = space != null ? space.host.aim(from, new Vec3d(r[3], r[4], r[5]), reach, true)
+                    : client.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.values()[0], RaycastContext.FluidHandling.values()[2], client.player));
             if (bh != null && bh.getType().ordinal() == 1) {
                 BlockPos p = bh.getBlockPos();
                 return dev.poxshapes.route.Routes.onGround(new int[]{p.getX(), p.getY(), p.getZ()});
@@ -505,6 +519,11 @@ public class LiveEditorScreen extends Screen {
 
     /** All blocks to choose from; the editor stays as it is behind it. */
     void pickBlock(java.util.function.Consumer<BlockState> then) {
+        if (space != null) {
+            Space sp = space;
+            client.setScreen(new BlockPickerScreen(client.currentScreen, st -> sp.run(() -> { then.accept(st); buildPanel(); })));
+            return;
+        }
         openingPicker = true;
         client.setScreen(new BlockPickerScreen(this, then));
     }
@@ -544,8 +563,8 @@ public class LiveEditorScreen extends Screen {
                         && h.shape.rt.paletteStates[pv] instanceof BlockState st && !h.real) return BlockStates.toText(st);
             }
         }
-        if (h.real && client.world != null) {
-            BlockState st = client.world.getBlockState(new BlockPos(h.x, h.y, h.z));
+        if (h.real && world() != null) {
+            BlockState st = world().getBlockState(new BlockPos(h.x, h.y, h.z));
             if (!st.isAir()) return BlockStates.toText(st);
         }
         return null;
@@ -556,7 +575,7 @@ public class LiveEditorScreen extends Screen {
     private static boolean world;
 
     /** Do the tools change real blocks right now? */
-    boolean real() { return world && WorldWriter.allowed(); }
+    boolean real() { return space != null || world && WorldWriter.allowed(); }
 
     private void setWorld(boolean on) {
         if (on) {
@@ -579,7 +598,7 @@ public class LiveEditorScreen extends Screen {
             BlockState g = guideState(x, y, z);
             if (g != null) return g;
         }
-        return client.world == null ? Changes.AIR : client.world.getBlockState(POS.set(x, y, z));
+        return world() == null ? Changes.AIR : world().getBlockState(POS.set(x, y, z));
     }
 
     private static final BlockPos.Mutable POS = new BlockPos.Mutable();
@@ -641,7 +660,7 @@ public class LiveEditorScreen extends Screen {
     void plan(Changes c, List<Runnable> u) {
         for (var e : c.blocks.long2ObjectEntrySet()) {
             int x = Changes.x(e.getLongKey()), y = Changes.y(e.getLongKey()), z = Changes.z(e.getLongKey());
-            BlockState w = client.world.getBlockState(POS.set(x, y, z)), st = e.getValue(), g = guideState(x, y, z);
+            BlockState w = world().getBlockState(POS.set(x, y, z)), st = e.getValue(), g = guideState(x, y, z);
             if (st.isAir()) {
                 if (g != null && !g.isAir()) {
                     boolean shape = inShape(x, y, z);
@@ -663,7 +682,9 @@ public class LiveEditorScreen extends Screen {
         return false;
     }
 
-    void pushEdit(WorldWriter.Edit e) { push(e::undo, () -> { e.redo(); return e::undo; }); }
+    void pushEdit(WorldWriter.Edit e) {
+        if (space != null) return;      // the window keeps the step itself
+        push(e::undo, () -> { e.redo(); return e::undo; }); }
 
     /** What Fill, Replace, Paint and rocks are made of: "" = the hotbar slot, else the name of a mix. */
     private static String mix = "";
@@ -889,13 +910,14 @@ public class LiveEditorScreen extends Screen {
         int pw = Math.max(150, Math.min(180, width / 4));
         int bx = 4 + railW() + 4 + 4;
         panel.bounds(bx, 4, pw, height - 30);
+        if (space != null) panel.bounds(spaceX, spaceY, Math.max(140, Math.min(170, width / 3)), spaceBottom - spaceY);
         if (!boxOpen) { panel.h = 0; panel.contentH = 0; return; }
         if (box == BOX_VIEW) viewSection();
         else if (box == BOX_HELP) helpSection();
         else if (box == BOX_INTRO) introSection();
         else {
-            panel.header(TOOLS[tool] + "   " + TOOL_KEY_NAMES[tool]);
-            if (tool != AREA || area.op == null) wrapLabel(tool == AREA && AreaTool.select != AreaTool.BOX ? "Click a block: everything that hangs together gets marked." : SHORT[tool].replace("%s", useButton()), TEXT_MUTED);
+            panel.header(TOOLS[tool] + "   " + (spaceKey != null ? spaceKey : TOOL_KEY_NAMES[tool]));
+            if (tool != AREA || area.op == null) wrapLabel(tool == AREA && AreaTool.select != AreaTool.BOX ? "Click a block: everything that hangs together gets marked." : space != null && tool == MOVE ? "Pull an arrow to move the piece. Enter sets it." : SHORT[tool].replace("%s", useButton()), TEXT_MUTED);
             switch (tool) {
                 case ADD -> brushSection(true);
                 case REMOVE -> brushSizeRows();
@@ -908,7 +930,7 @@ public class LiveEditorScreen extends Screen {
                 default -> selectSection();
             }
         }
-        panel.h = Math.min(height - 30, panel.contentH);
+        panel.h = Math.min(space != null ? spaceBottom - spaceY : height - 30, panel.contentH);
         panel.scroll = keep;
     }
 
@@ -968,12 +990,12 @@ public class LiveEditorScreen extends Screen {
     private void slotRow() {
         panel.add(new W() {
             @Override public void render(DrawContext c, int mx, int my, boolean hover) {
-                String b = brush();
+                String b = space != null ? space.host.block() : brush();
                 BlockState st = b == null ? null : BlockStates.parse(b);
                 Ui.box(c, x, y, w, h, a(PANEL_LIGHT), a(PANEL_BORDER));
                 if (st != null) try { ItemStack s = new ItemStack(st.getBlock()); if (!s.isEmpty()) c.drawItem(s, x + 3, y + 2); } catch (Exception ignored) {}
                 String n = b == null ? "Empty slot" : st == null ? b : st.getBlock().getName().getString();
-                Ui.text(c, Ui.fit((Settings.liveSlot + 1) + "  " + n, w - 26), x + 23, y + 7, b == null ? TEXT_MUTED : WHITE);
+                Ui.text(c, Ui.fit(space != null ? n : (Settings.liveSlot + 1) + "  " + n, w - 26), x + 23, y + 7, b == null ? TEXT_MUTED : WHITE);
             }
         }, 20);
     }
@@ -1021,7 +1043,8 @@ public class LiveEditorScreen extends Screen {
         if (t.params.stream().anyMatch(ParamSpec::rare))
             panel.add(new Btn(() -> ShapeCatalog.more ? "Less" : "More...", () -> { ShapeCatalog.more = !ShapeCatalog.more; buildPanel(); }).tip("Rounding, wall style, several shells"), 16);
         panel.header("Block");
-        brushSection(false);
+        if (space != null) { slotRow(); if (t.palette == null || t.palette.apply(ShapeCatalog.params(t)) == null) fillRow(panel); placeRows(panel); }
+        else brushSection(false);
     }
 
     // ------------------------------------------------------------------ area: mark it, move its walls, save it
@@ -1047,19 +1070,21 @@ public class LiveEditorScreen extends Screen {
                 .tip("Saves all blocks inside the area as a blueprint with this name"));
         panel.add(new Toggle("Plants & water", () -> Settings.capturePlants, v -> { Settings.capturePlants = v; ShapeManager.markDirty(); })
                 .tip("The blueprint also keeps flowers, grass, carpets, snow and fluids"), 16);
-        panel.row(16, new Btn("Zone", () -> {
-            Plan.addZone(areaName.isBlank() ? "Zone " + (Plan.zones.size() + 1) : areaName.trim(), "", ShapeManager.markA, ShapeManager.markB);
-            say("Zone made");
-        }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Makes a zone of the area (shown in the world and in the plan)"),
-                new Btn("Measure", () -> { Plan.keepMeasure(ShapeManager.markA, ShapeManager.markB); say("Measure kept"); })
-                        .enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Keeps the distance between the corners as a measure"));
-        for (dev.poxshapes.api.PoxShapesApi.AreaButton ab : dev.poxshapes.api.PoxShapesApi.areaActions())      // buttons of other mods
-            panel.row(16, new Btn(ab.label(), () -> {
-                int[] box = dev.poxshapes.api.PoxShapesApi.markedArea();
-                String name = areaName.trim();
-                close();
-                if (box != null) ab.action().run(name, box);
-            }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip(ab.tip()));
+        if (space == null) {      // zones, measures and the buttons of other mods belong to the real world
+            panel.row(16, new Btn("Zone", () -> {
+                Plan.addZone(areaName.isBlank() ? "Zone " + (Plan.zones.size() + 1) : areaName.trim(), "", ShapeManager.markA, ShapeManager.markB);
+                say("Zone made");
+            }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Makes a zone of the area (shown in the world and in the plan)"),
+                    new Btn("Measure", () -> { Plan.keepMeasure(ShapeManager.markA, ShapeManager.markB); say("Measure kept"); })
+                            .enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip("Keeps the distance between the corners as a measure"));
+            for (dev.poxshapes.api.PoxShapesApi.AreaButton ab : dev.poxshapes.api.PoxShapesApi.areaActions())      // buttons of other mods
+                panel.row(16, new Btn(ab.label(), () -> {
+                    int[] box = dev.poxshapes.api.PoxShapesApi.markedArea();
+                    String name = areaName.trim();
+                    close();
+                    if (box != null) ab.action().run(name, box);
+                }).enabled(() -> ShapeManager.markA != null && ShapeManager.markB != null).tip(ab.tip()));
+        }
         panel.row(16, new Btn("New area", () -> {
             int[] a = ShapeManager.markA, b = ShapeManager.markB;
             if (a == null && b == null) return;
@@ -1148,7 +1173,7 @@ public class LiveEditorScreen extends Screen {
         sl.active(() -> bpSlant).tip("Stands diagonally: walls, roofs and stairs are worked out again on the slanted grid  (Shift+R)");
         panel.row(16, new Btn("Turn", this::turnBlueprint).tip("Turn before placing (R)"), sl,
                 new Btn("Files", PoxScreen::openBlueprintFolder).icon(Icon.FOLDER).tip("Opens the folder with the blueprint files"));
-        if (!real()) panel.add(new Toggle("Snap together", () -> Settings.liveSnap, v -> { Settings.liveSnap = v; previewKey = ""; ShapeManager.markDirty(); })
+        if (!real() || space != null) panel.add(new Toggle("Snap together", () -> Settings.liveSnap, v -> { Settings.liveSnap = v; previewKey = ""; ShapeManager.markDirty(); })
                 .tip("Aim at the end of a corridor, wall or road that stands as a guide: the next part joins there, turned so that it fits. R: the next way it fits"), 16);
         placeRows(panel);
     }
@@ -1178,7 +1203,7 @@ public class LiveEditorScreen extends Screen {
     /** How whole builds are set as real blocks (World mode). */
     private void placeRows(Panel p) {
         if (!real()) return;
-        p.header("Real blocks");
+        p.header(space != null ? "When it is set" : "Real blocks");
         p.add(new Dropdown("", () -> Settings.PLACE_MODES, () -> Settings.placeMode, i -> { Settings.placeMode = i; ShapeManager.markDirty(); }).tip("What happens with the blocks that stand there already"), 16);
         if (WorldWriter.way() == WorldWriter.Way.DIRECT) p.add(new Slider("Grows in", () -> Settings.placeGrow, v -> { Settings.placeGrow = (float) v; ShapeManager.markDirty(); }, 0, 60, 1,
                 d -> d < 0.5 ? "at once" : Math.round(d) + " s").tip("The build grows from the bottom up over this time"), 16);
@@ -1195,6 +1220,7 @@ public class LiveEditorScreen extends Screen {
         s.x = from.x; s.y = from.y; s.z = from.z;
         s.rep = from.rep; s.repX = from.repX; s.repY = from.repY; s.repZ = from.repZ;
         s.part = from.part == null ? null : from.part.clone();
+        s.block = from.block;
         ShapeManager.changed(s, true);
     }
 
@@ -1228,13 +1254,14 @@ public class LiveEditorScreen extends Screen {
 
     private void selectSection() {
         Shape s = ShapeManager.selected();
-        if (s == null || !ShapeManager.inThisDim(s)) { panel.label(() -> "Click a shape to edit it", () -> TEXT_MUTED); return; }
+        if (s == null || !ShapeManager.inThisDim(s)) { panel.label(() -> space != null ? "Nothing chosen" : "Click a shape to edit it", () -> TEXT_MUTED); if (tools != null) tools.setRows(panel, null); return; }
         if (s.locked) {
             panel.label(() -> s.name + " is locked", () -> CONFLICT);
             panel.add(new Toggle("Locked", () -> s.locked, v -> { s.locked = v; ShapeManager.markDirty(); buildPanel(); }).tip("Unlock to edit"), 16);
             return;
         }
-        panel.add(new TextInput(() -> s.name, v -> { s.name = v; ShapeManager.markDirty(); }, 40).labeled("Name", "shape name"), 18);
+        if (tools != null) tools.setRows(panel, s);
+        else panel.add(new TextInput(() -> s.name, v -> { s.name = v; ShapeManager.markDirty(); }, 40).labeled("Name", "shape name"), 18);
         if (!s.type.id.equals("blueprint")) panel.add(new Dropdown("", () -> ShapeCatalog.names, () -> Math.max(0, ShapeCatalog.indexOf(s.type)), i -> {
             ShapeType t = ShapeCatalog.map[i];
             if (t == null || t == s.type) return;
@@ -1282,7 +1309,7 @@ public class LiveEditorScreen extends Screen {
             panel.add(new Btn("Reset properties", () -> editShape(s, s::resetParams, true)).tip("Default values of this type"), 16);
         }
 
-        if (WorldWriter.creative()) {
+        if (space == null && WorldWriter.creative()) {
             panel.add(new Btn("Build it now", () -> {
                 WorldWriter.Edit e = Placing.shape(s, parsed(brush()));
                 if (e == null) return;
@@ -1317,10 +1344,12 @@ public class LiveEditorScreen extends Screen {
             editShape(s, () -> { s.x = h.ax(); s.y = h.ay(); s.z = h.az(); }, true);
         }).tip("Moves the shape's origin to the spot the crosshair points at"), 16);
 
+        if (space == null) {
         panel.header("Look");
         panel.add(new Swatches(Theme.CATEGORY, () -> s.color, c -> editShape(s, () -> s.color = c, false)), 14);
         panel.add(new Toggle("Visible", () -> s.visible, v -> editShape(s, () -> s.visible = v, false)), 16);
         panel.add(new Toggle("Locked", () -> s.locked, v -> { s.locked = v; ShapeManager.markDirty(); buildPanel(); }).tip("Protects the shape from changes"), 16);
+        }
 
         Btn dup = new Btn("Duplicate", () -> {
             Shape c = s.copy();
@@ -1339,12 +1368,12 @@ public class LiveEditorScreen extends Screen {
         DangerBtn del = new DangerBtn("Delete", () -> {
             Shape c = s.copy();
             ShapeManager.delete(s);
-            push(() -> { ShapeManager.shapes.add(c); ShapeManager.rebuild(c); ShapeManager.markDirty(); });
+            push(() -> { ShapeManager.shapes.add(c); ShapeManager.rebuild(c); ShapeManager.markDirty(); }, () -> { ShapeManager.delete(c); return () -> ShapeManager.putBack(c); });
             buildPanel();
         });
         del.tip("Delete this shape (Ctrl+Z brings it back)");
         panel.row(16, dup, del);
-        panel.add(new Btn("All settings...", () -> { restoreCamera(); client.setScreen(new PoxScreen(parent)); }).tip("Opens the PoxShapes menu for this shape"), 16);
+        if (space == null) panel.add(new Btn("All settings...", () -> { restoreCamera(); client.setScreen(new PoxScreen(parent)); }).tip("Opens the PoxShapes menu for this shape"), 16);
     }
 
     private ShapeType shapeType() {
@@ -1371,7 +1400,7 @@ public class LiveEditorScreen extends Screen {
     private int[] blueprintSpot(Hit h, Blueprint b) {
         int[] at = {h.ax(), h.ay(), h.az(), bpTurn};
         snapped = null;
-        if (b == null || !Settings.liveSnap || real()) return at;
+        if (b == null || !Settings.liveSnap || real() && space == null) return at;
         snapped = Snap.near(b, bpTurn, h.ax() + 0.5, h.ay() + 0.5, h.az() + 0.5, 5);
         if (snapped == null) return at;
         snapTurn = snapped.turn();
@@ -1386,7 +1415,9 @@ public class LiveEditorScreen extends Screen {
 
     // ================================================================== actions
     void say(String m) { say(m, GOOD); }
-    void say(String m, int c) { message = m; messageColor = c; messageUntil = System.currentTimeMillis() + 2500; }
+    void say(String m, int c) {
+        if (space != null) { space.host.say(m, c); return; }
+        message = m; messageColor = c; messageUntil = System.currentTimeMillis() + 2500; }
 
     private void undoLast() {
         checkWorld();
@@ -1486,7 +1517,14 @@ public class LiveEditorScreen extends Screen {
         int ox = s.x, oy = s.y, oz = s.z;
         s.x += dx; s.y += dy; s.z += dz;
         ShapeManager.changed(s, true);
-        push(() -> { s.x = ox; s.y = oy; s.z = oz; ShapeManager.changed(s, true); });
+        pushMove(s, ox, oy, oz);
+    }
+
+    /** A shape was moved from there: undo and redo. */
+    private void pushMove(Shape s, int ox, int oy, int oz) {
+        int nx = s.x, ny = s.y, nz = s.z;
+        Runnable back = () -> { s.x = ox; s.y = oy; s.z = oz; ShapeManager.changed(s, true); };
+        push(back, () -> { s.x = nx; s.y = ny; s.z = nz; ShapeManager.changed(s, true); return back; });
     }
 
     private void nudgeView(Shape s, int right, int fwd) {
@@ -1501,7 +1539,8 @@ public class LiveEditorScreen extends Screen {
         if (s.locked) { say("Shape is locked", CONFLICT); return; }
         s.turn = (s.turn + 1) & 3;
         ShapeManager.changed(s, true);
-        push(() -> { s.turn = (s.turn + 3) & 3; ShapeManager.changed(s, true); });
+        Runnable back = () -> { s.turn = (s.turn + 3) & 3; ShapeManager.changed(s, true); };
+        push(back, () -> { s.turn = (s.turn + 1) & 3; ShapeManager.changed(s, true); return back; });
     }
 
     private void slantShape(Shape s) {
@@ -1521,7 +1560,7 @@ public class LiveEditorScreen extends Screen {
             case PATH, TERRAIN -> { } // done by the tools themselves (press)
             case SHAPE -> {
                 ShapeType t = shapeType();
-                if (real()) {
+                if (real() && space == null) {
                     Voxels v = shapeVoxels();
                     String[] pal = t.palette == null ? null : t.palette.apply(ShapeCatalog.params(t));
                     if (pal == null && brush() == null) { say("Empty slot - pick a block first (middle click or E)", CONFLICT); return; }
@@ -1540,7 +1579,7 @@ public class LiveEditorScreen extends Screen {
             case BLUEPRINT -> {
                 Blueprint b = blueprint();
                 if (b == null) { say("No blueprint", CONFLICT); return; }
-                if (real()) {
+                if (real() && space == null) {
                     WorldWriter.Edit e = Placing.blueprint(b, h.ax(), h.ay(), h.az(), bpTurn);
                     if (e != null) { pushEdit(e); Sounds.layerDone(); say(b.name + "...  (Ctrl+Z undoes it)"); }
                     return;
@@ -1577,6 +1616,12 @@ public class LiveEditorScreen extends Screen {
         Sounds.click();
         if (tool == PICK) { tool = ADD; buildPanel(); }
     }
+
+    /** The tools in the window of another mod. */
+    SpaceTools tools;
+    /** There: name of the key of this tool, upper left corner of the panel and the lowest line it may reach. */
+    String spaceKey;
+    int spaceX, spaceY, spaceBottom;
 
     private static boolean sel_locked(Shape s) { return s == null || s.locked; }
 
@@ -2167,7 +2212,7 @@ public class LiveEditorScreen extends Screen {
             Shape s = dragShape;
             int[] o = dragStartOrigin;
             if (s != null && o != null && (s.x != o[0] || s.y != o[1] || s.z != o[2])) {
-                push(() -> { s.x = o[0]; s.y = o[1]; s.z = o[2]; ShapeManager.changed(s, true); });
+                pushMove(s, o[0], o[1], o[2]);
                 Sounds.click();
                 buildPanel();
             }
@@ -2263,4 +2308,550 @@ public class LiveEditorScreen extends Screen {
 
     @Override
     public boolean charTyped(char ch, int mods) { return path.menuOpen() && path.menu().chr(ch) || panel.chr(ch); }
+
+    // ================================================================== in the window of another mod
+    /** The editor for {@link PoxShapesApi#openSpace}: no camera, rail, hotbar and messages of its own, those belong to the window. */
+    static final class SpaceTools implements dev.poxshapes.api.SpaceEditor {
+        private static final int[] MINE = {LiveEditorScreen.SHAPE, LiveEditorScreen.BLUEPRINT, MOVE, LiveEditorScreen.AREA, LiveEditorScreen.PATH, LiveEditorScreen.TERRAIN};
+        private final Space sp;
+        private final LiveEditorScreen ed;
+        private boolean on;
+        private List<String> keys = List.of("G", "N", "M", "X", "P", "T");
+        private int held = -1;
+        /** The tool the real editor had: it gets it back. */
+        private final int toolWas = LiveEditorScreen.tool, boxWas = box;
+        private final boolean openWas = boxOpen;
+        /** Pieces that are set as soon as their blocks are worked out. */
+        private List<Shape> waiting;
+        private long waitUntil;
+        private boolean stale = true;
+        private double[] grab;
+
+        SpaceTools(dev.poxshapes.api.SpaceHost host) {
+            sp = new Space(host);
+            ed = new LiveEditorScreen(null);
+            ed.space = sp;
+            ed.tools = this;
+            ed.client = MinecraftClient.getInstance();
+            ed.width = 640; ed.height = 360;
+            ed.spaceBottom = 300;
+            ed.spaceEye = new double[]{0, 0, 0, 0, 0, 70};
+            sp.after = () -> stale = true;
+            LiveRender.active = false;
+        }
+
+        @Override public int way() { return Settings.placeMode; }
+
+        @Override public int tool() {
+            if (!on) return NONE;
+            for (int i = 0; i < MINE.length; i++) if (MINE[i] == LiveEditorScreen.tool) return i;
+            return NONE;
+        }
+
+        @Override public void tool(int t) {
+            sp.run(() -> {
+                if (on && t == tool()) { boxOpen = !boxOpen; ed.buildPanel(); }      // the same one again folds the panel away
+                else to(t);
+            });
+        }
+
+        @Override public int right() { return on && boxOpen && ed.panel.h > 0 && !covers() ? ed.panel.x + ed.panel.w : ed.spaceX; }
+
+        private boolean covers() { return ed.lookMode && ed.panel.x + ed.panel.w > ed.width / 2 - 12; }
+
+        private void to(int t) {
+            if (t < 0 || t >= MINE.length) {
+                if (!on) return;
+                ed.terrain.end();
+                if (ed.area.op != null) ed.area.cancel();
+                ed.path.close();
+                on = false;
+                quiet();
+                return;
+            }
+            if (on) ed.leaveTool(MINE[t]);
+            on = true;
+            LiveEditorScreen.tool = MINE[t];
+            box = BOX_TOOL;
+            boxOpen = true;
+            ed.corner = null;
+            ed.spaceKey = t < keys.size() ? keys.get(t) : "";
+            ed.previewKey = "";
+            ed.panel.scroll = 0;
+            ed.buildPanel();
+        }
+
+        private static void quiet() {
+            LiveRender.hover = LiveRender.target = LiveRender.selBox = null;
+            LiveRender.joint = LiveRender.gizmo = null;
+            LiveRender.preview = List.of();
+            LiveRender.previewTint = null;
+            LiveRender.previewVersion++;
+        }
+
+        @Override public void view(int w, int h, Vec3d eye, float yaw, float pitch, double fov, boolean looking) {
+            if (ed.width != w || ed.height != h) stale = true;
+            ed.width = w; ed.height = h;
+            ed.spaceEye = new double[]{eye.x, eye.y, eye.z, yaw, pitch, fov};
+            ed.yaw = yaw; ed.pitch = pitch;
+            ed.lookMode = looking;
+        }
+
+        @Override public void panel(int x, int y, int bottom) {
+            if (ed.spaceX == x && ed.spaceY == y && ed.spaceBottom == bottom) return;
+            ed.spaceX = x; ed.spaceY = y; ed.spaceBottom = bottom;
+            stale = true;
+        }
+
+        @Override public void keys(List<String> names) { keys = List.copyOf(names); }
+
+        private boolean menu() { return ed.path.menuOpen(); }
+
+        private boolean overMenu(double mx, double my) { return menu() && (ed.path.menu().inside(mx, my) || ed.path.menu().overlayOpen()); }
+
+        @Override public boolean over(double mx, double my) { return on && !ed.lookMode && (overMenu(mx, my) || ed.panel.overlayOpen() || ed.panel.h > 0 && ed.panel.inside(mx, my)); }
+
+        @Override public boolean typing() { return on && (ed.panel.typing() || menu() && ed.path.menu().typing()); }
+
+        @Override public void render(DrawContext g, int x, int y, double mx0, double my0) { if (on) sp.run(() -> frame(g, x, y, mx0, my0)); }
+
+        private void frame(DrawContext g, int x, int y, double mx0, double my0) {
+            if (stale && !typing() && held < 0) { stale = false; ed.previewKey = ""; ed.buildPanel(); }
+            boolean look = ed.lookMode;
+            int mx = look ? -1000 : (int) mx0, my = look ? -1000 : (int) my0;
+            double ax = ed.aimX(mx0), ay = ed.aimY(my0);
+            boolean out = !look && (mx0 < 0 || my0 < 0 || mx0 >= ed.width || my0 >= ed.height);
+            if (menu() && LiveEditorScreen.tool != LiveEditorScreen.PATH) ed.path.closeMenu();
+            boolean off = out || over(mx0, my0);
+            if (ed.areaDrag >= 0) ed.areaPull(ax, ay);
+            if (ed.area.dragging()) ed.area.pull(ax, ay);
+            if (grab != null) pull(ax, ay);
+            ed.updateOverlays((int) ax, (int) ay, off);
+            if (ed.panel.h != Math.min(ed.spaceBottom - ed.spaceY, ed.panel.contentH)) ed.panel.h = Math.min(ed.spaceBottom - ed.spaceY, ed.panel.contentH);
+            Ui.atX = x; Ui.atY = y;
+            g.getMatrices().push();
+            g.getMatrices().translate(x, y, 0);
+            try {
+                boolean m = overMenu(mx, my);
+                // in a small window it would lie over the middle, where the mouse aims
+                W hov = covers() ? null : ed.panel.render(g, mx, my, !look && !m);
+                if (!covers()) ed.panel.renderOverlay(g, mx, my, ed.height);
+                if (menu()) {
+                    g.getMatrices().push();
+                    g.getMatrices().translate(0f, 0f, 400f);
+                    W mh = ed.path.menu().render(g, mx, my, !look);
+                    ed.path.menu().renderOverlay(g, mx, my, ed.height);
+                    g.getMatrices().pop();
+                    if (m) hov = mh;
+                }
+                tip = hov == null ? null : hov.tip;
+            } finally {
+                g.getMatrices().pop();
+                Ui.atX = Ui.atY = 0;
+            }
+        }
+
+        private String tip;
+
+        @Override public void draw(Vec3d eye, org.joml.Matrix4f view, org.joml.Matrix4f projection) {
+            if (on) sp.run(() -> {
+                LiveRender.draw(eye, view, projection);
+                dev.poxshapes.render.ShapeRenderer.drawTools((float) ed.spaceEye[3], eye, view, projection);
+            });
+        }
+
+        // ------------------------------------------------------------------ mouse and keys
+        @Override public boolean press(double mx, double my, int button) { return on && sp.call(() -> click(mx, my, button)); }
+
+        private boolean click(double mx, double my, int button) {
+            boolean look = ed.lookMode;
+            if (menu()) {
+                Panel m = ed.path.menu();
+                if (!look && (m.overlayOpen() || m.inside(mx, my))) { held = button; m.click(mx, my, button); return true; }
+                ed.path.closeMenu();
+                if (button == 0) return true;
+            }
+            if (!look && (ed.panel.overlayOpen() || ed.panel.h > 0 && ed.panel.inside(mx, my))) { held = button; ed.panel.click(mx, my, button); return true; }
+            ed.panel.blur();
+            if (button > 1) return false;
+            double ax = ed.aimX(mx), ay = ed.aimY(my);
+            int t = LiveEditorScreen.tool;
+            held = button;
+            if (t == LiveEditorScreen.PATH) { ed.path.press(button, ax, ay); return true; }
+            if (t == LiveEditorScreen.TERRAIN) { ed.terrain.press(button, ed.pick(ax, ay)); return true; }
+            Hit h = ed.pick(ax, ay);
+            if (t == LiveEditorScreen.AREA) {
+                if (ed.area.press(button, ax, ay, h)) return true;
+                if (AreaTool.select == AreaTool.BOX && ed.areaGrab(button, ax, ay)) return true;
+                ed.click(h);
+                return true;
+            }
+            Shape sel = ShapeManager.selected();
+            if (t == MOVE) {
+                double[] c = ed.gizmoCentre(sel);
+                int part = ed.gizmoAt(ax, ay, c);
+                if (part >= 0) { grab(sel, c, part, ax, ay); return true; }
+                if (h != null && h.shape != null) choose(h.shape);
+                return true;
+            }
+            if (button == 0) {          // left: takes hold of a piece, all others is the window's
+                held = -1;
+                if (h == null || h.shape == null) return false;
+                to(EDIT);
+                choose(h.shape);
+                return true;
+            }
+            if (h == null) { ed.say("Aim at a block first", CONFLICT); return true; }
+            int n = ShapeManager.shapes.size();
+            String block = brush();
+            if (t == LiveEditorScreen.SHAPE && block == null && mix.isEmpty()) {
+                ShapeType ty = ed.shapeType();
+                if (ty.palette == null || ty.palette.apply(ShapeCatalog.params(ty)) == null) { ed.say("Empty slot: choose a block first", CONFLICT); return true; }
+            }
+            ed.click(h);
+            if (ShapeManager.shapes.size() <= n) return true;
+            Shape s = ShapeManager.selected();
+            if (t == LiveEditorScreen.SHAPE) {
+                s.block = block == null ? "" : block;
+                if (!mix.isEmpty()) { s.mods.mixes.put("*", mix); ShapeManager.changed(s, true); }
+            }
+            if (!Screen.hasShiftDown()) to(EDIT);       // the arrows are there at once; with Shift the next one can follow
+            ed.say(s.name + ": pull the arrows, Enter sets it");
+            return true;
+        }
+
+        private void choose(Shape s) {
+            ShapeManager.select(ShapeManager.shapes.indexOf(s));
+            if (!s.route.isEmpty()) dev.poxshapes.route.Routes.open(s);
+            Sounds.click();
+            ed.buildPanel();
+        }
+
+        /** Takes hold of an arrow (or the middle: over the ground). */
+        private void grab(Shape s, double[] c, int part, double mx, double my) {
+            ed.dragAxis = part;
+            ed.dragShape = s;
+            ed.dragStartOrigin = new int[]{s.x, s.y, s.z};
+            double[] g = part == 3 ? flat(mx, my, c[1]) : null;
+            ed.dragStartPlane = new double[]{c[0], c[1], c[2], mx, my, c[0], c[1], c[2]};
+            grab = part == 3 ? g == null ? new double[]{c[0], c[2]} : g : new double[]{along(c, part, ed.mouseRay(mx, my))};
+            Sounds.click();
+        }
+
+        /** Where the look meets the height y, never further off than the piece could be seen. */
+        private double[] flat(double mx, double my, double y) {
+            double[] g = ed.onGround(mx, my, y), e = ed.spaceEye;
+            return g == null || Math.hypot(g[0] - e[0], g[1] - e[2]) > 256 ? null : g;
+        }
+
+        /** How far along an arrow the look comes closest to it. */
+        private static double along(double[] c, int axis, double[] r) {
+            double b = r[3 + axis], d = (c[0] - r[0]) * r[3] + (c[1] - r[1]) * r[4] + (c[2] - r[2]) * r[5], a = c[axis] - r[axis], n = 1 - b * b;
+            return n < 1e-4 ? Double.NaN : (b * d - a) / n;
+        }
+
+        private void pull(double mx, double my) {
+            Shape s = ed.dragShape;
+            int[] o = ed.dragStartOrigin;
+            int ax = ed.dragAxis, nx = o[0], ny = o[1], nz = o[2];
+            if (ax == 3) {
+                double[] g = flat(mx, my, ed.dragStartPlane[1]);
+                if (g == null) return;
+                nx += (int) Math.round(g[0] - grab[0]);
+                nz += (int) Math.round(g[1] - grab[1]);
+            } else {
+                double t = along(ed.dragStartPlane, ax, ed.mouseRay(mx, my));
+                if (Double.isNaN(t) || Double.isNaN(grab[0]) || Math.abs(t - grab[0]) > 512) return;
+                int d = (int) Math.round(t - grab[0]);
+                if (ax == 0) nx += d; else if (ax == 1) ny += d; else nz += d;
+            }
+            LiveRender.joint = null;
+            if (Settings.liveSnap && s.type.id.equals("blueprint") && s.route.isEmpty()) {
+                Snap.Fit f = Snap.pulled(s, nx, ny, nz, ax == 3 ? 3 : 2);
+                if (f != null && (ax == 3 || (ax == 0 || f.dx() == nx) && (ax == 1 || f.dy() == ny) && (ax == 2 || f.dz() == nz))) {
+                    nx = f.dx(); ny = f.dy(); nz = f.dz();
+                    LiveRender.joint = f.to().frame(f.side());
+                }
+            }
+            if (nx == s.x && ny == s.y && nz == s.z) return;
+            s.x = nx; s.y = ny; s.z = nz;
+            ShapeManager.changed(s, true);
+            Sounds.hover();
+        }
+
+        private void drop() {
+            Shape s = ed.dragShape;
+            int[] o = ed.dragStartOrigin;
+            grab = null;
+            ed.dragAxis = -1; ed.dragShape = null; ed.dragStartOrigin = null; ed.dragStartPlane = null;
+            LiveRender.joint = null;
+            if (s == null || s.x == o[0] && s.y == o[1] && s.z == o[2]) return;
+            ed.pushMove(s, o[0], o[1], o[2]);
+            if (!s.route.isEmpty()) dev.poxshapes.route.Routes.open(s);       // the line goes along
+            ed.buildPanel();
+        }
+
+        @Override public void drag(double mx, double my) { if (on && !ed.lookMode) sp.run(() -> { if (menu()) ed.path.menu().drag(mx, my); else ed.panel.drag(mx, my); }); }
+
+        @Override public void release(double mx, double my, int button) {
+            if (on) sp.run(() -> {
+                held = -1;
+                ed.panel.release();
+                if (menu()) ed.path.menu().release();
+                if (grab != null) { drop(); return; }
+                if (ed.path.release(button) || ed.area.release(button) || ed.terrain.release(button)) return;
+                if (ed.areaDrag >= 0 && button == ed.areaButton) ed.areaRelease();
+            });
+        }
+
+        @Override public boolean scroll(double mx, double my, double v) {
+            return on && v != 0 && sp.call(() -> {
+                if (overMenu(mx, my)) return ed.path.menu().scroll(mx, my, v);
+                if (!ed.lookMode && (ed.panel.overlayOpen() || ed.panel.h > 0 && ed.panel.inside(mx, my))) return ed.panel.scroll(mx, my, v);
+                int t = LiveEditorScreen.tool;
+                if (t == LiveEditorScreen.PATH) return ed.path.wheel(v);
+                if (t == LiveEditorScreen.BLUEPRINT) { ed.nextBlueprint(v > 0 ? -1 : 1); return true; }
+                if (t == LiveEditorScreen.TERRAIN) return ed.terrain.wheel(v);
+                if (t == LiveEditorScreen.AREA && ed.area.wheel(v)) return true;
+                if (t == LiveEditorScreen.AREA && ed.areaDrag < 0 && ShapeManager.markFace >= 0) { ed.areaNudge(ShapeManager.markFace, v > 0 ? 1 : -1); return true; }
+                return false;
+            });
+        }
+
+        @Override public boolean key(int key, int scan, int mods, char c) { return on && sp.call(() -> press(key, mods, c)); }
+
+        private boolean press(int key, int mods, char c) {
+            if (menu()) {
+                if (ed.path.menu().key(key, mods) || ed.path.menu().typing()) return true;
+                if (key == 256) { ed.path.closeMenu(); return true; }
+            }
+            if (ed.panel.key(key, mods) || ed.panel.typing()) return true;
+            boolean ctrl = (mods & 2) != 0, shift = (mods & 1) != 0;
+            int t = LiveEditorScreen.tool;
+            char q = c == 'c' || c == 'x' || c == 'v' || c == 'r' ? c : ' ';
+            if (t == LiveEditorScreen.AREA && ed.area.key(key, ctrl, q)) return true;
+            if (key == 256) return t == LiveEditorScreen.PATH && ed.path.cancel();
+            if (ctrl) return false;
+            if (t == LiveEditorScreen.PATH && ed.path.key(key, c == 'h' || c == 'b' ? c : ' ')) return true;
+            if (t == LiveEditorScreen.TERRAIN && (c == '+' || c == '-' || key == 334 || key == 333)) { ed.terrain.stronger(c == '+' || key == 334); return true; }
+            Shape s = ShapeManager.selected();
+            if (c == 'r') {
+                if (t == LiveEditorScreen.SHAPE) { shapeTurn = (shapeTurn + 1) & 3; ed.shapeVoxKey = null; }
+                else if (t == LiveEditorScreen.BLUEPRINT && shift) { bpSlant = !bpSlant; ed.previewKey = ""; ed.say(bpSlant ? "45\u00b0 further" : "Straight", TEXT_DIM); }
+                else if (t == LiveEditorScreen.BLUEPRINT) ed.turnBlueprint();
+                else if (t == MOVE && s != null && !s.route.isEmpty()) ed.say("A line is changed with the Path tool", TEXT_DIM);
+                else if (t == MOVE && s != null) { if (shift) ed.slantShape(s); else ed.turnShape(s); }
+                else return false;
+                return true;
+            }
+            if (t != MOVE) return false;
+            if (key == 257 || key == 335) { set(shift); return true; }
+            if (s == null) return false;
+            switch (key) {
+                case 261 -> { delete(s); return true; }
+                case 263 -> { ed.nudgeView(s, -1, 0); return true; }
+                case 262 -> { ed.nudgeView(s, 1, 0); return true; }
+                case 265 -> { ed.nudgeView(s, 0, 1); return true; }
+                case 264 -> { ed.nudgeView(s, 0, -1); return true; }
+                case 266 -> { ed.nudge(s, 0, 1, 0); return true; }
+                case 267 -> { ed.nudge(s, 0, -1, 0); return true; }
+                default -> { return false; }
+            }
+        }
+
+        @Override public boolean type(char ch, int mods) { return on && sp.call(() -> menu() && ed.path.menu().chr(ch) || ed.panel.chr(ch)); }
+
+        @Override public String hint() {
+            return !on ? null : sp.call(() -> {
+                if (tip != null && !ed.lookMode) return tip;
+                boolean look = ed.lookMode;
+                return switch (LiveEditorScreen.tool) {
+                    case LiveEditorScreen.SHAPE -> "Right click places it, R turns" + (look ? "" : ", tap Alt: the mouse turns the view");
+                    case LiveEditorScreen.BLUEPRINT -> "Right click places it, R turns, wheel: the next one" + (look ? "" : ", tap Alt: look around");
+                    case LiveEditorScreen.AREA -> { String h = ed.area.hint(look); yield h != null ? h : "Click two corners, hold a wall to push or pull it" + (look ? "" : ", tap Alt: look around"); }
+                    case LiveEditorScreen.PATH -> ed.path.hint(look);
+                    case LiveEditorScreen.TERRAIN -> ed.terrain.hint(look);
+                    default -> ShapeManager.selected() == null ? "Click a piece to choose it" : "Hold an arrow and pull, R turns, Enter sets it, Del takes it away";
+                };
+            });
+        }
+
+        @Override public String aimed() {
+            Hit h = ed.hit;
+            return on && h != null && h.shape != null ? h.shape.name : null;
+        }
+
+        // ------------------------------------------------------------------ pieces
+        private final Map<Shape, Piece> pieces = new WeakHashMap<>();
+        private final Map<Shape, String> made = new WeakHashMap<>();
+        private long stamps;
+
+        private static BlockState blockOf(Shape s) {
+            BlockState b = s.block.isEmpty() ? null : parsed(s.block);
+            return b != null ? b : net.minecraft.block.Blocks.STONE.getDefaultState();
+        }
+
+        @Override public List<Piece> pieces() {
+            return sp.call(() -> {
+                List<Piece> l = new ArrayList<>();
+                Shape sel = ShapeManager.selected();
+                for (Shape s : ShapeManager.shapes) {
+                    Piece p = pieces.get(s);
+                    if (!s.rt.generating && s.rt.vox != null) {
+                        String k = s.rt.voxKey + "|" + s.block + "|" + s.removed.hashCode();
+                        if (p == null || !k.equals(made.get(s))) {
+                            if (p == null) pieces.put(s, p = new Piece(s));
+                            made.put(s, k);
+                            Changes c = Builds.of(s, blockOf(s));
+                            int ox = s.rt.ox, oy = s.rt.oy, oz = s.rt.oz;
+                            var rel = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<BlockState>(c.size());
+                            for (var e : c.blocks.long2ObjectEntrySet()) rel.put(Changes.key(Changes.x(e.getLongKey()) - ox, Changes.y(e.getLongKey()) - oy, Changes.z(e.getLongKey()) - oz), e.getValue());
+                            Map<Long, net.minecraft.nbt.NbtCompound> data = new HashMap<>();
+                            c.data.forEach((a, n) -> data.put(Changes.key(Changes.x(a) - ox, Changes.y(a) - oy, Changes.z(a) - oz), n));
+                            p.blocks = rel;
+                            p.data = data;
+                            p.stamp = ++stamps;
+                            if (s == sel) stale = true;
+                        }
+                    }
+                    if (p == null) continue;
+                    p.name = s.name;
+                    p.x = s.x; p.y = s.y; p.z = s.z;
+                    p.selected = s == sel && on && LiveEditorScreen.tool == MOVE;
+                    p.moving = s == ed.dragShape || !s.route.isEmpty() && LiveEditorScreen.tool == LiveEditorScreen.PATH && ed.path.dragging();
+                    l.add(p);
+                }
+                return l;
+            });
+        }
+
+        /** Top of the box of the Edit tool: what is chosen, and setting it. */
+        void setRows(Panel p, Shape s) {
+            int n = ShapeManager.shapes.size();
+            if (s != null) {
+                p.label(() -> s.name, () -> WHITE);
+                p.row(18, new Btn("Set", () -> set(false)).accent().tip("Makes it real blocks here  [Enter]"),
+                        new Btn(n > 1 ? "Set all " + n : "Set all", () -> set(true)).enabled(() -> ShapeManager.shapes.size() > 1).tip("All floating pieces at once  [Shift+Enter]"));
+                p.add(new Dropdown("", () -> Settings.PLACE_MODES, () -> Settings.placeMode, i -> { Settings.placeMode = i; ShapeManager.markDirty(); }).tip("What happens with the blocks that are there already when it is set"), 16);
+                if (!s.type.id.equals("blueprint") && !s.rt.generating && Builds.needsBlock(s) || s.mods.mixes.containsKey("*")) {
+                    p.add(new Info("Made of", () -> s.mods.mixes.containsKey("*") ? s.mods.mixes.get("*") : blockOf(s).getBlock().getName().getString(), () -> TEXT), 11);
+                    p.row(16, new Btn("Use my block", () -> {
+                        String b = brush();
+                        if (b == null) { ed.say("Empty slot: choose a block first", CONFLICT); return; }
+                        ed.editShape(s, () -> { s.block = b; s.mods.mixes.remove("*"); }, true);
+                        stale = true;
+                    }).tip("The block of the chosen hotbar slot"));
+                }
+                if (!s.route.isEmpty()) p.row(16, new Btn("Change the line", () -> { dev.poxshapes.route.Routes.open(s); to(PATH); }).tip("Back to the Path tool with this line"));
+            } else if (n > 0) {
+                p.label(() -> ShapeManager.shapes.size() + " floating", () -> TEXT_DIM);
+                p.row(18, new Btn("Set all", () -> set(true)).accent().tip("Makes all floating pieces real blocks"));
+                for (Shape o : ShapeManager.shapes) p.add(new Btn(o.name, () -> choose(o)).tip("Choose it"), 16);
+            } else p.label(() -> "Place a shape or blueprint first", () -> TEXT_MUTED);
+        }
+
+        private void delete(Shape s) {
+            ShapeManager.delete(s);
+            push(() -> bring(List.of(s), Map.of()), () -> { ShapeManager.delete(s); return () -> bring(List.of(s), Map.of()); });
+            stale = true;
+        }
+
+        private void bring(List<Shape> l, Map<Shape, Blueprint> own) {
+            for (Shape s : l) {
+                Blueprint b = own.get(s);
+                if (b != null && Blueprint.get(s.blueprint) == null) try { Blueprint.save(b); } catch (Exception e) { dev.poxshapes.PoxShapes.LOG.warn("PoxShapes: the line could not be brought back: {}", e.toString()); }
+                ShapeManager.putBack(s);
+            }
+            stale = true;
+        }
+
+        private void take(List<Shape> l) {
+            for (Shape s : l) ShapeManager.delete(s);
+            stale = true;
+        }
+
+        @Override public void set(boolean all) {
+            sp.run(() -> {
+                Shape s = ShapeManager.selected();
+                List<Shape> l = all ? new ArrayList<>(ShapeManager.shapes) : s == null ? List.of() : List.of(s);
+                if (l.isEmpty()) { ed.say("Nothing is floating here", TEXT_DIM); return; }
+                waiting = l;
+                waitUntil = System.currentTimeMillis() + 30_000;
+                ready();
+            });
+        }
+
+        /** The line of the Path tool. */
+        void setLine() {
+            Shape s = dev.poxshapes.route.Routes.shape();
+            if (s == null) return;
+            waiting = List.of(s);
+            waitUntil = System.currentTimeMillis() + 30_000;
+            ready();
+        }
+
+        /** Sets what was asked for once all its blocks are known. */
+        private void ready() {
+            List<Shape> l = waiting;
+            if (l == null) return;
+            if (System.currentTimeMillis() > waitUntil) { waiting = null; return; }
+            for (Shape s : l) if (s.rt.generating) return;
+            waiting = null;
+            if (ed.path.dragging() || grab != null) return;
+            ed.path.close();
+            Changes c = new Changes();
+            for (Shape s : l) c.all(Builds.mode(Builds.of(s, blockOf(s)), Settings.placeMode));
+            if (c.size() > Placing.MAX) { ed.say("Too big to set at once (" + Ui.num(c.size()) + " blocks, max " + Ui.num(Placing.MAX) + ")", CONFLICT); return; }
+            if (c.isEmpty()) { ed.say(Settings.placeMode == 2 ? "There is no free place for it" : "It has no blocks", CONFLICT); return; }
+            Map<Shape, Blueprint> own = new HashMap<>();
+            for (Shape s : l) if (!s.route.isEmpty() && Blueprint.get(s.blueprint) != null) own.put(s, Blueprint.get(s.blueprint));
+            String name = l.size() == 1 ? l.get(0).name : l.size() + " pieces";
+            WorldWriter.Edit e = WorldWriter.begin(name);
+            e.alsoUndo = () -> bring(l, own);
+            e.alsoRedo = () -> take(l);
+            e.add(c, 1, 0);
+            int n = e.changed(), out = e.refused();
+            if (n == 0 && out > 0) { ed.say("It lies outside of the area", CONFLICT); return; }
+            take(l);
+            if (n == 0) push(() -> bring(l, own), () -> { take(l); return () -> bring(l, own); });      // the same blocks were there already
+            Sounds.shapeDone();
+            ed.say(name + " set: " + Ui.num(n) + (n == 1 ? " block" : " blocks") + (out > 0 ? ", " + Ui.num(out) + " lie outside of the area" : c.entities.isEmpty() ? "  (Ctrl+Z undoes it)" : ", frames and stands are left out"), out > 0 ? CONFLICT : GOOD);
+        }
+
+        @Override public String write() { return sp.call(() -> ShapeManager.shapes.isEmpty() ? "" : Storage.shapesToJson(ShapeManager.shapes, ShapeManager.selected).toString()); }
+
+        @Override public void read(String text) {
+            sp.run(() -> {
+                ShapeManager.shapes.clear();
+                ShapeManager.selected = -1;
+                if (text == null || text.isBlank()) return;
+                try {
+                    ShapeManager.selected = Storage.shapesFromJson(com.google.gson.JsonParser.parseString(text).getAsJsonObject(), ShapeManager.shapes);
+                } catch (Exception e) {
+                    dev.poxshapes.PoxShapes.LOG.warn("PoxShapes: the floating pieces could not be read: {}", e.toString());
+                }
+                ShapeManager.shapes.removeIf(s -> s.type.id.equals("blueprint") && Blueprint.get(s.blueprint) == null && s.route.isEmpty());
+                for (Shape s : ShapeManager.shapes) { s.dim = Space.DIM; ShapeManager.rebuild(s); }
+                if (ShapeManager.selected >= ShapeManager.shapes.size()) ShapeManager.selected = ShapeManager.shapes.size() - 1;
+            });
+        }
+
+        @Override public void tick() { sp.run(() -> { dev.poxshapes.route.Routes.tick(); ready(); }); }
+
+        @Override public void close() {
+            sp.run(() -> {
+                if (grab != null) drop();
+                to(NONE);
+                dev.poxshapes.route.Routes.flush();
+            });
+            sp.close();
+            quiet();
+            LiveEditorScreen.tool = toolWas;
+            box = boxWas;
+            boxOpen = openWas;
+        }
+    }
+
+    /** See {@link dev.poxshapes.api.PoxShapesApi#openSpace}. */
+    public static dev.poxshapes.api.SpaceEditor inSpace(dev.poxshapes.api.SpaceHost host) { return new SpaceTools(host); }
 }

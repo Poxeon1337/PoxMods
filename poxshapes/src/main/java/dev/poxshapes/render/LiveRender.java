@@ -45,11 +45,13 @@ public final class LiveRender {
     private static int[] builtAnchor = {0, 0, 0};
 
     public static void render(WorldRenderContext ctx) {
-        if (!active) return;
+        if (active) draw(ctx.camera().getPos(), ctx.positionMatrix(), ctx.projectionMatrix());
+    }
+
+    /** The overlays, seen from a place. */
+    public static void draw(Vec3d cam, Matrix4f view, Matrix4f proj) {
         ShaderProgram shader = GameRenderer.getPositionColorProgram();
         if (shader == null) return;
-        Vec3d cam = ctx.camera().getPos();
-        Matrix4f view = ctx.positionMatrix(), proj = ctx.projectionMatrix();
         try {
             RenderSystem.setShader(GameRenderer::getPositionColorProgram);
             RenderSystem.enableBlend();

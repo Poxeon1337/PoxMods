@@ -126,7 +126,7 @@ final class TerrainTool {
                         : stroke.river(h.x(), h.z(), Math.max(1, radius), deep, soft, fluid == 0 ? net.minecraft.block.Blocks.WATER.getDefaultState() : fluid == 2 ? net.minecraft.block.Blocks.LAVA.getDefaultState() : null, f);
             }
             case Terrain.CAVE -> c = stroke.cave(h.x(), h.y(), h.z(), Math.max(1, radius), rough, caveLook);
-            default -> c = stroke.plants(h.x(), h.z(), radius, soft, share, way < 0 ? null : plants(), ed.real() ? MinecraftClient.getInstance().world : null);
+            default -> c = stroke.plants(h.x(), h.z(), radius, soft, share, way < 0 ? null : plants(), ed.real() ? dev.poxshapes.Space.world() : null);
         }
         if (c == null || c.isEmpty()) return;
         count += c.size();

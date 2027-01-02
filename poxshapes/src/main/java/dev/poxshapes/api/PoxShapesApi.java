@@ -172,4 +172,15 @@ public final class PoxShapesApi {
 	public static String showPlan(String name, java.util.List<Spot> blocks, boolean inPlace) {
 		return dev.poxshapes.Plans.show(name, blocks, inPlace);
 	}
+
+	// ------------------------------------------------------------------ the live editor in another window (since PoxShapes 1.60.0)
+
+	/**
+	 * The live editor's tools for a world another mod shows in a window of its own: shapes, blueprints and paths that can be
+	 * moved about before they become blocks, area and terrain tools. The player's own plans are not touched and not shown there.
+	 * Call {@link SpaceEditor#close} when the window closes. Client thread only.
+	 */
+	public static SpaceEditor openSpace(SpaceHost host) {
+		return dev.poxshapes.ui.LiveEditorScreen.inSpace(host);
+	}
 }

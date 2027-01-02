@@ -20,7 +20,7 @@ public final class Changes {
     /** Copies: where the contents (text, items) of this place come from. */
     final Long2LongOpenHashMap from = new Long2LongOpenHashMap();
     /** Contents carried along (clipboard). */
-    final Long2ObjectOpenHashMap<NbtCompound> data = new Long2ObjectOpenHashMap<>();
+    public final Long2ObjectOpenHashMap<NbtCompound> data = new Long2ObjectOpenHashMap<>();
 
     /** Item frames, armour stands, paintings that come along: everything about each one, with its place. */
     public final java.util.List<NbtCompound> entities = new java.util.ArrayList<>();
@@ -59,7 +59,7 @@ public final class Changes {
     }
 
     /** Takes over everything of {@code o} (its blocks win). */
-    void all(Changes o) {
+    public void all(Changes o) {
         for (var e : o.blocks.long2ObjectEntrySet()) set(e.getLongKey(), e.getValue());
         from.putAll(o.from);
         data.putAll(o.data);

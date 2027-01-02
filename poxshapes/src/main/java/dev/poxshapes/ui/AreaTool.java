@@ -295,7 +295,9 @@ final class AreaTool {
             if (e.getValue().hasBlockEntity()) full.add(new long[]{k, r});
         }
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (ed.real() && mc.getServer() != null && !full.isEmpty()) {
+        if (dev.poxshapes.Space.now() != null) {
+            for (long[] f : full) { var be = dev.poxshapes.Space.world().getBlockEntity(BlockPos.fromLong(f[0])); if (be != null) c.data.put(f[1], be.createNbtWithId(dev.poxshapes.Space.world().getRegistryManager())); }
+        } else if (ed.real() && mc.getServer() != null && !full.isEmpty()) {
             var dim = mc.world.getRegistryKey();
             var srv = mc.getServer();
             srv.execute(() -> {

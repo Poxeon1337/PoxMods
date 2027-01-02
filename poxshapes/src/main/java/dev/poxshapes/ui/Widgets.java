@@ -311,7 +311,7 @@ public final class Widgets {
             Ui.box(c, bx, ly, bw, lh, a(PANEL), a(ACCENT));
             String[] opts = options.get();
             int cur = get.getAsInt();
-            c.enableScissor(bx + 1, ly + 1, bx + bw - 1, ly + lh - 1);
+            Ui.clip(c, bx + 1, ly + 1, bx + bw - 1, ly + lh - 1);
             for (int i = 0; i < opts.length; i++) {
                 int ry = ly + 1 + i * ROW_H - (int) listScroll;
                 if (ry + ROW_H < ly || ry > ly + lh) continue;
@@ -619,7 +619,7 @@ public final class Widgets {
             Ui.box(c, x, y, w, h, a(INPUT_BG), a(PANEL_BORDER));
             int[][] d = data();
             scroll = Math.max(0, Math.min(maxScroll(), scroll));
-            c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+            Ui.clip(c, x + 1, y + 1, x + w - 1, y + h - 1);
             if (d.length == 0) Ui.textCentered(c, "No layers", x + w / 2, y + h / 2 - 4, TEXT_MUTED);
             int act = active.getAsInt();
             // top layer first, like looking at a building
@@ -706,7 +706,7 @@ public final class Widgets {
         @Override public void render(DrawContext c, int mx, int my, boolean hover) {
             Ui.box(c, x, y, w, h, a(INPUT_BG), a(PANEL_BORDER));
             scroll = Math.max(0, Math.min(maxScroll(), scroll));
-            c.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+            Ui.clip(c, x + 1, y + 1, x + w - 1, y + h - 1);
             int n = m.size();
             if (n == 0) Ui.textCentered(c, m.empty(), x + w / 2, y + h / 2 - 4, TEXT_MUTED);
             for (int i = 0; i < n; i++) {

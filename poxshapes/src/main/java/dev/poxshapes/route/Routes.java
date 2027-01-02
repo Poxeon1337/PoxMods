@@ -3,6 +3,7 @@ package dev.poxshapes.route;
 import dev.poxshapes.Generators;
 import dev.poxshapes.PoxShapes;
 import dev.poxshapes.ShapeManager;
+import dev.poxshapes.Space;
 import dev.poxshapes.Stats;
 import dev.poxshapes.render.BlockStates;
 import dev.poxshapes.shape.Blueprint;
@@ -12,7 +13,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.world.ClientWorld;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.util.Identifier;
@@ -68,6 +68,36 @@ public final class Routes {
     private static long lastMs, lastAt;
     private static boolean pending;
 
+    /** The line of a {@link Space} while the real world is at work, and the other way round. */
+    public static final class Held {
+        private Route r = new Route();
+        private Shape s;
+        private RouteMaker.Result res;
+        private boolean open, pend;
+        private long key, save, ms, at;
+        private int h = -1, l;
+        private double[] hl;
+        private Split sp;
+        private String w;
+
+        public void swap() {
+            Route r0 = route; route = r; r = r0;
+            Shape s0 = shape; shape = s; s = s0;
+            RouteMaker.Result e0 = result; result = res; res = e0;
+            boolean b = toolOpen; toolOpen = open; open = b;
+            b = pending; pending = pend; pend = b;
+            long t = keyUntil; keyUntil = key; key = t;
+            t = saveAt; saveAt = save; save = t;
+            t = lastMs; lastMs = ms; ms = t;
+            t = lastAt; lastAt = at; at = t;
+            int i = hot; hot = h; h = i;
+            i = line; line = l; l = i;
+            double[] d = hotLine; hotLine = hl; hl = d;
+            Split p = split; split = sp; sp = p;
+            String o = worldOf; worldOf = w; w = o;
+        }
+    }
+
     // ================================================================== which one
     /** The route that is edited. Follows the selected shape. */
     public static Route current() {
@@ -114,8 +144,7 @@ public final class Routes {
         result = null;
         ShapeManager.select(ShapeManager.shapes.indexOf(s));
         // the line for the handles; the blocks stay as they are
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.world != null && r.points.size() >= 2) result = RouteMaker.make(r, new World(mc.world, ground(s.blueprint), planned(s), memo(s.blueprint)));
+        if (Space.world() != null && r.points.size() >= 2) result = RouteMaker.make(r, new World(Space.world(), ground(s.blueprint), planned(s), memo(s.blueprint)));
         return true;
     }
 
@@ -182,8 +211,7 @@ public final class Routes {
     /** Makes the blocks of the current route and shows them. */
     public static void apply() {
         pending = false;
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.world == null) return;
+        if (Space.world() == null) return;
         if (shape != null && shape.locked) { Stats.toast("This one is locked"); Route r = Route.read(shape.route); if (r != null) route = r; return; }
         if (route.points.size() < 2) {
             result = null;
@@ -194,7 +222,7 @@ public final class Routes {
         String name = shape != null ? shape.blueprint : wantName != null ? wantName : Generators.freeName(route.kind().label);
         RouteMaker.Result res;
         try {
-            res = RouteMaker.make(route, new World(mc.world, ground(name), shape == null ? Map.of() : planned(shape), memo(name)));
+            res = RouteMaker.make(route, new World(Space.world(), ground(name), shape == null ? Map.of() : planned(shape), memo(name)));
         } catch (Exception e) {
             PoxShapes.LOG.error("PoxShapes: making the route {} failed", name, e);
             Stats.toast("This line cannot be made");
@@ -244,11 +272,10 @@ public final class Routes {
 
     /** A clicked block: from plants, leaves and trunks down to the ground below. */
     public static int[] onGround(int[] b) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mc.world == null) return b;
+        if (Space.world() == null) return b;
         BlockPos.Mutable p = new BlockPos.Mutable(b[0], b[1], b[2]);
-        if (World.isGround(mc.world.getBlockState(p))) return b;
-        for (int y = b[1] - 1; y > b[1] - 48; y--) if (World.isGround(mc.world.getBlockState(p.set(b[0], y, b[2])))) return new int[]{b[0], y, b[2]};
+        if (World.isGround(Space.world().getBlockState(p))) return b;
+        for (int y = b[1] - 1; y > b[1] - 48; y--) if (World.isGround(Space.world().getBlockState(p.set(b[0], y, b[2])))) return new int[]{b[0], y, b[2]};
         return b;
     }
 
@@ -397,14 +424,14 @@ public final class Routes {
     /** The game world as the generator sees it. */
     private static final class World implements RouteMaker.Env {
         private static final int NO = Short.MIN_VALUE, REACH = 96;
-        private final ClientWorld w;
+        private final net.minecraft.world.World w;
         private final Map<Long, int[]> known;
         private final Map<Long, String> plan;
         private final BlockPos.Mutable p = new BlockPos.Mutable();
 
         private final Map<Object, Object> memo;
 
-        World(ClientWorld w, Map<Long, int[]> known, Map<Long, String> plan, Map<Object, Object> memo) { this.w = w; this.known = known; this.plan = plan; this.memo = memo; }
+        World(net.minecraft.world.World w, Map<Long, int[]> known, Map<Long, String> plan, Map<Object, Object> memo) { this.w = w; this.known = known; this.plan = plan; this.memo = memo; }
 
         @Override public Map<Object, Object> memo() { return memo; }
 

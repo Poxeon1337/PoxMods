@@ -832,11 +832,14 @@ public final class HudSlots {
         }
         if (top != null && INSIDE.computeIfAbsent(top, k -> new java.util.LinkedHashSet<>()).add(id)) LABELS.remove(top);
         begin(ctx, id);
+        dev.pox.poxhotbar.core.PoxViewers.begin(ctx, id, label(id)); // 2.17.2: each panel on its own for viewers too
         PART_STACK.push(true);
     }
 
     public static void endPart(DrawContext ctx) {
-        if (!PART_STACK.isEmpty() && PART_STACK.pop() && !STACK.isEmpty()) end(ctx);
+        if (PART_STACK.isEmpty() || !PART_STACK.pop()) return;
+        dev.pox.poxhotbar.core.PoxViewers.end(ctx);
+        if (!STACK.isEmpty()) end(ctx);
     }
 
     /** "DungeonBossBarRenderer" -> "Dungeon Boss Bar", "DeltaClient.renderDialogueBox" -> "Dialogue Box". */
@@ -1159,11 +1162,14 @@ public final class HudSlots {
         }
         if (renderThread == null) renderThread = Thread.currentThread();
         begin(ctx, battleElement(id));
+        dev.pox.poxhotbar.core.PoxViewers.begin(ctx, id, battleName(id)); // 2.17.2: a part viewers see or not, like all others
         BATTLE_STACK.push(true);
     }
 
     public static void battleEnd(DrawContext ctx) {
-        if (!BATTLE_STACK.isEmpty() && BATTLE_STACK.pop() && !STACK.isEmpty()) end(ctx);
+        if (BATTLE_STACK.isEmpty() || !BATTLE_STACK.pop()) return;
+        dev.pox.poxhotbar.core.PoxViewers.end(ctx);
+        if (!STACK.isEmpty()) end(ctx);
     }
 
     /** Move {x, y, size} of an element on this screen (null = not moved), for input outside the drawing. */

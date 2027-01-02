@@ -1,6 +1,8 @@
 package dev.poxshapes.creative;
 
 import dev.poxshapes.Settings;
+import dev.poxshapes.Space;
+import dev.poxshapes.api.SpaceHost;
 import dev.poxshapes.render.BlockStates;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
@@ -39,7 +41,7 @@ import java.util.List;
 public final class WorldWriter {
     private WorldWriter() {}
 
-    public enum Way { DIRECT, COMMANDS, NONE }
+    public enum Way { DIRECT, COMMANDS, NONE, SPACE }
 
     /** Most blocks /fill takes at once (the game's default). */
     static final int MAX_FILL = 32768;
@@ -49,6 +51,7 @@ public final class WorldWriter {
 
     // ================================================================== may I?
     public static Way way() {
+        if (Space.now() != null) return Way.SPACE;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (!Settings.realBlocks || mc.player == null || mc.world == null || !mc.player.getAbilities().creativeMode) return Way.NONE;
         if (mc.getServer() != null) return Way.DIRECT;
@@ -65,6 +68,7 @@ public final class WorldWriter {
 
     /** Why it does not work here, or null when it does. */
     public static String why() {
+        if (Space.now() != null) return null;
         MinecraftClient mc = MinecraftClient.getInstance();
         if (!Settings.realBlocks) return "Real blocks are switched off in the settings";
         if (mc.player == null || mc.world == null) return "You are not in a world";
@@ -93,6 +97,9 @@ public final class WorldWriter {
         public Runnable onDone;
         private long cells;
         private final String world = here();
+        /** The window of another mod it belongs to: that one sets the blocks and keeps the step. */
+        private final Space space = Space.now();
+        private SpaceHost.Step step;
 
         private Edit(String name) { this.name = name; }
 
@@ -103,6 +110,13 @@ public final class WorldWriter {
          */
         public Edit add(Changes c, int join, double seconds) {
             if (c.isEmpty() && c.entities.isEmpty() || !allowed()) return this;
+            if (space != null) {
+                SpaceHost.Step st = space.host.set(name, new SpaceHost.Blocks(c.blocks, c.data, c.from, c.entities.size()), join, step,
+                        () -> { if (alsoUndo != null) space.run(alsoUndo); space.after.run(); }, () -> { if (alsoRedo != null) space.run(alsoRedo); space.after.run(); });
+                if (st != null) step = st;
+                if (onDone != null) onDone.run();
+                return this;
+            }
             if (way() == Way.COMMANDS && merge(c, join)) return this;
             Job j = new Job(this, c, join, seconds);
             jobs.add(j);
@@ -163,9 +177,9 @@ public final class WorldWriter {
 
         public boolean running() { for (Job j : jobs) if (!j.over) return true; return false; }
         /** Blocks that are different now. */
-        public int changed() { int n = 0; for (Job j : jobs) n += j.changed; return n; }
+        public int changed() { if (space != null) return step == null ? 0 : step.changed(); int n = 0; for (Job j : jobs) n += j.changed; return n; }
         /** Blocks that did not take (outside the world; servers: not allowed there or too far away). */
-        public int refused() { int n = 0; for (Job j : jobs) n += j.refused; return n; }
+        public int refused() { if (space != null) return step == null ? 0 : step.outside(); int n = 0; for (Job j : jobs) n += j.refused; return n; }
         /** Servers: chests and the like that were left alone. */
         public int kept() { int n = 0; for (Job j : jobs) n += j.kept; return n; }
     }
@@ -174,6 +188,7 @@ public final class WorldWriter {
 
     public static Edit begin(String name) {
         Edit e = new Edit(name);
+        if (Space.now() != null) return e;
         history.push(e);
         while (history.size() > 300) history.removeLast().tooOld = true;
         return e;

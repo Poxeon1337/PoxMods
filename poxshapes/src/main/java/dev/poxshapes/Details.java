@@ -11,6 +11,7 @@ import net.minecraft.block.entity.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.world.World;
 import net.minecraft.datafixer.Schemas;
 import net.minecraft.datafixer.TypeReferences;
 import net.minecraft.entity.Entity;
@@ -48,7 +49,7 @@ public final class Details {
     }
 
     /** The entities of an area. {@code box}: x0, y0, z0, x1, y1, z1 (blocks) */
-    static int captureEntities(ClientWorld w, int[] box, Blueprint.Builder b) {
+    static int captureEntities(World w, int[] box, Blueprint.Builder b) {
         int n = 0;
         Box area = new Box(box[0], box[1], box[2], box[3] + 1, box[4] + 1, box[5] + 1);
         for (Entity e : w.getOtherEntities(null, area.expand(0.01), Details::wanted)) {
@@ -66,7 +67,7 @@ public final class Details {
     }
 
     /** Text or pattern of a block, when it has some. */
-    static boolean captureBlock(ClientWorld w, BlockPos p, BlockState st, Blueprint.Builder b) {
+    static boolean captureBlock(World w, BlockPos p, BlockState st, Blueprint.Builder b) {
         if (!st.hasBlockEntity()) return false;
         BlockEntity be = w.getBlockEntity(p);
         String text;

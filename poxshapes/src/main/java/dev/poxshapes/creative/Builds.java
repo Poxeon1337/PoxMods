@@ -71,25 +71,25 @@ public final class Builds {
 
     /** What happens with the blocks that are there already (Settings.placeMode). */
     public static Changes mode(Changes c, int mode) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        if (mode == 0 || mc.world == null || c.isEmpty()) return c;
+        net.minecraft.world.World world = dev.poxshapes.Space.world();
+        if (mode == 0 || world == null || c.isEmpty()) return c;
         net.minecraft.util.math.BlockPos.Mutable p = new net.minecraft.util.math.BlockPos.Mutable();
         if (mode == 2) {
             Changes o = new Changes();
             for (var e : c.blocks.long2ObjectEntrySet()) {
-                BlockState w = mc.world.getBlockState(p.set(e.getLongKey()));
+                BlockState w = world.getBlockState(p.set(e.getLongKey()));
                 if (!w.isAir() && !w.isReplaceable()) continue;
                 o.set(e.getLongKey(), e.getValue());
                 o.contents(e.getLongKey(), c.data.get(e.getLongKey()));
             }
-            for (var n : c.entities) if (mc.world.getBlockState(p.set(n.getInt("TileX"), n.getInt("TileY"), n.getInt("TileZ"))).getCollisionShape(mc.world, p).isEmpty()) o.entities.add(n);
+            for (var n : c.entities) if (world.getBlockState(p.set(n.getInt("TileX"), n.getInt("TileY"), n.getInt("TileZ"))).getCollisionShape(world, p).isEmpty()) o.entities.add(n);
             return o;
         }
         int[] b = c.box();
         if ((long) (b[3] - b[0] + 1) * (b[4] - b[1] + 1) * (b[5] - b[2] + 1) > 8_000_000L) return c;
         for (int y = b[1]; y <= b[4]; y++) for (int z = b[2]; z <= b[5]; z++) for (int x = b[0]; x <= b[3]; x++) {
             long k = Changes.key(x, y, z);
-            if (!c.has(k) && !mc.world.getBlockState(p.set(x, y, z)).isAir()) c.set(k, Changes.AIR);
+            if (!c.has(k) && !world.getBlockState(p.set(x, y, z)).isAir()) c.set(k, Changes.AIR);
         }
         return c;
     }

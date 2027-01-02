@@ -22,6 +22,10 @@ public final class PoxViewers {
 		body.run();
 	}
 
+	public static void begin(DrawContext g, String id, String name) {}
+
+	public static void end(DrawContext g) {}
+
 	public static void waypointBeams(Matrix4f matrix, double camX, double camY, double camZ, Collection<PoxBeam.Beam> beams,
 			boolean throughWalls) {
 		PoxBeam.drawAll(matrix, camX, camY, camZ, beams, throughWalls);

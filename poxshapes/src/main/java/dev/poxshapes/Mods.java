@@ -4,7 +4,7 @@ import dev.poxshapes.shape.ShapeMods;
 import dev.poxshapes.shape.Voxels;
 import net.minecraft.block.BlockState;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.world.ClientWorld;
+import net.minecraft.world.World;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
@@ -113,7 +113,7 @@ public final class Mods {
      * @param src  palette of the shape before the extras (type palette, blueprint palette) or null for a one-colour shape
      * @param mixes own palettes by name (snapshot from the client thread)
      */
-    public static Result apply(Voxels v, ShapeMods m, String[] src, int ox, int oy, int oz, List<Cutter> cutters,
+    public static Result apply(Voxels v, ShapeMods m, String[] src, World ground, int ox, int oy, int oz, List<Cutter> cutters,
                                Map<String, Palettes.Pal> mixes, BooleanSupplier cancelled) {
         boolean cutting = !m.cut && cutters != null && !cutters.isEmpty();
         if (!m.any() && !cutting) return null;
@@ -123,7 +123,7 @@ public final class Mods {
         Pal pal = new Pal(src);
         if (m.facade()) facade(c, m, pal);
         if (cancelled.getAsBoolean()) return null;
-        if (m.found > 0) foundation(c, m, ox, oy, oz);
+        if (m.found > 0) foundation(c, m, ground, ox, oy, oz);
         if (cancelled.getAsBoolean()) return null;
         if (cutting) for (Cutter k : cutters) {
             for (int i = 0; i < k.v().size; i++) {
@@ -205,8 +205,7 @@ public final class Mods {
     }
 
     // ------------------------------------------------------------------ foundation
-    private static void foundation(Cells c, ShapeMods m, int ox, int oy, int oz) {
-        ClientWorld w = MinecraftClient.getInstance().world;
+    private static void foundation(Cells c, ShapeMods m, World w, int ox, int oy, int oz) {
         if (w == null) return;
         // lowest block of every column
         HashMap<Long, Integer> low = new HashMap<>();

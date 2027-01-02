@@ -34,6 +34,8 @@ public final class Shape implements ShapeType.P {
     public String note = "";
     /** Blueprint name for the Blueprint shape. */
     public String blueprint = "";
+    /** The block of a shape in one colour (only in a window of another mod, see dev.poxshapes.Space), empty for none. */
+    public String block = "";
     /** Floor plan of the "Roof for a floor plan" shape: cells "x,z;x,z;..." relative to the origin (empty = rectangle). */
     public String foot = "";
     /** Cut-out, foundation, weathering, facade details, block mixes. */
@@ -122,6 +124,7 @@ public final class Shape implements ShapeType.P {
         c.note = note;
         c.blueprint = blueprint;
         c.foot = foot;
+        c.block = block;
         c.mods.copyFrom(mods);
         c.removed.addAll(removed);
         c.removedAt = removedAt;

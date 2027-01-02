@@ -6,6 +6,7 @@ import net.minecraft.block.*;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
+import net.minecraft.world.World;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
@@ -20,7 +21,8 @@ import java.util.concurrent.Executors;
 public final class ShapeManager {
     private ShapeManager() {}
 
-    public static final List<Shape> shapes = new ArrayList<>();
+    /** What is planned. A {@link Space} puts its own list here while it runs. */
+    public static List<Shape> shapes = new ArrayList<>();
     public static int selected = -1;
     public static String worldKey;
 
@@ -127,11 +129,27 @@ public final class ShapeManager {
     /** Which side is checked: the setting, or both sides for the automatic blueprint check. */
     public static int sideFor(Shape s) { return Settings.checkWrong ? Settings.checkSide : 0; }
 
-    public static void markDirty() { saveAt = System.currentTimeMillis() + 800; History.touch(); }
+    /** Exchanges the real shapes, marks and selection with those of a space ({@link Space#run}). */
+    static void swap(Space s) {
+        List<Shape> l = shapes; shapes = s.shapes; s.shapes = l;
+        int i = selected; selected = s.selected; s.selected = i;
+        String k = worldKey; worldKey = s.worldKey; s.worldKey = k;
+        int[] a = markA; markA = s.markA; s.markA = a;
+        a = markB; markB = s.markB; s.markB = a;
+        i = markFace; markFace = s.markFace; s.markFace = i;
+        boolean t = markThrough; markThrough = s.markThrough; s.markThrough = t;
+    }
 
-    static void markDirtyNoHistory() { saveAt = System.currentTimeMillis() + 800; }
+    public static void markDirty() {
+        if (Space.now() != null) { Space.now().dirty(); return; }
+        dirty();
+    }
+
+    private static void dirty() { saveAt = System.currentTimeMillis() + 800; History.touch(); }
+
+    static void markDirtyNoHistory() { if (Space.now() != null) return; saveAt = System.currentTimeMillis() + 800; }
     /** Save soon, without an undo step and without pushing an already planned save further out. */
-    static void markDirtyQuiet() { if (saveAt <= 0) saveAt = System.currentTimeMillis() + 10_000; }
+    static void markDirtyQuiet() { if (Space.now() != null) return; if (saveAt <= 0) saveAt = System.currentTimeMillis() + 10_000; }
 
     public static void markMeshesDirty(Shape s) {
         for (Section sec : s.rt.sections.values()) sec.dirty = true;
@@ -142,13 +160,14 @@ public final class ShapeManager {
     }
 
     public static String currentDim() {
+        if (Space.now() != null) return Space.DIM;
         ClientWorld w = MinecraftClient.getInstance().world;
         return w == null ? "minecraft:overworld" : w.getRegistryKey().getValue().toString();
     }
 
     public static boolean inThisDim(Shape s) { return s.dim.equals(currentDim()); }
 
-    public static boolean shown(Shape s) { return Settings.showAll && s.visible && inThisDim(s); }
+    public static boolean shown(Shape s) { return (Settings.showAll || Space.now() != null) && s.visible && inThisDim(s); }
 
     static int floor(double d) { return (int) Math.floor(d); }
 
@@ -185,7 +204,9 @@ public final class ShapeManager {
         final String bpName = s.blueprint;
         final boolean mx = s.mirrorX, mz = s.mirrorZ;
         // live edits: never mark the blocks around them (a guide on top of a wall made the wall red)
-        final boolean check = checkFor(s) && !LiveEdit.isLive(s);
+        final Space space = Space.now();
+        final net.minecraft.world.World ground = Space.world();
+        final boolean check = space == null && checkFor(s) && !LiveEdit.isLive(s);
         final int range = Settings.checkWrong ? Math.max(1, Math.min(3, Settings.checkRange)) : 1;
         final boolean auto = check && !Settings.checkWrong;   // automatic blueprint check
         final java.util.Set<Long> noted = s.removed.isEmpty() ? null : new java.util.HashSet<>(s.removed);
@@ -211,7 +232,7 @@ public final class ShapeManager {
                     String[] src = null;
                     if (type.palette != null) src = type.palette.apply(params);
                     else if (type.id.equals("blueprint")) { Blueprint bp = Blueprint.get(bpName); if (bp != null) src = bp.palette; }
-                    Mods.Result res = Mods.apply(v, mods, src, ox, oy, oz, cutters, mixPals, cancelled);
+                    Mods.Result res = Mods.apply(v, mods, src, ground, ox, oy, oz, cutters, mixPals, cancelled);
                     if (rt.gen != id) return;
                     if (res != null) { v = res.v(); extPal = res.palette(); extGroups = res.groups(); }
                 }
@@ -276,7 +297,7 @@ public final class ShapeManager {
                 final Voxels fv = v;
                 final int total = members;
                 final boolean anyCheck = check || forced;
-                MinecraftClient.getInstance().execute(() -> {
+                MinecraftClient.getInstance().execute(() -> Space.in(space, () -> {
                     if (rt.gen != id) return;
                     rt.extPalette = fExtPal;
                     rt.extGroups = fExtGroups;
@@ -292,7 +313,7 @@ public final class ShapeManager {
                     rt.fullCount = fullCount;
                     rt.pivotX = px; rt.pivotZ = pz;
                     install(s, id, key, fv, f, map, ox, oy, oz, anyCheck, total);
-                });
+                }));
             } catch (Throwable t) {
                 PoxShapes.LOG.error("PoxShapes: generating {} failed", s.name, t);
                 MinecraftClient.getInstance().execute(() -> {
@@ -411,10 +432,10 @@ public final class ShapeManager {
         }
         // initial scan so already placed blocks don't flash
         ClientWorld w = MinecraftClient.getInstance().world;
-        if (w != null && inThisDim(s) && v.size <= 400_000) {
+        if (w != null && Space.now() == null && inThisDim(s) && v.size <= 400_000) {
             for (Section sec : map.values()) scan(w, sec, s, false);
         }
-        Stats.reset(s);
+        if (Space.now() == null) Stats.reset(s);
     }
 
     /** The placed block belongs to the same group as palette entry {@code e} (block mixes, worn variants). */
@@ -870,7 +891,10 @@ public final class ShapeManager {
         final Blueprint.Builder builder = new Blueprint.Builder();
         long cursor, total;
         int details;
+        Blueprint saved;
         boolean unloaded;
+        /** Where it reads: the world of another mod's window, or null. */
+        final Space space = Space.now();
         Capture(String name, int[] a, int[] b, boolean plants) {
             this.name = name; this.plants = plants;
             x0 = Math.min(a[0], b[0]); x1 = Math.max(a[0], b[0]);
@@ -899,9 +923,19 @@ public final class ShapeManager {
 
     static void tickCapture(MinecraftClient mc) {
         Capture c = capture;
-        ClientWorld w = mc.world;
         if (c == null) return;
-        if (w == null) { capture = null; return; }
+        if (mc.world == null) { capture = null; return; }
+        Space.in(c.space, () -> capture(c));
+        if (capture == null && c.space != null && c.saved != null) captured(c.saved);      // the plan in the real world shows it too
+    }
+
+    /** Shapes that show this blueprint are made again. */
+    private static void captured(Blueprint b) {
+        for (Shape s : shapes) if (s.type.id.equals("blueprint") && Blueprint.base(s.blueprint).equalsIgnoreCase(b.name)) rebuild(s);
+    }
+
+    private static void capture(Capture c) {
+        World w = Space.world();
         int sx = c.x1 - c.x0 + 1, sz = c.z1 - c.z0 + 1;
         long layer = (long) sx * sz;
         long end = Math.min(c.total, c.cursor + 250_000);
@@ -937,8 +971,8 @@ public final class ShapeManager {
             Stats.toast("Could not save the blueprint");
             return;
         }
-        // refresh shapes that show this blueprint
-        for (Shape s : shapes) if (s.type.id.equals("blueprint") && Blueprint.base(s.blueprint).equalsIgnoreCase(b.name)) rebuild(s);
+        c.saved = b;
+        captured(b);
         Sounds.shapeDone();
         Stats.toast("Saved " + b.name + ": " + Ui.num(b.size()) + " blocks, " + b.palette.length + " types"
                 + (c.details > 0 ? ", " + c.details + (c.details == 1 ? " detail" : " details") : "") + (c.unloaded ? " (some chunks not loaded!)" : ""));
@@ -1555,7 +1589,7 @@ public final class ShapeManager {
 
     /** @return {lowest, highest} visible layer, or null when layer mode is off. */
     public static int[] layerRange() {
-        if (Settings.layerMode == 0) return null;
+        if (Settings.layerMode == 0 || Space.now() != null) return null;
         int base;
         if (Settings.layerMode == 1) {
             ClientPlayerEntity p = MinecraftClient.getInstance().player;

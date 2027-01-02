@@ -32,13 +32,13 @@ public final class Surface {
         BlockPos.Mutable p = new BlockPos.Mutable();
         return new World() {
             public String typeAt(int x, int y, int z) {
-                if (mc.world == null) return null;
-                BlockState st = mc.world.getBlockState(p.set(x, y, z));
+                if (Space.world() == null) return null;
+                BlockState st = Space.world().getBlockState(p.set(x, y, z));
                 return st == null || st.isAir() || st.isReplaceable() ? null : net.minecraft.registry.Registries.BLOCK.getId(st.getBlock()).toString();
             }
             public boolean free(int x, int y, int z) {
-                if (mc.world == null) return false;
-                BlockState st = mc.world.getBlockState(p.set(x, y, z));
+                if (Space.world() == null) return false;
+                BlockState st = Space.world().getBlockState(p.set(x, y, z));
                 return st == null || st.isAir() || st.isReplaceable();
             }
         };
