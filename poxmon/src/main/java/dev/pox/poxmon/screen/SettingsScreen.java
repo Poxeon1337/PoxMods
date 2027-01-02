@@ -54,6 +54,8 @@ public final class SettingsScreen extends SettingsView {
 			.details("Searching a mark's name lights its Pokemon.", "Turn it off if you never mark Pokemon.");
 		o.toggle("Sort", () -> c.pcSort, v -> c.pcSort = v, true)
 			.tip("Sort button in PoxMon's PC: a range of boxes by name, National Dex, level, IVs, type ... (the Pokemon really move).");
+		o.toggle("Move", () -> c.pcMove, v -> c.pcMove = v, true)
+			.tip("Move button in PoxMon's PC: Pokemon from chosen boxes into other boxes (all, search hits, shiny or marked ones; they really move).");
 		o.toggle("Teams", () -> c.pcTeams, v -> c.pcTeams = v, true).tip("Team button in PoxMon's PC: your teams, Swap with party.");
 		o.toggle("Old places", () -> c.pcGhosts, v -> c.pcGhosts = v, true)
 			.tip("A grey picture of each party Pokemon at the PC place it came from; click it, or Put back [B], to move it there again.");

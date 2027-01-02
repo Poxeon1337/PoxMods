@@ -47,6 +47,8 @@ public final class Config {
 	public boolean pcMarks = true;
 	/** Sort button in PoxMon's PC (1.21.0). */
 	public boolean pcSort = true;
+	/** 1.33.0: the Move button in PoxMon's PC (Pokemon from chosen boxes into other boxes). */
+	public boolean pcMove = true;
 	/** Teams in PoxMon's PC (1.21.0). */
 	public boolean pcTeams = true;
 	/**

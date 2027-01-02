@@ -214,17 +214,22 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			int tw = Math.max(60, Math.min(124, teamButton.preferredWidth()));
 			Button sort = new Button("Sort", this::openSort).withIcon(Icon.LIST).enabledWhen(() -> !queueRunning());
 			sort.tip("Sort boxes: name, National Dex, level, IVs, type ...\nThe Pokemon really move");
+			Button move = new Button("Move", this::openMove).withIcon(Icon.MOVE).enabledWhen(() -> !queueRunning());
+			move.tip("Move Pokemon from chosen boxes into other boxes\n(all of them, the search hits, shiny or marked ones; they really move)");
 			Button marks = new Button("Marks", () -> openMarks()).withIcon(Icon.BRUSH);
 			marks.tip("Your marks: names, colours, order");
-			boolean small = tr - (tx + 144) - (sort.preferredWidth() + 4 + marks.preferredWidth() + 4 + tw) < 70;
+			boolean showMove = Config.get().pcMove;
+			boolean small = tr - (tx + 144) - (sort.preferredWidth() + 4 + (showMove ? move.preferredWidth() + 4 : 0) + marks.preferredWidth() + 4 + tw) < 70;
 			if (tr - (tx + 142) < 18 + 4 + 18 + 4 + 60) tw = Math.max(30, tr - (tx + 142) - 18 - 4 - 18 - 4); // very narrow: the team name goes first
 			if (small) {
 				sort = new Button(Icon.LIST, this::openSort).enabledWhen(() -> !queueRunning()).tip("Sort boxes  (the Pokemon really move)");
+				move = new Button(Icon.MOVE, this::openMove).enabledWhen(() -> !queueRunning()).tip("Move Pokemon from chosen boxes into others  (they really move)");
 				marks = new Button(Icon.BRUSH, () -> openMarks()).tip("Marks: names, colours, order");
 			}
 			boolean showSort = Config.get().pcSort, showMarks = Config.get().pcMarks, showTeams = Config.get().pcTeams;
 			int sw0 = !showSort ? 0 : small ? 18 : sort.preferredWidth(), mw0 = !showMarks ? 0 : small ? 18 : marks.preferredWidth();
-			tw = !showTeams ? 0 : Math.max(30, Math.min(tw, tr - (tx + 142) - sw0 - mw0 - 8 - (small ? 0 : 40)));
+			int vw0 = !showMove ? 0 : small ? 18 : move.preferredWidth();
+			tw = !showTeams ? 0 : Math.max(30, Math.min(tw, tr - (tx + 142) - sw0 - mw0 - vw0 - (showMove ? 12 : 8) - (small ? 0 : 40)));
 			int bx = tr;
 			if (showTeams) {
 				bx -= tw;
@@ -234,6 +239,11 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 			if (showMarks) {
 				bx -= mw0;
 				add(marks).bounds(bx, topY, mw0, 18);
+				bx -= 4;
+			}
+			if (showMove) {
+				bx -= vw0;
+				add(move).bounds(bx, topY, vw0, 18);
 				bx -= 4;
 			}
 			if (showSort) {
@@ -968,6 +978,13 @@ public final class GlassPc extends KScreen implements LayoutEditor.Host<Part> {
 		if (queueRunning()) return;
 		cancel();
 		openPopup(new SortUi.SortPopup(this));
+	}
+
+	/** Toolbar › Move (1.33.0): Pokemon from chosen boxes into other boxes. */
+	public void openMove() {
+		if (queueRunning()) return;
+		cancel();
+		openPopup(new MoveUi.MovePopup(this));
 	}
 
 	public void openMarks() {
