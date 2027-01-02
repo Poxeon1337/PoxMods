@@ -87,13 +87,13 @@ public class TrainerEditScreen extends PbScreen {
 		boolean levelFree = orig != null && orig.level == null;
 		root.add(new Panel.Text(levelFree ? "Difficulty (chosen in the lobby)" : "Difficulty", Theme.TEXT_DIM)).bounds(x1 + 8, y, lw - 16, 10);
 		y += 11;
-		int segW = (lw - 16) / 4;
+		int segW = (lw - 16) / Trainers.Level.values().length;
 		for (Trainers.Level lv : Trainers.Level.values()) {
 			int i = lv.ordinal();
 			Button b = root.add(new Button(lv.label, () -> def.level = lv.label));
 			b.activeWhen(() -> lv.label.equalsIgnoreCase(def.level));
 			b.enabledWhen(() -> !levelFree);
-			b.bounds(x1 + 8 + i * segW, y, segW - (i == 3 ? 0 : 2), 16);
+			b.bounds(x1 + 8 + i * segW, y, segW - (i == Trainers.Level.values().length - 1 ? 0 : 2), 16);
 		}
 		y += 24;
 		root.add(new Panel.Text("Team", Theme.TEXT_DIM)).bounds(x1 + 8, y, lw - 16, 10);

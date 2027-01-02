@@ -226,7 +226,8 @@ public final class TeamsUi {
 				return i < teams().size() ? i : -2;
 			}
 			int ny = y + h - 2 - ROW;
-			return my >= ny && my < ny + ROW ? -1 : -2; // -1: "+ New team"
+			if (my < ny || my >= ny + ROW) return -2;
+			return binAt(x, w, mx) ? -3 : -1; // -1: "+ New team", -3: the bin (delete several)
 		}
 
 		void setPreview(Teams.Team t, boolean pin) {
@@ -275,9 +276,7 @@ public final class TeamsUi {
 			if (ts.size() > n) Gfx.textRight(g, (scroll + n) + "/" + ts.size(), x + w - 6, y + 4 + n * ROW - 9, Theme.TEXT_MUTED);
 			int ny = y + h - 2 - ROW;
 			Gfx.fill(g, x + 4, ny - 3, w - 8, 1, Theme.PANEL_BORDER);
-			if (row == -1) Gfx.fill(g, x + 2, ny, w - 4, ROW - 1, Theme.ROW_HOVER);
-			Gfx.icon(g, Icon.PLUS, x + 5, ny + 2, 10, Theme.ACCENT_LIGHT, Theme.ACCENT);
-			Gfx.text(g, "New team ...", x + 18, ny + 3, Theme.ACCENT_LIGHT);
+			newRow(g, x, w, ny, row);
 
 			if (preview != null && pw > 0) drawPreview(g, mx, my, delta);
 			for (Comp c : children) if (c.visible) c.render(g, mx, my, delta);
@@ -447,6 +446,11 @@ public final class TeamsUi {
 					pc.openPopup(new NewTeamWindow(pc));
 					return true;
 				}
+				if (r == -3 && button == 0) {
+					close();
+					pc.openPopup(new DeleteTeams(pc, null));
+					return true;
+				}
 				if (r < 0) return true;
 				Teams.Team t = teams().get(r);
 				if (button == 0) {
@@ -471,7 +475,7 @@ public final class TeamsUi {
 			@Override
 			public String tooltipAt(double mx, double my) {
 				int r = rowAt(mx, my);
-				return r >= 0 ? "Point to see the team, click to pick it" : r == -1 ? "Add a team" : null;
+				return r >= 0 ? "Point to see the team, click to pick it" : r == -1 ? "Add a team" : r == -3 ? BIN_TIP : null;
 			}
 		}
 
@@ -587,7 +591,8 @@ public final class TeamsUi {
 			int n = Math.min(Teams.all().size(), Math.max(0, (h - 16 - ROW - 4) / ROW));
 			if (ry >= 0 && ry < n * ROW) return ry / ROW;
 			int ny = y + h - 2 - ROW;
-			return my >= ny && my < ny + ROW ? -1 : -2;
+			if (my < ny || my >= ny + ROW) return -2;
+			return binAt(x, w, mx) ? -3 : -1;
 		}
 
 		@Override
@@ -618,9 +623,7 @@ public final class TeamsUi {
 			}
 			if (ts.size() > n) small(g, "+" + (ts.size() - n) + " more", x + 6, y + 16 + n * ROW + 2, Theme.TEXT_MUTED, w - 12);
 			int ny = y + h - 2 - ROW;
-			if (row == -1) Gfx.fill(g, x + 2, ny, w - 4, ROW - 1, Theme.ROW_HOVER);
-			Gfx.icon(g, Icon.PLUS, x + 5, ny + 2, 10, Theme.ACCENT_LIGHT, Theme.ACCENT);
-			Gfx.text(g, Gfx.trim("New team ...", w - 22), x + 18, ny + 3, Theme.ACCENT_LIGHT);
+			newRow(g, x, w, ny, row);
 		}
 
 		@Override
@@ -628,6 +631,10 @@ public final class TeamsUi {
 			int r = rowAt(mx, my);
 			if (r == -1) {
 				pc.openPopup(new NewTeamWindow(pc));
+				return true;
+			}
+			if (r == -3) {
+				pc.openPopup(new DeleteTeams(pc, null));
 				return true;
 			}
 			if (r >= 0) {
@@ -647,8 +654,32 @@ public final class TeamsUi {
 		@Override
 		public String tooltipAt(double mx, double my) {
 			int r = rowAt(mx, my);
-			return r >= 0 ? "Point to see the team, click to pick it" : r == -1 ? "Add a team" : null;
+			return r >= 0 ? "Point to see the team, click to pick it" : r == -1 ? "Add a team" : r == -3 ? BIN_TIP : null;
 		}
+	}
+
+	static final String BIN_TIP = "Delete several teams at once: tick them in a list";
+
+	/** The bin at the end of the "New team ..." row: there with two teams or more and room for it. */
+	static boolean binShown(int w) {
+		return Teams.all().size() >= 2 && w >= 70;
+	}
+
+	static boolean binAt(int x, int w, double mx) {
+		return binShown(w) && mx >= x + w - 18;
+	}
+
+	/** The list's last row: "New team ..." and, at its end, the bin (row -1 / -3 = pointed at). */
+	static void newRow(DrawContext g, int x, int w, int ny, int row) {
+		boolean bin = binShown(w);
+		int tw = w - (bin ? 20 : 2);
+		if (row == -1) Gfx.fill(g, x + 2, ny, tw, ROW - 1, Theme.ROW_HOVER);
+		Gfx.icon(g, Icon.PLUS, x + 5, ny + 2, 10, Theme.ACCENT_LIGHT, Theme.ACCENT);
+		Gfx.text(g, Gfx.trim("New team ...", tw - 20), x + 18, ny + 3, Theme.ACCENT_LIGHT);
+		if (!bin) return;
+		int bx = x + w - 18;
+		if (row == -3) Gfx.fill(g, bx, ny, 16, ROW - 1, Theme.ROW_HOVER);
+		Gfx.icon(g, Icon.TRASH, bx + 3, ny + 2, 10, row == -3 ? Theme.WHITE : Theme.TEXT_DIM, row == -3 ? Theme.DANGER : Theme.TEXT_MUTED);
 	}
 
 	static void small(DrawContext g, String s, int x, int y, int col, int w) {

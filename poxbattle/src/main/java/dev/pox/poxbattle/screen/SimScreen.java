@@ -15,7 +15,7 @@ import java.util.*;
  */
 public class SimScreen extends PbScreen {
 	private static int count = 25;
-	private static boolean allStyles;
+	private static boolean allStyles, mind;
 	private String problem = "";
 	private int lastDone = -1;
 	private boolean lastRunning;
@@ -62,26 +62,43 @@ public class SimScreen extends PbScreen {
 			b.bounds(M + 8 + i * (bw + 2), y + 11, bw, 16);
 		}
 		y += 34;
-		root.add(new Dialogs.Label("Both sides are played by the program with the same quick rule and see everything, so this shows how the teams match, not how a "
-			+ tr.name + " battle feels. Rules: " + rules.name + ". It keeps running when you leave this window.", lw - 16)).bounds(M + 8, y, lw - 16, 60);
+		root.add(new Panel.Text("Both sides play", Theme.TEXT_DIM)).bounds(M + 8, y, lw - 16, 10);
+		int pw2 = (lw - 16 - 2) / 2;
+		Button quickB = root.add(new Button("Quick", () -> mind = false));
+		quickB.activeWhen(() -> !mind);
+		quickB.tip("Each side takes what looks best for one turn and switches only when nothing else helps. Fast");
+		quickB.bounds(M + 8, y + 11, pw2, 16);
+		Button mindB = root.add(new Button("Mind games", () -> mind = true));
+		mindB.activeWhen(() -> mind);
+		mindB.tip("Each side guesses the other's move or switch and answers it (like the Master trainers).\nCloser to a real player, about ten times slower");
+		mindB.bounds(M + 8 + pw2 + 2, y + 11, pw2, 16);
+		y += 34;
+		root.add(new Dialogs.Label("Both sides are played by the program and see everything, so this shows how the teams match, not how a "
+			+ tr.name + " battle feels. Your first Pokemon leads; \"Test every lead\" lets each one lead. Rules: " + rules.name + ". It keeps running when you leave this window.", lw - 16)).bounds(M + 8, y, lw - 16, 60);
 		Simulation.Suite suite = Simulation.suite();
 		boolean running = (sim != null && sim.running) || (suite != null && suite.running);
 		Button go = root.add(running ? new Button("Stop", () -> { if (suite != null && suite.running) suite.stop(); else sim.stop(); }).style(Button.Style.DANGER).withIcon(Icon.CLOSE)
 			: new Button(allStyles ? "Start " + count + " per style" : "Start " + count + " battles", () -> { if (allStyles) startStyles(team, rules); else start(team, tr, rules); }).style(Button.Style.ACCENT).withIcon(Icon.PLAY));
 		if (!running) go.enabledWhen(() -> Data.get().loaded() && !team.isEmpty());
 		go.bounds(M + 8, bottom - 24, lw - 16, 18);
-		if (!problem.isEmpty()) root.add(new Panel.Text(problem, Theme.CONFLICT)).bounds(M + 8, bottom - 38, lw - 16, 10);
+		if (!running) {
+			Button leads = root.add(new Button("Test every lead · " + count + " each", () -> startLeads(team, tr, rules)).withIcon(Icon.PLAY));
+			leads.enabledWhen(() -> Data.get().loaded() && !team.isEmpty() && !allStyles);
+			leads.tip(allStyles ? "Choose one trainer to test the leads against" : "Every Pokemon of your team leads " + count + " battles against " + tr.name + "'s team");
+			leads.bounds(M + 8, bottom - 44, lw - 16, 18);
+		}
+		if (!problem.isEmpty()) root.add(new Panel.Text(problem, Theme.CONFLICT)).bounds(M + 8, bottom - 58, lw - 16, 10);
 
 		int x = M + lw + M, w = width - x - M;
 		if (suite != null) {
-			Panel sp = panel(suite.myName + " against the ranked styles", x, top, w, bottom - top);
+			Panel sp = panel(suite.myName + " " + (suite.title.isEmpty() ? "against the ranked styles" : suite.title), x, top, w, bottom - top);
 			int doneRuns = 0;
 			for (Simulation r : suite.runs) if (!r.running) doneRuns++;
-			sp.rightText = suite.running ? "style " + Math.min(suite.names.size(), doneRuns + 1) + " of " + suite.names.size() : suite.stopped ? "stopped" : "done";
+			sp.rightText = suite.running ? (suite.title.isEmpty() ? "style " : "run ") + Math.min(suite.names.size(), doneRuns + 1) + " of " + suite.names.size() : suite.stopped ? "stopped" : "done";
 			root.add(new SuiteResult(suite)).bounds(x + 8, top + 22, w - 16, bottom - top - 26);
 			return;
 		}
-		Panel rp = panel(sim == null ? "Result" : sim.myName + " vs " + sim.theirName, x, top, w, bottom - top);
+		Panel rp = panel(sim == null ? "Result" : sim.myName + " vs " + sim.theirName + (sim.mind ? " · mind games" : ""), x, top, w, bottom - top);
 		if (sim == null) { root.add(new Panel.Text("No simulation yet", Theme.TEXT_MUTED)).bounds(x + 8, top + 24, w - 16, 10); return; }
 		int left = sim.secondsLeft();
 		rp.rightText = sim.running ? sim.done + " / " + sim.total + (left >= 0 ? " · about " + (left >= 90 ? left / 60 + " min" : left + " s") + " left" : "")
@@ -100,7 +117,7 @@ public class SimScreen extends PbScreen {
 		for (Archetypes.Arch a : Archetypes.current()) { names.add(a.name()); teams.add(a.team()); }
 		if (names.isEmpty()) { problem = "The styles are still being read from the usage - try again in a moment"; rebuild(); return; }
 		problem = "";
-		Simulation.startSuite(team, mine, names, teams, rules, count);
+		Simulation.startSuite(team, mine, names, teams, null, rules, count, mind);
 		rebuild();
 	}
 
@@ -131,9 +148,24 @@ public class SimScreen extends PbScreen {
 				yy += rh;
 			}
 			for (int i = runs.size(); i < s.names.size(); i++) { Gfx.text(g, Gfx.trim(s.names.get(i), nameW - 6), x, yy + 2, Theme.TEXT_MUTED); Gfx.textRight(g, "waiting", x + w, yy + 2, Theme.TEXT_MUTED); yy += rh; }
-			if (played > 0) Gfx.text(g, "All together: " + Math.round(won * 100.0 / played) + "% wins in " + played + " battles" + (s.running ? "" : " · weakest style first"), x, y + h - 10, Theme.TEXT_DIM);
+			if (played > 0) Gfx.text(g, "All together: " + Math.round(won * 100.0 / played) + "% wins in " + played + " battles" + (s.running ? "" : s.title.isEmpty() ? " · weakest style first" : " · weakest first"), x, y + h - 10, Theme.TEXT_DIM);
 		}
 		@Override public boolean over(double mx, double my) { return false; }
+	}
+
+	/** Every Pokemon of your team leads once against the trainer's team. */
+	private void startLeads(String team, Trainers.Trainer tr, Rules rules) {
+		List<TeamSet> mine = Teams.load(team);
+		List<String> errs = rules.check(mine, Data.get());
+		if (!errs.isEmpty()) { problem = "Your team: " + errs.get(0); rebuild(); return; }
+		problem = "Building " + tr.name + "'s team...";
+		rebuild();
+		LobbyScreen.teamFor(tr, rules, theirs -> {
+			if (theirs.isEmpty()) { problem = "No team for " + tr.name; rebuild(); return; }
+			problem = "";
+			Simulation.startLeads(team, mine, tr.name, theirs, rules, count, mind);
+			if (client.currentScreen == this) rebuild();
+		});
 	}
 
 	private void start(String team, Trainers.Trainer tr, Rules rules) {
@@ -145,7 +177,7 @@ public class SimScreen extends PbScreen {
 		LobbyScreen.teamFor(tr, rules, theirs -> {
 			if (theirs.isEmpty()) { problem = "No team for " + tr.name; rebuild(); return; }
 			problem = "";
-			Simulation.start(team, mine, tr.name, theirs, rules, count);
+			Simulation.start(team, mine, tr.name, theirs, rules, count, mind);
 			if (client.currentScreen == this) rebuild();
 		});
 	}

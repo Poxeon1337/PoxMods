@@ -82,7 +82,7 @@ public class LobbyScreen extends PbScreen {
 		sb.onChange(v -> { search = v; table().setRows(rows()); });
 		sb.bounds(M, y, Math.min(150, width / 4), 16);
 		int x = M + Math.min(150, width / 4) + 6;
-		String[] lv = {"", "Easy", "Medium", "Hard", "Expert"};
+		String[] lv = {"", "Easy", "Medium", "Hard", "Expert", "Master"};
 		for (String l : lv) {
 			String lab = l.isEmpty() ? "All" : l;
 			int w = Gfx.width(lab) + 12;
@@ -298,7 +298,7 @@ public class LobbyScreen extends PbScreen {
 
 	static int levelColor(Trainers.Level l) {
 		if (l == null) return Theme.TEXT_MUTED;
-		return switch (l) { case EASY -> Theme.GOOD; case MEDIUM -> Theme.ACCENT_LIGHT; case HARD -> Theme.CONFLICT; case EXPERT -> Theme.DANGER; };
+		return switch (l) { case EASY -> Theme.GOOD; case MEDIUM -> Theme.ACCENT_LIGHT; case HARD -> Theme.CONFLICT; case EXPERT -> Theme.DANGER; case MASTER -> Theme.WHITE; };
 	}
 
 	// ---- step 2: your team ---------------------------------------------------------------------------------------
@@ -462,19 +462,19 @@ public class LobbyScreen extends PbScreen {
 		ry += 22;
 		root.add(new Panel.Text("Difficulty" + (selected.level != null ? " (fixed for " + selected.name + ")" : ""), Theme.TEXT_DIM)).bounds(x2 + 8, ry, pw - 16, 10);
 		ry += 12;
-		int segW = (pw - 16) / 4;
+		int segW = (pw - 16) / Trainers.Level.values().length;
 		for (Trainers.Level lv : Trainers.Level.values()) {
 			int i = lv.ordinal();
 			Button b = root.add(new Button(lv.label, () -> { if (selected.level == null) { freeLevel = lv; rebuild(); } }));
 			b.activeWhen(() -> level() == lv);
 			b.enabledWhen(() -> selected.level == null || selected.level == lv);
-			b.bounds(x2 + 8 + i * segW, ry, segW - (i == 3 ? 0 : 2), 16);
+			b.bounds(x2 + 8 + i * segW, ry, segW - (i == Trainers.Level.values().length - 1 ? 0 : 2), 16);
 		}
 		ry += 22;
 		Slider think = root.add(new Slider("Think time", 1, 10, 1, () -> c.thinkMs / 1000.0, v -> c.thinkMs = (int) Math.round(v) * 1000));
 		think.fmt(v -> (int) Math.round(v) + " s");
 		think.onRelease = Config::save;
-		think.tip("Time the opponent may think per turn\nMore time = stronger on Hard and Expert");
+		think.tip("Time the opponent may think per turn\nMore time = stronger on Hard, Expert and Master\nMaster guesses your move or switch and answers it");
 		think.bounds(x2 + 8, ry, pw - 16, 16);
 		ry += 22;
 		root.add(new Panel.Text("OPPONENT SEES", Theme.TEXT_MUTED)).bounds(x2 + 8, ry, pw - 16, 10);

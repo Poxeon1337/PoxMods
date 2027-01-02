@@ -728,10 +728,14 @@ public class TeamBuilderScreen extends PbScreen {
 		Panel p = panel("Teams", x, y, w, h);
 		List<String> names = Teams.names();
 		p.rightText = String.valueOf(names.size());
-		int half = (w - 14) / 2;
+		int half = (w - 14 - 20) / 2;
 		root.add(new Button(half >= 70 ? "New team" : "New", this::newTeam).withIcon(Icon.PLUS).tip("Start an empty team")).bounds(x + 6, y + 20, half, 16);
 		root.add(new Button(half >= 70 ? "My party" : "Party", this::fromParty).withIcon(Icon.DOWNLOAD)
-			.tip("Takes over your Cobblemon party as a new team:\nPokemon, form, level, nature, ability, item, moves, IVs, EVs, shiny and skin")).bounds(x + 8 + half, y + 20, w - 14 - half, 16);
+			.tip("Takes over your Cobblemon party as a new team:\nPokemon, form, level, nature, ability, item, moves, IVs, EVs, shiny and skin")).bounds(x + 8 + half, y + 20, w - 14 - 20 - half, 16);
+		boolean any = !names.isEmpty();
+		Button del = root.add(new Button(Icon.TRASH, () -> deleteSeveral(null)).enabledWhen(() -> any));
+		del.tip("Delete several teams at once: tick them in a list");
+		del.bounds(x + w - 6 - 16, y + 20, 16, 16);
 		int ry = y + 40;
 		// by folder (teams without one first); a folder's header folds it
 		LinkedHashMap<String, List<String>> groups = Teams.byFolder();
@@ -840,20 +844,32 @@ public class TeamBuilderScreen extends PbScreen {
 		});
 		m.item("Move to folder...", Teams.folder(n), () -> { if (Teams.names().contains(n) || n.equals(name)) { if (n.equals(name) && dirty) save(); folderMenu(n, mx, my); } });
 		m.separator();
-		m.danger("Delete", () -> openPopup(Dialogs.confirm("Delete team?", "The team " + n + " is deleted.", "This cannot be undone.", "Delete", () -> {
-			Teams.delete(n);
-			if (n.equals(name)) {
-				List<String> left = Teams.names();
-				name = left.isEmpty() ? Teams.freeName("My team") : left.get(0);
-				team = loadTeam(name);
-				if (team.isEmpty()) team.add(new TeamSet());
-				sel = 0; dirty = false;
-				resetUndo();
-			}
-			rebuild();
-		})));
+		if (Teams.names().size() > 1) m.item("Delete several...", "", () -> deleteSeveral(List.of(n)));
+		m.danger("Delete", () -> openPopup(Dialogs.confirm("Delete team?", "The team " + n + " is deleted.", "This cannot be undone.", "Delete", () -> deleted(List.of(n)))));
 		openPopup(m);
 	}
+
+	/** The window to tick several teams and delete them at once (these ticked already, may be null). */
+	private void deleteSeveral(List<String> ticked) {
+		openPopup(new DeleteTeamsPopup(this, name, dirty, ticked, this::deleted));
+	}
+
+	/** Deletes these teams; if the open one is among them, the first team left opens (or a new one). */
+	private void deleted(List<String> ns) {
+		for (String n : ns) Teams.delete(n);
+		if (ns.contains(name)) {
+			List<String> left = Teams.names();
+			name = left.isEmpty() ? Teams.freeName("My team") : left.get(0);
+			team = loadTeam(name);
+			if (team.isEmpty()) team.add(new TeamSet());
+			sel = 0; dirty = false;
+			resetUndo();
+		}
+		rebuild();
+	}
+
+	/** Test bench: opens the "delete several" window. */
+	public void benchDeleteSeveral() { deleteSeveral(null); }
 
 	/** A team name button that also takes right clicks. */
 	static final class TeamRow extends Button {

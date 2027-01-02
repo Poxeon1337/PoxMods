@@ -129,7 +129,7 @@ public class NewTexturesScreen extends PbScreen {
 	}
 
 	@Override
-	protected String status() { return "Click a tile to open it · click a date or skin line to close or open it · kept for " + Textures.KEEP_DAYS + " days"; }
+	protected String status() { return "Click a tile to open it · click a date or skin line to close or open it · everything is kept"; }
 
 	/** The tile grid over the whole width: as many columns as fit. */
 	static final class WideGrid extends TileGrid {

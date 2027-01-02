@@ -20,16 +20,18 @@ import java.util.zip.CRC32;
  * Tells when the loaded resources (the server's pack) brought new or changed looks: every Pokemon look (the normal
  * one and each skin) and every plush gets a fingerprint of its model id and the bytes of its textures. The
  * fingerprints seen so far are kept in config/poxbattle/textures.json; a look that was never seen is "new", one whose
- * fingerprint differs is "changed". Both go into a dated list (when each was found); it is a history, kept for
- * {@link #KEEP_DAYS} days, and "unseen" are the ones found since the player last opened it.
+ * fingerprint differs is "changed". Both go into a dated list (when each was found); it is a history,
+ * kept without a time limit, and "unseen" are the ones found since the player last opened it.
  * The first check only remembers what is there (nothing is reported), and looks that are missing for a while (no
  * server pack loaded) are not forgotten.
  */
 public final class Textures {
 	private Textures() {}
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-	/** More new looks than this at once is a first look at a pack, not an update: remembered silently. */
-	private static final int TOO_MANY = 400;
+	/** Only when more than this share of all looks is new at once is it a first look at a pack (remembered silently). */
+	private static final double FIRST_LOOK_SHARE = 0.5;
+	/** Test bench: check outside a server too (the bench plays offline with the pack as a normal resource pack). */
+	public static boolean anywhere;
 
 	public static final class Store {
 		/** key -> the fingerprints seen for it, comma-separated (newest last). Keys: "mon|Species|skin aspect" ("" = normal look), "plush|base|variant|color". */
@@ -44,7 +46,8 @@ public final class Textures {
 		public long opened;
 	}
 
-	public static final int KEEP_DAYS = 90, KEEP_MAX = 600;
+	/** The list keeps everything (owner 2027-01-02: no time limit); KEEP_MAX only guards the file size. */
+	public static final int KEEP_MAX = 100000;
 	/** Fingerprints remembered per look (its states without and with the server's pack, and earlier versions). */
 	private static final int KEEP_PRINTS = 6;
 
@@ -90,7 +93,7 @@ public final class Textures {
 		Plushes.reset();
 	}
 
-	/** Number of looks in the list (new or changed, of the last {@link #KEEP_DAYS} days). */
+	/** Number of looks in the list (new or changed, all kept). */
 	public static synchronized int freshCount() { return get().fresh.size(); }
 
 	public static synchronized long lastOpened() { return get().opened; }
@@ -112,10 +115,8 @@ public final class Textures {
 		save();
 	}
 
-	/** Drops what is older than {@link #KEEP_DAYS} days, and the oldest beyond {@link #KEEP_MAX}. */
+	/** Drops only the oldest beyond {@link #KEEP_MAX} (nothing expires by age). */
 	private static void prune(Store s) {
-		long limit = System.currentTimeMillis() - KEEP_DAYS * 24L * 3600 * 1000;
-		s.fresh.keySet().removeIf(k -> s.when.getOrDefault(k, 0L) < limit);
 		if (s.fresh.size() > KEEP_MAX) {
 			List<String> keys = new ArrayList<>(s.fresh.keySet());
 			keys.sort(Comparator.comparingLong(k -> s.when.getOrDefault(k, 0L)));
@@ -186,9 +187,12 @@ public final class Textures {
 	 */
 	public static void check(Runnable onDone) {
 		if (running || checked == generation || !Data.get().loaded()) return;
+		MinecraftClient mc = MinecraftClient.getInstance();
+		// Only on a server, with its pack loaded: in a single player world or the menus the looks are the game's
+		// own files (other or missing textures), which reported hundreds of looks as new and pushed the history out.
+		if (!anywhere && (mc.getNetworkHandler() == null || mc.isInSingleplayer())) return;
 		int gen = generation;
 		running = true;
-		MinecraftClient mc = MinecraftClient.getInstance();
 		// what each look is made of (model id, texture ids)
 		Map<String, Set<String>> looks = new LinkedHashMap<>();
 		try {
@@ -273,7 +277,7 @@ public final class Textures {
 			s.seen.put(e.getKey(), String.join(",", known));
 		}
 		if (neu.isEmpty() && changed.isEmpty()) return false;
-		boolean report = !first && neu.size() <= TOO_MANY;
+		boolean report = !first && neu.size() <= now.size() * FIRST_LOOK_SHARE;
 		if (report) {
 			long t = System.currentTimeMillis();
 			for (String k : neu) { s.fresh.put(k, "new"); s.when.put(k, t); }

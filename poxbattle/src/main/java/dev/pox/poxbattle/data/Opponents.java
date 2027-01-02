@@ -19,7 +19,7 @@ public final class Opponents {
 
 	/** One trainer as the player set it. Empty fields keep the default. */
 	public static final class Def {
-		public String id = "", name = "", style = "", level = "";   // level: Easy / Medium / Hard / Expert
+		public String id = "", name = "", style = "", level = "";   // level: Easy / Medium / Hard / Expert / Master
 		/** Fixed team in Showdown text; empty = the default team (or a rolled ranked team). */
 		public String team = "";
 		public boolean rolled;      // a new ranked team for every battle start instead of the fixed team

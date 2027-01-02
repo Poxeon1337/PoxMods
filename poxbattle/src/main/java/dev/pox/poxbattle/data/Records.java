@@ -64,7 +64,7 @@ public final class Records {
 
 	/** Rating of a difficulty (the trainers' Elo). */
 	public static int rating(Trainers.Level l) {
-		return switch (l == null ? Trainers.Level.MEDIUM : l) { case EASY -> 1000; case MEDIUM -> 1200; case HARD -> 1400; case EXPERT -> 1600; };
+		return switch (l == null ? Trainers.Level.MEDIUM : l) { case EASY -> 1000; case MEDIUM -> 1200; case HARD -> 1400; case EXPERT -> 1600; case MASTER -> 1800; };
 	}
 
 	/** Counts a finished battle; returns the Elo change. score: 1 win, 0.5 tie, 0 loss. */

@@ -62,6 +62,8 @@
 		if (mine.length === 1) return mine[0];
 		if (mine[0].startsWith('team ')) return 'team ' + (view.lead || 1);
 
+		if (levelName === 'master') return mindChoice(battleId, 'p2', view, Math.max(2500, budgetMs || 0), 0).choice;
+
 		if (levelName === 'easy') {
 			const moves = mine.filter(c => c.startsWith('move') && !c.endsWith('mega'));
 			if (moves.length && Math.random() < 0.85) return moves[rnd(moves.length)];
@@ -137,6 +139,88 @@
 		return best;
 	}
 
+	// --- mind games: both sides choose at the same time ------------------------------------------------------
+	// Every pair (my option, their option) is played on a copy of the battle; then who has the better duel in front
+	// counts too (strongest move each, Speed), so a switch-in that walls the move and then hits back is seen. The table is
+	// solved like rock-paper-scissors (regret matching): that gives how likely each answer of theirs is, also their
+	// switches to a counter. Their guess is mixed with the "obvious" answer (the one that is best on average); the
+	// choice is the best against that guess, with a part for the worst answer (they may predict too).
+	// With the Mega still to come, only the Mega variants of the moves are looked at (it evolves at once).
+	function trimMega(opts) {
+		if (!opts.some(o => o.endsWith(' mega'))) return opts;
+		return opts.filter(o => !(o.startsWith('move ') && !o.endsWith(' mega')));
+	}
+
+	const mustSend = (id, side) => { const o = JSON.parse(PB.choices(id, side)); return o.length > 0 && !o.some(x => x.startsWith('move ')) && o.some(x => x.startsWith('switch ')); };
+
+	function solve(M, iters) {
+		const n = M.length, m = M[0].length;
+		const rA = new Array(n).fill(0), rB = new Array(m).fill(0), sA = new Array(n).fill(0), sB = new Array(m).fill(0);
+		const strat = r => { const pos = r.map(x => Math.max(0, x)); const t = pos.reduce((a, b) => a + b, 0); return t > 0 ? pos.map(x => x / t) : r.map(() => 1 / r.length); };
+		for (let it = 0; it < iters; it++) {
+			const a = strat(rA), b = strat(rB);
+			const uA = M.map(row => row.reduce((acc, v, j) => acc + v * b[j], 0));
+			const uB = []; for (let j = 0; j < m; j++) { let acc = 0; for (let i = 0; i < n; i++) acc -= M[i][j] * a[i]; uB.push(acc); }
+			const evA = uA.reduce((acc, v, i) => acc + v * a[i], 0), evB = uB.reduce((acc, v, j) => acc + v * b[j], 0);
+			for (let i = 0; i < n; i++) { rA[i] += uA[i] - evA; sA[i] += a[i]; }
+			for (let j = 0; j < m; j++) { rB[j] += uB[j] - evB; sB[j] += b[j]; }
+		}
+		const norm = s => { const t = s.reduce((a, b) => a + b, 0) || 1; return s.map(x => x / t); };
+		return {mine: norm(sA), theirs: norm(sB)};
+	}
+
+	// side: 'p1' or 'p2'; view: what p2 may see of p1 (only when side is p2), else null. noise > 0: a little chance.
+	// Returns {choice, table} where table lists the guessed answers of the other side.
+	function mindChoice(id, side, view, budgetMs, noise) {
+		const other = side === 'p1' ? 'p2' : 'p1';
+		const sign = side === 'p2' ? 1 : -1;
+		const snap = PB.snapshot(id);
+		const probe = copy(snap, side === 'p2' ? view : null);
+		let mine = trimMega(JSON.parse(PB.choices(probe, side)));
+		let theirs = trimMega(other === 'p1' ? p1Choices(probe, side === 'p2' ? view : null) : JSON.parse(PB.choices(probe, other)));
+		PB.close(probe);
+		if (!mine.length) return {choice: 'default'};
+		if (mine.length === 1 || mine[0].startsWith('team ')) return {choice: mine[0]};
+		if (!theirs.length) theirs = ['default'];
+		// only the best two switches of each side (the engine is slow in the game: every pair is a played turn)
+		const cut = (list, sd) => {
+			const sw = list.filter(o => o.startsWith('switch '));
+			if (sw.length <= 2) return list;
+			const p = copy(snap, sd === 'p1' && side === 'p2' ? view : null);
+			const order = JSON.parse(PB.switchOrder(p, sd)).filter(o => sw.includes(o)).slice(0, 2);
+			PB.close(p);
+			return list.filter(o => !o.startsWith('switch ') || order.includes(o));
+		};
+		mine = cut(mine, side);
+		theirs = cut(theirs, other);
+		const M = mine.map(c => theirs.map(r => {
+			const cid = copy(snap, side === 'p2' ? view : null);
+			try {
+				if (side === 'p2') PB.step(cid, r, c); else PB.step(cid, c, r);
+				// a side that must send one in after a KO does that first (by the quick rule), then the duel in front counts
+				for (let k = 0; k < 2 && !JSON.parse(PB.features(cid)).ended && (mustSend(cid, 'p1') || mustSend(cid, 'p2')); k++)
+					PB.step(cid, PB.strongest(cid, 'p1') || 'default', PB.strongest(cid, 'p2') || 'default');
+				if (!JSON.parse(PB.features(cid)).ended) return sign * (value(cid) + 35 * parseFloat(PB.activeEdge(cid)));
+				return sign * value(cid);
+			} finally { PB.close(cid); }
+		}));
+		const eq = solve(M, 400);
+		// the "obvious" answer: best for them on average over my options
+		let obvious = 0, ov = 1e18;
+		for (let j = 0; j < theirs.length; j++) { let s = 0; for (let i = 0; i < mine.length; i++) s += M[i][j]; if (s < ov) { ov = s; obvious = j; } }
+		const guess = eq.theirs.map((p, j) => 0.65 * p + (j === obvious ? 0.35 : 0));
+		let best = 0, bestV = -1e18;
+		mine.forEach((c, i) => {
+			let ev = 0, worst = 1e18;
+			theirs.forEach((r, j) => { ev += guess[j] * M[i][j]; if (M[i][j] < worst) worst = M[i][j]; });
+			const v = 0.8 * ev + 0.2 * worst + (noise ? Math.random() * noise : 0);
+			if (v > bestV) { bestV = v; best = i; }
+		});
+		return {choice: mine[best], guess: theirs.map((r, j) => [r, Math.round(guess[j] * 100)])};
+	}
+
+	function mind(id, side, noise, p2name) { if (p2name !== undefined) P2NAME = p2name; return mindChoice(id, side, null, 4000, noise).choice; }
+
 	// --- whole battles played by the program (mass simulation, scenario checks) ----------------------------------
 	// Both sides choose with the same quick rule: every option is tried once on a copy against the other side's
 	// first option, the best result is taken. noise > 0 adds a little chance so battles differ; noise 0 makes the
@@ -170,10 +254,12 @@
 		return best;
 	}
 
-	function simStart(format, team1, team2) {
+	// opts (JSON, optional): {mind: true} both sides play mind games (slower; 'p1' / 'p2' only that side), {lead: n} your Pokemon n leads.
+	function simStart(format, team1, team2, optsJson) {
 		const id = 'sim' + (cloneN++);
+		const o = optsJson ? JSON.parse(optsJson) : {};
 		PB.start(id, format, 'A', team1, 'B', team2, seed());
-		sims.set(id, {first: '', moves: {}, steps: 0});
+		sims.set(id, {first: '', moves: {}, steps: 0, mind: o.mind === true ? 'both' : (o.mind || ''), lead: o.lead || 0});
 		return id;
 	}
 
@@ -181,7 +267,12 @@
 	function simTurn(id) {
 		const s = sims.get(id);
 		P2NAME = 'B';
-		const c1 = quick(id, 'p1', 6), c2 = quick(id, 'p2', 6);
+		const pick = side => {
+			const opts = JSON.parse(PB.choices(id, side));
+			if (side === 'p1' && s.lead && opts.length && opts[0].startsWith('team ')) return 'team ' + s.lead;
+			return (s.mind === 'both' || s.mind === side) && opts.length > 1 && !opts[0].startsWith('team ') ? mindChoice(id, side, null, 4000, 3).choice : quick(id, side, 6);
+		};
+		const c1 = pick('p1'), c2 = pick('p2');
 		const before = JSON.parse(PB.state(id));
 		const act = before.p1.active && before.p1.active[0];
 		if (act && c1.startsWith('move ')) {
@@ -487,8 +578,10 @@
 		const t0 = Date.now();
 		const id = 'num' + (cloneN++);
 		try {
+			// "deep": true or {mega: true, tera: 'Fire'} - every known opponent, side effects, traits (see PB.matchups)
+			const deep = JSON.parse(posJson).deep || null;
 			PB.position(id, posJson, '5,6,7,8');
-			const m = JSON.parse(PB.matchups(id));
+			const m = JSON.parse(PB.matchups(id, deep));
 			m.ms = Date.now() - t0;
 			return JSON.stringify(m);
 		} catch (e) {
@@ -498,5 +591,5 @@
 		}
 	}
 
-	globalThis.PBAI = {decide, simStart, simTurn, simStop, quick, fixed, scenStart, scenTurn, scenBegin, scenVerify, scenStop, scenFromReplay, scenKeep, advise, numbers, plan};
+	globalThis.PBAI = {decide, mind, simStart, simTurn, simStop, quick, fixed, scenStart, scenTurn, scenBegin, scenVerify, scenStop, scenFromReplay, scenKeep, advise, numbers, plan};
 })();

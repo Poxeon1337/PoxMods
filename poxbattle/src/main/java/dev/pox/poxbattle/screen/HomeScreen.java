@@ -120,7 +120,7 @@ public class HomeScreen extends PbScreen {
 			int nw = Gfx.width(lab) + 30;
 			Button nt = new Button(lab, () -> client.setScreen(new NewTexturesScreen(this))).withIcon(Icon.STAR);
 			if (unseen > 0) nt.style(Button.Style.ACCENT);
-			root.add(nt.tip(unseen > 0 ? Textures.summary() + " since you last looked" : "New and changed skins and plushies of the last " + Textures.KEEP_DAYS + " days, with the date"))
+			root.add(nt.tip(unseen > 0 ? Textures.summary() + " since you last looked" : "New and changed skins and plushies, with the date"))
 				.bounds(width - M - 24 - nw, M, nw, 18);
 		}
 		// the ranked usage moved (new season, or a week later): a button to what went up and down

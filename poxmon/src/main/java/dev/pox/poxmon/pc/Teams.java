@@ -153,8 +153,15 @@ public final class Teams {
 	}
 
 	public static void delete(Team t) {
-		data().teams.remove(t);
-		if (data().current.equals(t.id)) data().current = "";
+		delete(List.of(t));
+	}
+
+	/** Deletes several teams, saved once. */
+	public static void delete(java.util.Collection<Team> ts) {
+		for (Team t : ts) {
+			data().teams.remove(t);
+			if (data().current.equals(t.id)) data().current = "";
+		}
 		save();
 	}
 

@@ -129,7 +129,7 @@ public final class TeamGen {
 			case EASY -> new int[]{380, 500};
 			case MEDIUM -> new int[]{450, 560};
 			case HARD -> new int[]{500, 620};
-			case EXPERT -> new int[]{530, 720};
+			case EXPERT, MASTER -> new int[]{530, 720};
 		};
 	}
 

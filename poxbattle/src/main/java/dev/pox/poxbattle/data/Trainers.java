@@ -11,7 +11,9 @@ import java.util.*;
  */
 public final class Trainers {
 	public enum Level {
-		EASY("Easy", "easy"), MEDIUM("Medium", "medium"), HARD("Hard", "hard"), EXPERT("Expert", "expert");
+		EASY("Easy", "easy"), MEDIUM("Medium", "medium"), HARD("Hard", "hard"), EXPERT("Expert", "expert"),
+		/** Mind games: guesses the player's move or switch (the whole table of both choices) and answers that. */
+		MASTER("Master", "master");
 		public final String label, engine;
 		Level(String label, String engine) { this.label = label; this.engine = engine; }
 	}
@@ -31,8 +33,8 @@ public final class Trainers {
 
 	/** The opponents as shipped; {@link #all()} is the list with the player's changes ({@link Opponents}). */
 	public static final List<Trainer> DEFAULTS = List.of(
-		new Trainer("luisa", "Luisa", "Top meta", Level.EXPERT, Kind.TRAINER, 101, 30),
-		new Trainer("benjamin", "Benjamin", "Delta only", Level.EXPERT, Kind.TRAINER, 202, 45),
+		new Trainer("luisa", "Luisa", "Top meta", Level.MASTER, Kind.TRAINER, 101, 30),
+		new Trainer("benjamin", "Benjamin", "Delta only", Level.MASTER, Kind.TRAINER, 202, 45),
 		new Trainer("alexander", "Alexander", "Hyper offense", Level.HARD, Kind.TRAINER, 303, 50),
 		new Trainer("max", "Max", "Balance", Level.HARD, Kind.TRAINER, 404, 60),
 		new Trainer("marie", "Marie", "Thunderstorm rain", Level.MEDIUM, Kind.TRAINER, 505, 90),

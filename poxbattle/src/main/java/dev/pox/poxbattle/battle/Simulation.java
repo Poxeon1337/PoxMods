@@ -11,8 +11,8 @@ import dev.pox.poxbattle.engine.Engine;
 import java.util.*;
 
 /**
- * Many battles of one team against another, played by the program (both sides with the same quick rule, both see
- * everything): how often your team wins, which of your Pokemon faints first, how often each move is used. One step
+ * Many battles of one team against another, played by the program (both sides with the same quick rule, or both
+ * with mind games: guessing the other side's move or switch; both see everything): how often your team wins, which of your Pokemon faints first, how often each move is used. One step
  * per engine task, so the rest of PoxBattle stays usable while it runs. One simulation at a time; it goes on when its
  * window is closed.
  */
@@ -21,6 +21,10 @@ public final class Simulation {
 	public final List<TeamSet> mine, theirs;
 	public final Rules rules;
 	public final int total;
+	/** Both sides play mind games (slower, closer to a real player). */
+	public final boolean mind;
+	/** Your Pokemon that leads (1-6), 0 = the first of the team. */
+	public final int lead;
 	public volatile int done, wins, losses, ties, turnsSum;
 	public final Map<String, Integer> firstFaint = new LinkedHashMap<>(), fainted = new LinkedHashMap<>(), moveUse = new LinkedHashMap<>();
 	public volatile boolean running, stopped;
@@ -38,6 +42,8 @@ public final class Simulation {
 		public final List<String> names = new ArrayList<>();
 		public final List<Simulation> runs = Collections.synchronizedList(new ArrayList<>());
 		public volatile boolean running = true, stopped;
+		/** What the runs are, after the team's name ("against the ranked styles" when empty). */
+		public volatile String title = "";
 		private Suite(String myName) { this.myName = myName; }
 		public void stop() { stopped = true; Simulation c = current(); if (c != null) c.stop(); }
 	}
@@ -46,23 +52,39 @@ public final class Simulation {
 	public static synchronized Suite suite() { return suite; }
 
 	public static synchronized Suite startSuite(String myName, List<TeamSet> mine, List<String> names, List<List<TeamSet>> teams, Rules rules, int each) {
+		return startSuite(myName, mine, names, teams, null, rules, each, false);
+	}
+
+	/** leads: your leading Pokemon per run (null = always the first). */
+	public static synchronized Suite startSuite(String myName, List<TeamSet> mine, List<String> names, List<List<TeamSet>> teams, List<Integer> leads, Rules rules, int each, boolean mind) {
 		if (suite != null && suite.running) suite.stop();
 		Suite s = new Suite(myName);
 		s.names.addAll(names);
 		suite = s;
-		nextOf(s, mine, teams, rules, each, 0);
+		nextOf(s, mine, teams, leads, rules, each, mind, 0);
 		return s;
 	}
 
-	private static void nextOf(Suite s, List<TeamSet> mine, List<List<TeamSet>> teams, Rules rules, int each, int i) {
+	/** Every Pokemon of your team leads once, against the same team. */
+	public static synchronized Suite startLeads(String myName, List<TeamSet> mine, String theirName, List<TeamSet> theirs, Rules rules, int each, boolean mind) {
+		List<String> names = new ArrayList<>();
+		List<List<TeamSet>> teams = new ArrayList<>();
+		List<Integer> leads = new ArrayList<>();
+		for (int i = 0; i < mine.size(); i++) { names.add("Lead: " + mine.get(i).species); teams.add(theirs); leads.add(i + 1); }
+		Suite s = startSuite(myName, mine, names, teams, leads, rules, each, mind);
+		s.title = "leads against " + theirName;
+		return s;
+	}
+
+	private static void nextOf(Suite s, List<TeamSet> mine, List<List<TeamSet>> teams, List<Integer> leads, Rules rules, int each, boolean mind, int i) {
 		if (s.stopped || i >= teams.size()) { s.running = false; return; }
 		Simulation sim;
 		synchronized (Simulation.class) {
 			if (current != null && current.running) current.stop();
-			sim = new Simulation(s.myName, mine, s.names.get(i), teams.get(i), rules, each);
+			sim = new Simulation(s.myName, mine, s.names.get(i), teams.get(i), rules, each, mind, leads == null ? 0 : leads.get(i));
 			current = sim;
 		}
-		sim.onEnd = () -> nextOf(s, mine, teams, rules, each, i + 1);
+		sim.onEnd = () -> nextOf(s, mine, teams, leads, rules, each, mind, i + 1);
 		s.runs.add(sim);
 		sim.next();
 	}
@@ -70,16 +92,21 @@ public final class Simulation {
 	public static synchronized Simulation current() { return current; }
 
 	public static synchronized Simulation start(String myName, List<TeamSet> mine, String theirName, List<TeamSet> theirs, Rules rules, int total) {
+		return start(myName, mine, theirName, theirs, rules, total, false);
+	}
+
+	public static synchronized Simulation start(String myName, List<TeamSet> mine, String theirName, List<TeamSet> theirs, Rules rules, int total, boolean mind) {
 		if (suite != null && suite.running) suite.stop();
 		suite = null;
 		if (current != null && current.running) current.stop();
-		current = new Simulation(myName, mine, theirName, theirs, rules, total);
+		current = new Simulation(myName, mine, theirName, theirs, rules, total, mind, 0);
 		current.next();
 		return current;
 	}
 
-	private Simulation(String myName, List<TeamSet> mine, String theirName, List<TeamSet> theirs, Rules rules, int total) {
+	private Simulation(String myName, List<TeamSet> mine, String theirName, List<TeamSet> theirs, Rules rules, int total, boolean mind, int lead) {
 		this.myName = myName; this.theirName = theirName; this.mine = mine; this.theirs = theirs; this.rules = rules; this.total = total;
+		this.mind = mind; this.lead = lead;
 		this.running = true;
 	}
 
@@ -93,7 +120,7 @@ public final class Simulation {
 
 	private void next() {
 		if (stopped || done >= total) { end(); return; }
-		Engine.get().aiCall("simStart", rules.name, TeamSet.forEngine(mine), TeamSet.forEngine(theirs))
+		Engine.get().aiCall("simStart", rules.name, TeamSet.forEngine(mine), TeamSet.forEngine(theirs), "{\"mind\":" + mind + ",\"lead\":" + lead + "}")
 			.thenAccept(id -> { battle = id; step(); })
 			.exceptionally(t -> { fail(t); return null; });
 	}

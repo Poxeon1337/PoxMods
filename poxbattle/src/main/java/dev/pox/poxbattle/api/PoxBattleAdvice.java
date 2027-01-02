@@ -51,6 +51,13 @@ import java.util.concurrent.CompletableFuture;
  *           A mon of the other side may carry "bars" (since version 3): HP bars it has left, the one in use counted
  *           (some servers' bosses have more than one: a hit that would knock it out leaves it at 1 HP and at the end of
  *           the turn it is back at full HP); the numbers count with it ("ko" then means: this bar is gone).
+ *           Since version 4 a position may ask for more: "deep": true, or {"mega": true, "tera": "Fire"} with the one-time
+ *           change the active one may still make. The answer then also has "foes" (every other opponent that is known and
+ *           can fight, each with its own "mine" list; lowest, middle and highest roll instead of all 16), "traits" of
+ *           every Pokemon (what its ability and item do all the time), "fx" of a move (what it does besides damage: "st" a
+ *           status with "ch" percent, "self" / "foe" stat stages, "heal", "cost", "protect", "hazard", "screen", "weather",
+ *           "terrain", "room", "vol", "phaze", "haze", "clear", "out", "knock", "fl" flinch percent), "contact", "ohko", and
+ *           "mega" / "tera": the active one's numbers after that change against every opponent ("vs").
  * </pre>
  * What a mon of either side leaves out (moves, item, ability, nature, EVs) is filled with its most common set from
  * the data PoxBattle has (ranked usage, then Smogon's sets, then its own builds); moves that are given stay first.
@@ -60,7 +67,7 @@ public final class PoxBattleAdvice {
 	private PoxBattleAdvice() {}
 
 	/** Version of this door (raised when the position or the answer learns something new). */
-	public static final int VERSION = 3;
+	public static final int VERSION = 4;
 
 	/** Starts the engine and the data if they are not running yet; true once both are ready. */
 	public static boolean start() {

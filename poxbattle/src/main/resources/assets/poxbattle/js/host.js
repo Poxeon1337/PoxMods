@@ -604,7 +604,8 @@
 				if (x.status && p.status !== x.status) { p.status = ''; p.setStatus(x.status, null, null, true); }
 				if (!x.status && p.status) p.cureStatus(true);
 				if (p.isActive && typeof x.movesMade === 'number') p.activeMoveActions = Math.max(0, x.movesMade);
-				if (p.isActive && x.boosts) { const bo = {}; for (const k of ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion']) bo[k] = Math.max(-6, Math.min(6, x.boosts[k] || 0)); p.setBoost(bo); }
+				// (always set: an ability that acts on coming in - Intimidate, Intrepid Sword - has just acted once more here)
+				if (p.isActive) { const bo = {}, by = x.boosts || {}; for (const k of ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion']) bo[k] = Math.max(-6, Math.min(6, by[k] || 0)); p.setBoost(bo); }
 			}
 			// the engine wants to know who set a condition: the other side's active one
 			const setter = (side.foe && side.foe.active[0]) || side.active[0] || side.pokemon[0];
@@ -625,7 +626,9 @@
 		// the engine wants a Pokemon that set the weather / terrain (it throws without one): the side's own active one
 		const fieldSource = b.p2.active[0] || b.p1.active[0];
 		if (pos.weather) b.field.setWeather(pos.weather, fieldSource);
+		else if (b.field.weather) { b.field.weather = ''; b.field.weatherState = {id: ''}; }
 		if (pos.terrain) b.field.setTerrain(pos.terrain, fieldSource);
+		else if (b.field.terrain) { b.field.terrain = ''; b.field.terrainState = {id: ''}; }
 		const req = pos.request || {};
 		const act = b.p2.active[0];
 		if (act && req.moves) for (const m of req.moves) {
@@ -639,15 +642,142 @@
 		return wrap(id, b, {});
 	}
 
+	// What a move does besides damage, as plain data (since version 4 of the numbers): the status it gives ("st", with
+	// "ch" percent; "no" when the target cannot get it), stages of its user ("self") and of its target ("foe"), HP it
+	// gives back ("heal", share of the user's HP) or costs ("cost"), and what it sets up or takes away.
+	const SUN_HEAL = {moonlight: 1, morningsun: 1, synthesis: 1};
+	function canGet(b, atk, def, mv, st) {
+		try {
+			if (!def.runStatusImmunity(st)) return false;
+			const had = def.status, state = def.statusState;
+			def.status = '';
+			try {
+				const r = b.runEvent('SetStatus', def, atk, mv, b.dex.conditions.get(st));
+				return !(r === false || r === null);
+			} finally { def.status = had; def.statusState = state; }
+		} catch (e) { return true; }
+	}
+	function effects(b, atk, def, mv) {
+		const f = {};
+		const onSelf = mv.target === 'self' || mv.target === 'allySide' || mv.target === 'allyTeam' || mv.target === 'allies' || mv.target === 'adjacentAllyOrSelf';
+		if (mv.category === 'Status') {
+			if (mv.status && !onSelf) { f.st = mv.status; f.ch = 100; }
+			if (mv.boosts) f[onSelf ? 'self' : 'foe'] = mv.boosts;
+			if (mv.self && mv.self.boosts) f.self = mv.self.boosts;
+			if (Array.isArray(mv.heal)) f.heal = mv.heal[0] / mv.heal[1];
+			if (SUN_HEAL[mv.id]) { const w = b.field.effectiveWeather(); f.heal = w === 'sunnyday' || w === 'desolateland' ? 2 / 3 : w ? 0.25 : 0.5; }
+			if (mv.id === 'shoreup') f.heal = b.field.isWeather('sandstorm') ? 2 / 3 : 0.5;
+			if (mv.id === 'rest') { f.heal = 1; f.rest = true; }
+			if (mv.id === 'strengthsap') { f.heal = Math.min(1, def.getStat('atk', false, true) / atk.maxhp); f.foe = {atk: -1}; }
+			if (mv.stallingMove && mv.id !== 'endure') f.protect = true;
+			if (mv.sideCondition) f[mv.target === 'foeSide' ? 'hazard' : 'screen'] = toID(mv.sideCondition);
+			if (mv.weather) f.weather = toID(mv.weather);
+			if (mv.terrain) f.terrain = toID(mv.terrain);
+			if (mv.pseudoWeather) f.room = toID(mv.pseudoWeather);
+			if (mv.volatileStatus && !f.protect) f.vol = toID(mv.volatileStatus);
+			if (mv.forceSwitch) f.phaze = true;
+			if (mv.id === 'haze' || mv.id === 'clearsmog') f.haze = true;
+			if (mv.id === 'defog') f.clear = 'both';
+			if (mv.id === 'tidyup') { f.clear = 'both'; f.self = {atk: 1, spe: 1}; }
+			if (mv.id === 'bellydrum') { f.self = {atk: 12}; f.cost = 0.5; }
+			if (mv.id === 'filletaway') { f.self = {atk: 2, spa: 2, spe: 2}; f.cost = 0.5; }
+			if (mv.id === 'clangoroussoul') f.cost = 0.33;
+			if (mv.id === 'curse') { if (atk.hasType('Ghost')) { f.vol = 'curse'; f.cost = 0.5; } else { f.self = {atk: 1, def: 1, spe: -1}; delete f.vol; } }
+			if (mv.id === 'substitute') f.cost = 0.25;
+		} else {
+			const list = atk.hasAbility && atk.hasAbility('sheerforce') ? [] : mv.secondaries || (mv.secondary ? [mv.secondary] : []);
+			for (const x of list) {
+				if (!x) continue;
+				const ch = Math.min(100, (x.chance || 100) * (atk.hasAbility && atk.hasAbility('serenegrace') ? 2 : 1));
+				if (x.status && !f.st) { f.st = x.status; f.ch = ch; }
+				if (x.boosts && !f.foe) { f.foe = x.boosts; f.bch = ch; }
+				if (x.self && x.self.boosts && ch < 100) { f.self = x.self.boosts; f.sch = ch; }
+				if (x.volatileStatus === 'flinch' && ch < 100) f.fl = ch;
+			}
+			if (f.st && def.hasAbility && def.hasAbility('shielddust') || f.st && def.hasItem && def.hasItem('covertcloak')) { delete f.st; delete f.foe; }
+			if (mv.id === 'rapidspin' || mv.id === 'mortalspin') f.clear = 'mine';
+			if (mv.id === 'stoneaxe') f.hazard = 'stealthrock';
+			if (mv.id === 'ceaselessedge') f.hazard = 'spikes';
+			if (mv.id === 'knockoff' && def.item) f.knock = true;
+			if (mv.forceSwitch) f.phaze = true;
+		}
+		if (mv.selfSwitch) f.out = true;
+		if (f.st && !canGet(b, atk, def, mv, f.st)) f.no = true;
+		for (const k in f) if (typeof f[k] === 'number') f[k] = Math.round(f[k] * 1000) / 1000;
+		return Object.keys(f).length ? f : null;
+	}
+
+	// What a Pokemon has going for it all the time (abilities and items), as far as it changes a battle's bookkeeping.
+	function traits(b, p) {
+		const has = (...a) => p.hasAbility(a), t = {ability: p.ability, item: p.item};
+		const mg = has('magicguard'), boots = p.hasItem('heavydutyboots');
+		t.rock = mg || boots ? 0 : Math.round(Math.pow(2, b.clampIntRange(b.dex.getEffectiveness('Rock', p), -6, 6)) * 1000 / 8) / 1000;
+		if (p.isGrounded() && !boots) t.ground = true;
+		if (mg) t.guard = true;
+		if (p.hasItem('focussash') || has('sturdy')) t.sash = p.hasItem('focussash') ? 1 : 2;
+		if (has('multiscale', 'shadowshield')) t.half = true;
+		let turn = 0;
+		if (p.hasItem('leftovers') || p.hasItem('blacksludge') && p.hasType('Poison')) turn += 1 / 16;
+		if (turn) t.turn = Math.round(turn * 1000) / 1000;
+		if (has('regenerator')) t.regen = true;
+		if (has('naturalcure')) t.cure = true;
+		if (has('poisonheal')) t.poisonheal = true;
+		if (has('guts', 'marvelscale', 'quickfeet')) t.guts = true;
+		if (has('unaware')) t.unaware = true;
+		if (has('magicbounce')) t.bounce = true;
+		if (has('speedboost')) t.speedboost = true;
+		if (has('moxie', 'chillingneigh', 'asoneglastrier')) t.moxie = 'atk';
+		if (has('grimneigh', 'asonespectrier')) t.moxie = 'spa';
+		if (has('beastboost')) t.moxie = p.getBestStat(true, true);
+		if (p.hasItem(['choiceband', 'choicespecs', 'choicescarf'])) t.choice = true;
+		if (p.hasItem('assaultvest')) t.vest = true;
+		if (p.hasItem('lifeorb') && !mg && !has('sheerforce')) t.orb = 0.1;
+		if (p.hasItem('sitrusberry')) t.berry = 0.25;
+		if (p.hasItem(['lumberry', 'chestoberry'])) t.lum = true;
+		if (p.hasItem('rockyhelmet')) t.helmet = true;
+		if (p.hasType('Fire') || has('waterveil', 'waterbubble', 'thermalexchange')) t.nobrn = true;
+		return t;
+	}
+
 	// The numbers of a position made with position(): every Pokemon of "mine" that can still fight against the
 	// opponent's active one - what its moves do (the engine's own 16 damage rolls, in percent of the target's full HP),
-	// what the opponent's moves do to it, and who moves first.
-	function matchups(id) {
+	// what the opponent's moves do to it, and who moves first. deep (since version 4): the same against every other
+	// opponent that is known ("foes"), every Pokemon measured as if it were out (on the bench the engine leaves its
+	// ability and item aside), what the moves do besides damage ("fx"), what the Pokemon's abilities and items do
+	// ("traits") and, when offered, the active one's numbers after its Mega Evolution / Terastallization ("mega", "tera").
+	// Pairs already worked out, for the deep numbers: a turn changes little (HP, stages, who is out), the rest is asked
+	// again as it was. The key holds everything a hit depends on.
+	const PAIRS = new Map();
+	function sideKey(p) {
+		return [p.set.uuid, p.species.id, p.item, p.ability, p.status, p.hp, p.maxhp, p.level, p.terastallized || '', Object.values(p.boosts).join(), Object.keys(p.volatiles).join(), p.moveSlots.map(m => m.id).join(),
+			p.set.nature, Object.values(p.set.evs || {}).join(), Object.values(p.set.ivs || {}).join(), p.happiness].join('|');
+	}
+	function fieldKey(b) {
+		const cond = s => Object.keys(s.sideConditions).map(k => k + (s.sideConditions[k].layers || '')).join() + JSON.stringify(s.sideConditions.poxrules ? [s.sideConditions.poxrules.rules, s.sideConditions.poxrules.bars] : 0) + s.pokemon.filter(p => p.fainted).length;
+		return [b.field.weather, b.field.terrain, Object.keys(b.field.pseudoWeather).join(), cond(b.p1), cond(b.p2), b.turn > 1 ? 1 : 0].join('/');
+	}
+	function kept(b, p, f, field, make) {
+		const k = sideKey(p) + '>' + sideKey(f) + '@' + field;
+		let v = PAIRS.get(k);
+		if (v) return v;
+		v = make();
+		if (PAIRS.size > 600) PAIRS.clear();
+		PAIRS.set(k, v);
+		return v;
+	}
+
+	function matchups(id, deep) {
 		const b = get(id).battle;
 		const foe = b.p1.active[0];
 		const out = {foe: null, mine: []};
 		if (!foe || foe.fainted) return JSON.stringify(out);
 		const speed = p => { try { return p.getActionSpeed(); } catch (e) { return p.getStat('spe'); } };
+		const asActive = (a, d, fn) => {
+			if (!deep) return fn();
+			const wa = a.isActive, wd = d.isActive;
+			a.isActive = d.isActive = true;
+			try { return fn(); } finally { a.isActive = wa; d.isActive = wd; }
+		};
 		out.foe = {uuid: foe.set.uuid, species: foe.species.id, hp: foe.hp, maxhp: foe.maxhp, speed: speed(foe), status: foe.status || '',
 			types: foe.getTypes(), ability: foe.ability, item: foe.item};
 		const pack = (list, atk, def) => list.map(e => {
@@ -674,16 +804,65 @@
 			if (mv.id === 'focuspunch' || mv.id === 'suckerpunch' || mv.id === 'thunderclap' || mv.id === 'upperhand') r.unsure = true;
 			if (mv.volatileStatus === 'lockedmove' || mv.self && mv.self.volatileStatus === 'lockedmove') r.locks = true;
 			if (mv.secondary && mv.secondary.volatileStatus === 'flinch' && mv.secondary.chance >= 100) r.flinch = true;
+			if (deep) {
+				const fx = effects(b, atk, def, mv);
+				if (fx) r.fx = fx;
+				if (mv.flags && mv.flags.contact) r.contact = true;
+				if (mv.ohko) r.ohko = true;
+			}
 			return r;
 		});
-		for (const p of b.p2.pokemon) {
-			if (p.fainted || p.hp <= 0) continue;
-			const e = {uuid: p.set.uuid, species: p.species.id, active: !!p.isActive, hp: p.hp, maxhp: p.maxhp, speed: speed(p), status: p.status || '', types: p.getTypes()};
-			try { e.moves = pack(moveDamage(b, p, foe, false), p, foe); } catch (err) { e.moves = []; e.error = String(err); }
-			try { e.theirs = pack(moveDamage(b, foe, p, false), foe, p); } catch (err) { e.theirs = []; e.error = String(err); }
-			out.mine.push(e);
+		const entry = (p, f, few) => asActive(p, f, () => {
+			const e = {uuid: p.set.uuid, species: p.species.id, active: !!(deep ? p === b.p2.active[0] : p.isActive), hp: p.hp, maxhp: p.maxhp, speed: speed(p), status: p.status || '', types: p.getTypes()};
+			try { e.moves = pack(moveDamage(b, p, f, false, few), p, f); } catch (err) { e.moves = []; e.error = String(err); }
+			try { e.theirs = pack(moveDamage(b, f, p, false, few), f, p); } catch (err) { e.theirs = []; e.error = String(err); }
+			return e;
+		});
+		const mine = b.p2.pokemon.filter(p => !p.fainted && p.hp > 0);
+		const field = deep ? fieldKey(b) : '';
+		// (deep: all rolls only for the two that are out, the lowest, middle and highest for the rest)
+		for (const p of mine) out.mine.push(deep && p !== b.p2.active[0] ? kept(b, p, foe, field, () => entry(p, foe, true)) : entry(p, foe, false));
+		if (deep) {
+			for (const e of out.mine) { const p = mine.find(x => x.set.uuid === e.uuid); e.traits = asActive(p, p, () => traits(b, p)); }
+			out.foe.traits = traits(b, foe);
+			out.foes = [];
+			for (const f of b.p1.pokemon) {
+				if (f === foe || f.fainted || f.hp <= 0) continue;
+				out.foes.push(asActive(f, f, () => ({uuid: f.set.uuid, species: f.species.id, hp: f.hp, maxhp: f.maxhp, speed: speed(f), status: f.status || '',
+					types: f.getTypes(), ability: f.ability, item: f.item, traits: traits(b, f), mine: mine.map(p => kept(b, p, f, field, () => entry(p, f, true)))})));
+			}
+			// the active one after its one-time change (on this battle itself: nothing is read from it afterwards)
+			const act = b.p2.active[0];
+			const after = (name, change) => {
+				if (!act || act.fainted) return;
+				const again = 'gim' + name + Math.floor(Math.random() * 1e9);
+				cloneFrom(snapshot(id), again, '5,6,7,8');
+				const back = battles.get(id);
+				battles.set(id, battles.get(again));
+				try {
+					const c = get(id).battle, q = c.p2.active[0], enemy = c.p1.active[0];
+					if (!change(c, q)) return;
+					out[name] = JSON.parse(matchupsOf(c, q, enemy));
+				} catch (e) { /* not offered here */ } finally { battles.set(id, back); battles.delete(again); }
+			};
+			if (deep.mega) after('mega', (c, q) => q.canMegaEvo && c.actions.runMegaEvo(q));
+			if (deep.tera) after('tera', (c, q) => { q.teraType = deep.tera; q.canTerastallize = deep.tera; c.actions.terastallize(q); return !!q.terastallized; });
 		}
 		return JSON.stringify(out);
+
+		function matchupsOf(c, q, enemy) {
+			const e = {vs: {}, traits: null};
+			const run = (f, few) => {
+				const wd = f.isActive;
+				f.isActive = true;
+				try { return {moves: packIn(c, q, f, few), theirs: packIn(c, f, q, few)}; } finally { f.isActive = wd; }
+			};
+			e.speed = speed(q); e.maxhp = q.maxhp; e.types = q.getTypes(); e.traits = traits(c, q);
+			const field = fieldKey(c);
+			for (const f of c.p1.pokemon) if (!f.fainted && f.hp > 0) e.vs[f.set.uuid] = kept(c, q, f, 'changed ' + field, () => run(f, f !== enemy));
+			return JSON.stringify(e);
+			function packIn(c2, a, d, few) { return pack(moveDamage(c2, a, d, false, few), a, d); }
+		}
 	}
 
 	// --- search support for the opponent's decisions ------------------------------------------------------------
@@ -782,7 +961,9 @@
 		}
 	}
 
-	function moveDamage(b, atk, def, crit) {
+	const ALL = [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0], FEW = [15, 8, 0];
+	// few: three of the sixteen rolls (lowest, middle, highest) - for Pokemon that are not out yet
+	function moveDamage(b, atk, def, crit, few) {
 		const out = [];
 		const realRandom = b.random;
 		for (const slot of atk.moveSlots) {
@@ -794,7 +975,7 @@
 				let hits = move.multihit;
 				if (Array.isArray(hits)) { e.hitsMin = hits[0]; e.hitsMax = hits[1]; hits = hits[0] === 2 && hits[1] === 5 ? 3 : hits[0]; }
 				e.hits = hits || 1;
-				for (let k = 15; k >= 0; k--) {
+				for (const k of few ? FEW : ALL) {
 					const m = b.dex.getActiveMove(slot.id);
 					m.willCrit = !!crit; m.hit = 1; m.totalDamage = 0;
 					b.random = function () { return k; };
@@ -888,6 +1069,36 @@
 			if (v > bestV) { bestV = v; best = 'move ' + (i + 1); }
 		});
 		return best || 'default';
+	}
+
+	// Who has the better of the two Pokemon in front, from p2's view (-1.2 .. 1.2): the share of the other's HP each
+	// takes with its strongest move, the faster one counted a little more. For searches that cannot play the next turn.
+	function activeEdge(id) {
+		const b = get(id).battle, x = b.p2.active[0], y = b.p1.active[0];
+		if (!x || !y || x.fainted || y.fainted) return '0';
+		const out = Math.min(1, Math.max.apply(null, midDamage(b, x, y).concat([0])) / Math.max(1, y.hp));
+		const inn = Math.min(1, Math.max.apply(null, midDamage(b, y, x).concat([0])) / Math.max(1, x.hp));
+		const fast = x.getStat('spe') > y.getStat('spe') ? 1 : x.getStat('spe') < y.getStat('spe') ? -1 : 0;
+		return String((out - inn) + 0.2 * fast * (fast > 0 ? out : inn));
+	}
+
+	// The switches of a side, best first by the same exchange as a forced switch in strongest (damage dealt to the
+	// Pokemon in front against damage taken from it, a little for Speed and HP): for searches that try only a few.
+	function switchOrder(id, side) {
+		const b = get(id).battle, s = b[side], o = b[side === 'p1' ? 'p2' : 'p1'];
+		const d = o.active[0];
+		const list = [];
+		s.pokemon.forEach((p, i) => {
+			if (p.fainted || p.isActive) return;
+			let v = p.hp / p.maxhp * 0.1;
+			if (d && !d.fainted) {
+				const out = Math.max.apply(null, midDamage(b, p, d).concat([0])), taken = Math.max.apply(null, midDamage(b, d, p).concat([0]));
+				v += Math.min(1, out / d.hp) - 0.8 * Math.min(1, taken / p.hp) + (p.getStat('spe') > d.getStat('spe') ? 0.1 : 0);
+			}
+			list.push(['switch ' + (i + 1), v]);
+		});
+		list.sort((x, y) => y[1] - x[1]);
+		return JSON.stringify(list.map(x => x[0]));
 	}
 
 	// Type effectiveness (e.eff: -2..2 steps, e.immune) and the chance to hit (e.acc: percent, or 'always').
@@ -1249,5 +1460,5 @@
 	globalThis.PB = {loadData, loadEffects, speciesList, moveList, abilityList, itemList, learnset, learners, calcStats,
 		exportTeam, importTeam, defineFormat, start, readLog, request, choose, ended, forfeit, close, state,
 		snapshot, cloneFrom, applyGuesses, step, choices, features, calc, analyze, learnsetHow, calcPair, typeChart,
-		serverLearnsets, eggParents, eggGroupsOf, allLearnsets, brokenCode, position, matchups, strongest};
+		serverLearnsets, eggParents, eggGroupsOf, allLearnsets, brokenCode, position, matchups, strongest, switchOrder, activeEdge};
 })();
