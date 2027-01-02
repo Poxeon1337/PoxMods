@@ -11,13 +11,17 @@ import org.spongepowered.asm.mixin.Pseudo;
  * the find card at the bottom) from one method: those become parts too (2.13.2). Only applies when that mod is
  * installed. The adventure HUD (2.13.4) likewise: right panel (with its luck tip), left panel (modifiers, with their
  * tips), banner, particles, vignette. 2.14.0: the dungeon, raid and relic HUDs likewise (vignette, panel, toasts,
- * particles, banner), so each frame in "Move HUD" covers only its own part.
+ * particles, banner), so each frame in "Move HUD" covers only its own part. 2.17.1: the adventure panels' own
+ * rectangles, hover places, tooltip and drag follow their moved parts ({@code EditorMixinPlugin.adventurePlaces}).
  */
 @Pseudo
 @Mixin(targets = {"com.symstudios.deltaclient.DeltaClient", "dev.delta.deltamod.client.excavation.ExcavationHud",
 	"com.symstudios.deltaclient.gui.adventure.AdventureHudRenderer",
 	"com.symstudios.deltaclient.gui.dungeonhud.DungeonHudRenderer",
 	"com.symstudios.deltaclient.gui.raidhud.RaidHudRenderer",
-	"com.symstudios.deltaclient.gui.relichud.RelicHudRenderer"}, remap = false)
+	"com.symstudios.deltaclient.gui.relichud.RelicHudRenderer",
+	// 2.17.1: rectangles, hover places and the own drag of the adventure panels follow their moved parts
+	"com.symstudios.deltaclient.gui.adventure.AdventureHudState",
+	"com.symstudios.deltaclient.gui.adventure.AdventureHudRenderer$Hover"}, remap = false)
 public abstract class DeltaClientHudMixin {
 }

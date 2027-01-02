@@ -62,10 +62,16 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
         if (Boolean.getBoolean("poxhud.debug")) LOG.info("Move HUD: postApply {} / {}", targetClassName, mixinClassName);
         if (EditorGuard.ON && mixinClassName.endsWith(".compat.DeltaClientHudMixin")) {
             try {
+                if (targetClassName.endsWith(".AdventureHudState") || targetClassName.endsWith("$Hover")) {
+                    int k = adventurePlaces(targetClass);
+                    if (k > 0) LOG.info("Move HUD: {} prepared for moved panels ({} places)", targetClassName, k);
+                    return;
+                }
                 int n = targetClassName.endsWith(".DeltaClient") ? splitListenerCalls(targetClass, "deltaclient")
                         : splitPartCalls(targetClass, "deltaclient", "render",
                                 // the luck tip belongs to the right panel and moves with it
                                 java.util.Map.of("renderLuckTooltip", "renderRightPanel"));
+                if (targetClassName.endsWith(".AdventureHudRenderer")) n += adventurePlaces(targetClass);
                 if (n > 0) LOG.info("Move HUD: {} HUD parts of the Delta client can be moved one by one", n);
             } catch (Throwable t) {
                 LOG.warn("Move HUD: could not split the Delta client's HUD listeners", t);
@@ -197,6 +203,68 @@ public final class EditorMixinPlugin implements IMixinConfigPlugin {
                 count++;
             }
             m.maxStack += 3;
+        }
+        return count;
+    }
+
+    /**
+     * 2.17.1: the Delta client's adventure HUD (build of 2027-01-01) with moved panels. Its renderer reads the mouse
+     * once for the whole HUD and draws the tooltip after the panels; players drag, fold and scroll the panels in the
+     * chat by the rectangles the panels note. Here: the mouse a panel gets is made local to its moved part
+     * ({@code renderLeftPanel / renderRightPanel}), the rectangles it notes and the tooltip anchors ({@code Hover}) are
+     * made screen places ({@code setLeftPanelRect / setRightPanelRect}, {@code Hover.<init>}), and the own drag's new
+     * place is given back local ({@code setLeftPanelX / Y}, {@code setPanelX / Y}). Outside moved parts nothing changes.
+     */
+    public static int adventurePlaces(ClassNode cn) {
+        int count = 0;
+        for (MethodNode m : cn.methods) {
+            if (m.instructions == null) continue;
+            Type[] args = Type.getArgumentTypes(m.desc);
+            InsnList head = new InsnList();
+            boolean stat = (m.access & Opcodes.ACC_STATIC) != 0;
+            int first = stat ? 0 : 1;
+            if ((m.name.equals("renderLeftPanel") || m.name.equals("renderRightPanel")) && args.length == 4
+                    && args[2].getSort() == Type.INT && args[3].getSort() == Type.INT) {
+                for (int k = 0; k < 2; k++) {
+                    int loc = first + 2 + k;
+                    head.add(new VarInsnNode(Opcodes.ILOAD, loc));
+                    head.add(new InsnNode(k == 0 ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+                    head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "partLocal", "(II)I", false));
+                    head.add(new VarInsnNode(Opcodes.ISTORE, loc));
+                }
+            } else if ((m.name.equals("setLeftPanelRect") || m.name.equals("setRightPanelRect")) && m.desc.equals("(IIII)V")) {
+                head.add(new LdcInsnNode(m.name.equals("setLeftPanelRect") ? "delta:adventure/left" : "delta:adventure/right"));
+                head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "markPart", "(Ljava/lang/String;)V", false));
+                for (int k = 0; k < 4; k++) {
+                    int loc = first + k;
+                    head.add(new VarInsnNode(Opcodes.ILOAD, loc));
+                    if (k < 2) {
+                        head.add(new InsnNode(k == 0 ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+                        head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "partScreen", "(II)I", false));
+                    } else head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "partSize", "(I)I", false));
+                    head.add(new VarInsnNode(Opcodes.ISTORE, loc));
+                }
+            } else if ((m.name.equals("setLeftPanelX") || m.name.equals("setLeftPanelY") || m.name.equals("setPanelX") || m.name.equals("setPanelY"))
+                    && m.desc.equals("(Ljava/lang/Integer;)V")) {
+                head.add(new VarInsnNode(Opcodes.ALOAD, first));
+                head.add(new LdcInsnNode(m.name.startsWith("setLeft") ? "delta:adventure/left" : "delta:adventure/right"));
+                head.add(new InsnNode(m.name.endsWith("X") ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+                head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "markedLocal", "(Ljava/lang/Integer;Ljava/lang/String;I)Ljava/lang/Integer;", false));
+                head.add(new VarInsnNode(Opcodes.ASTORE, first));
+            } else if (m.name.equals("<init>") && cn.name.endsWith("$Hover") && args.length >= 3
+                    && args[0].getSort() == Type.INT && args[1].getSort() == Type.INT && args[2].getSort() == Type.INT) {
+                // left, right, centre y of the hovered line (before the super call: only the arguments are touched)
+                for (int k = 0; k < 3; k++) {
+                    head.add(new VarInsnNode(Opcodes.ILOAD, 1 + k));
+                    head.add(new InsnNode(k < 2 ? Opcodes.ICONST_0 : Opcodes.ICONST_1));
+                    head.add(new MethodInsnNode(Opcodes.INVOKESTATIC, SLOTS, "partScreen", "(II)I", false));
+                    head.add(new VarInsnNode(Opcodes.ISTORE, 1 + k));
+                }
+            }
+            if (head.size() == 0) continue;
+            m.instructions.insert(head);
+            m.maxStack = Math.max(m.maxStack, 3);
+            count++;
         }
         return count;
     }

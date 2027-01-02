@@ -739,6 +739,54 @@ public final class HudSlots {
         return ((v / scale) - m[axis]) / m[2] * scale;
     }
 
+    /*
+     * 2.17.1 (owner 2027-01-02: hovering the moved modifiers panel of the Delta client's adventure HUD broke again):
+     * Delta's build of 2027-01-01 reads the mouse once for the whole HUD, draws the tooltip after the panels and lets
+     * players drag, fold and scroll the panels in the chat, all by the panel rectangles it notes. The editor's mixin
+     * plugin makes those rectangles, the hover places and the tooltip anchors screen places of the moved parts, and
+     * the mouse local again inside the panels.
+     */
+    private static final java.util.Map<String, float[]> MARKS = new java.util.HashMap<>();
+
+    /** The open mod part's move {x, y, size}, null when none is open or it is not moved. */
+    private static float[] partMoveNow() {
+        if (MOVE.isEmpty() || !modSlotOpen || Thread.currentThread() != renderThread) return null;
+        float[] m = MOVE.peek();
+        if (m.length < 3 || m[2] == 0 || (m[0] == 0 && m[1] == 0 && m[2] == 1)) return null;
+        return m;
+    }
+
+    /** A screen place (GUI px) as the open moved part sees it (-1 = no mouse stays -1). */
+    public static int partLocal(int v, int axis) {
+        float[] m = partMoveNow();
+        return m == null || v < 0 ? v : Math.round((v - m[axis]) / m[2]);
+    }
+
+    /** A place of the open moved part on the screen. */
+    public static int partScreen(int v, int axis) {
+        float[] m = partMoveNow();
+        return m == null ? v : Math.round(m[axis] + v * m[2]);
+    }
+
+    /** A size of the open moved part on the screen. */
+    public static int partSize(int v) {
+        float[] m = partMoveNow();
+        return m == null ? v : Math.round(v * m[2]);
+    }
+
+    /** Notes the open part's move under a name (while a mod part draws; outside of parts nothing changes). */
+    public static void markPart(String key) {
+        if (!modSlotOpen || Thread.currentThread() != renderThread) return;
+        float[] m = partMoveNow();
+        MARKS.put(key, m == null ? null : m.clone());
+    }
+
+    /** A screen place given back in the local place of the part noted under the name (its own drag). */
+    public static Integer markedLocal(Integer v, String key, int axis) {
+        float[] m = v == null ? null : MARKS.get(key);
+        return m == null ? v : Integer.valueOf(Math.round((v - m[axis]) / m[2]));
+    }
+
     /** matrix of each open element before its own move (2.13.2: a part can itself hold parts) */
     private static final ArrayDeque<Matrix4f> PRE = new ArrayDeque<>();
 
