@@ -104,7 +104,7 @@ public final class CustomDraw {
 				DynTex t = Art.pixelHeart(d);
 				int u = state * Art.PIX;
 				Tint.draw(g, t, 0xB0303030, px, py, sw, sh, u, 0, Art.PIX, Art.PIX);
-				crop(g, t, 0xFFFFFFFF, px, py, sw, sh, u, 0, Art.PIX, Art.PIX, level);
+				crop(g, t, 0xFFFFFFFF, px, py, sw, sh, u, 0, Art.PIX, Art.PIX, level, h.fillDir);
 			}
 			case "image" -> {
 				Art.Pic t = h.image == null || h.image.isEmpty() ? null : Art.pic(d.folder().resolve(h.image), true);
@@ -112,12 +112,27 @@ public final class CustomDraw {
 					drawShape(g, "heart", h, cx, cy, sw, sh, level, state, low, pulse);
 				} else {
 					Tint.draw(g, t.tex, 0xB0303030, px, py, sw, sh, t.u(), t.v(), t.w, t.h);
-					crop(g, t.tex, stateTint(0xFFFFFFFF, state), px, py, sw, sh, t.u(), t.v(), t.w, t.h, level);
+					crop(g, t.tex, stateTint(0xFFFFFFFF, state), px, py, sw, sh, t.u(), t.v(), t.w, t.h, level, h.fillDir);
 				}
 			}
 			default -> drawShape(g, shape, h, cx, cy, sw, sh, level, state, low, pulse);
 		}
 		return sh;
+	}
+
+	/** 2.17.0: a flash of light over the heart (hurt: white, healed: green), strength k 0..1. */
+	public static void heartFlash(DrawContext g, Design.Heart h, float cx, float cy, int argb, float k) {
+		if (k <= 0) return;
+		float size = Art.HEART * Math.max(50, Math.min(200, h.size)) / 100f;
+		float sw = size * Math.max(50, Math.min(200, h.width)) / 100f, sh = size * Math.max(50, Math.min(200, h.height)) / 100f;
+		String shape = h.shape == null ? "drawing" : h.shape;
+		boolean vec = !"drawing".equals(shape) && !"image".equals(shape) && !"none".equals(shape) && !"design".equals(shape);
+		DynTex t = Art.heartShape(vec ? shape : "heart");
+		int n = t.height();
+		float gw = n / (float) Art.K * sw / Art.HEART, gh = n / (float) Art.K * sh / Art.HEART;
+		float px = cx - gw / 2f, py = cy - gh / 2f;
+		Tint.draw(g, t, Col.withAlpha(argb, Math.round(220 * k)), px, py, gw, gh, 2 * n, 0, n, n);
+		if (vec) Tint.draw(g, t, Col.withAlpha(argb, Math.round(150 * k)), px, py, gw, gh, 0, 0, n, n);
 	}
 
 	private static int stateTint(int base, int state) {
@@ -133,17 +148,72 @@ public final class CustomDraw {
 		if (state == 1 || low) fill = Col.lerp(fill, 0xFFFF6E8A, 0.3f + 0.4f * pulse);
 		if (low) Tint.draw(g, t, Col.withAlpha(0xFFFF4060, Math.round(160 * pulse)), px, py, gw, gh, 2 * n, 0, n, n);
 		Tint.draw(g, t, Col.withAlpha(darker(fill, 0.3f), 220), px, py, gw, gh, 0, 0, n, n);
-		crop(g, t, fill, px, py, gw, gh, 0, 0, n, n, level);
+		crop(g, t, fill, px, py, gw, gh, 0, 0, n, n, level, h.fillDir);
 		Tint.draw(g, t, lighter(fill), px, py, gw, gh, n, 0, n, n);
 	}
 
-	/** The part of a texture region from the bottom up to level. */
-	private static void crop(DrawContext g, DynTex t, int argb, float x, float y, float w, float h, int u, int v, int rw, int rh, float level) {
+	/**
+	 * The filled part of a texture region: up (from the bottom), 2.17.0 also down, right (from the left), left, grow
+	 * (from the middle, whole shape smaller) and fade (the whole shape, see-through by the level).
+	 */
+	private static void crop(DrawContext g, DynTex t, int argb, float x, float y, float w, float h, int u, int v, int rw, int rh, float level, String dir) {
 		if (level <= 0.001f) return;
-		int cut = Math.round(rh * (1 - level));
-		if (level >= 0.999f) cut = 0;
-		if (cut >= rh) return;
-		Tint.draw(g, t, argb, x, y + h * cut / rh, w, h * (rh - cut) / rh, u, v + cut, rw, rh - cut);
+		if (level >= 0.999f) {
+			Tint.draw(g, t, argb, x, y, w, h, u, v, rw, rh);
+			return;
+		}
+		switch (dir == null ? "up" : dir) {
+			case "down" -> {
+				int k = Math.max(1, Math.round(rh * level));
+				Tint.draw(g, t, argb, x, y, w, h * k / rh, u, v, rw, k);
+			}
+			case "right" -> cropX(g, t, argb, x, y, w, h, u, v, rw, rh, level, true);
+			case "left" -> cropX(g, t, argb, x, y, w, h, u, v, rw, rh, level, false);
+			case "grow" -> {
+				float f = (float) Math.sqrt(level);
+				Tint.draw(g, t, argb, x + w * (1 - f) / 2f, y + h * (1 - f) / 2f, w * f, h * f, u, v, rw, rh);
+			}
+			case "fade" -> Tint.draw(g, t, Col.withAlpha(argb, Math.round(Col.a(argb) * (0.15f + 0.85f * level))), x, y, w, h, u, v, rw, rh);
+			default -> {
+				int cut = Math.round(rh * (1 - level));
+				if (cut >= rh) return;
+				Tint.draw(g, t, argb, x, y + h * cut / rh, w, h * (rh - cut) / rh, u, v + cut, rw, rh - cut);
+			}
+		}
+	}
+
+	/**
+	 * 2.17.0: rings around the heart - armour points (0..1) and absorption (0..1) - filling from the top, clockwise,
+	 * on a faint track.
+	 */
+	public static void heartRings(DrawContext g, Design.Heart h, float cx, float cy, float size, float armour, float absorb) {
+		float r = size * 0.62f + 2.5f;
+		if (h.armourRing) ring(g, cx, cy, r, 1.6f, armour, h.armourColor);
+		if (h.absorbRing && absorb > 0) ring(g, cx, cy, h.armourRing ? r + 2.4f : r, 1.6f, absorb, h.absorbColor);
+	}
+
+	/** An arc ring at (cx, cy): track all round, fill from the top clockwise. */
+	static void ring(DrawContext g, float cx, float cy, float r, float th, float level, int c) {
+		Design.Bar b = new Design.Bar();
+		b.path = "ring";
+		b.ringRadius = r;
+		b.ringArc = 360;
+		BarPath bp = BarPath.of(b, cx - 10, cx + 10, cy);
+		BarPath.Quads q = new BarPath.Quads();
+		float hh = th / 2f;
+		int track = Col.withAlpha(0x000000, 110);
+		bp.band(q, 0, bp.len, x -> hh, x -> -hh, x -> track);
+		q.draw(g);
+		// the closed ring starts at the bottom: from half its length is the top
+		float l = bp.len * Math.max(0, Math.min(1, level));
+		if (l <= 0.01f) return;
+		float a = bp.len / 2f, e = a + l;
+		if (e <= bp.len) bp.band(q, a, e, x -> hh, x -> -hh, x -> c);
+		else {
+			bp.band(q, a, bp.len, x -> hh, x -> -hh, x -> c);
+			bp.band(q, 0, e - bp.len, x -> hh, x -> -hh, x -> c);
+		}
+		q.draw(g);
 	}
 
 	/** The number on the heart for a mode (0: 20, 1: 10.0, 2: 100%, 3: none). */
@@ -178,8 +248,179 @@ public final class CustomDraw {
 		if (bar.smooth) level = smooth(x0, x1, cy, level);
 		float th = bar.height > 0 ? bar.height : styleH;
 		float tlen = (x1 - x0) * Math.max(10, Math.min(100, bar.length)) / 100f, tmid = (x0 + x1) / 2f;
-		bar0(g, d, bar, x0, x1, cy, styleH, level, fromRight);
-		if (bar.text != null && !"none".equals(bar.text)) barText(g, bar, tmid - tlen / 2f, tmid + tlen / 2f, cy, th, level, value);
+		// 2.17.0 (owner 2027-01-02): fill direction, free place and turn, curves, icons
+		String fill = bar.fill == null ? "style" : bar.fill;
+		if ("start".equals(fill)) fromRight = false;
+		else if ("end".equals(fill)) fromRight = true;
+		String shape = bar.shape == null ? "bar" : bar.shape;
+		String path = bar.path == null ? "line" : bar.path;
+		boolean simple = "line".equals(path) && !"centre".equals(fill) && !"ends".equals(fill) && !"icons".equals(shape);
+		BarPath bp = simple ? null : BarPath.of(bar, tmid - tlen / 2f, tmid + tlen / 2f, cy);
+		if (RECORD) record(g, bar, tmid - tlen / 2f, tmid + tlen / 2f, cy, th, bp);
+		boolean moved = bar.x != 0 || bar.y != 0 || bar.angle != 0;
+		var m = g.getMatrices();
+		if (moved) {
+			m.push();
+			m.translate(bar.x, bar.y, 0);
+			if (bar.angle != 0) {
+				m.translate(tmid, cy, 0);
+				m.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Z.rotationDegrees(bar.angle));
+				m.translate(-tmid, -cy, 0);
+			}
+		}
+		try {
+			if (simple) bar0(g, d, bar, x0, x1, cy, styleH, level, fromRight);
+			else if ("icons".equals(shape)) icons(g, d, bar, bp, th, level, fromRight);
+			else {
+				Art.Pic fillPic = pic(d, bar.image), trackPic = pic(d, bar.trackImage);
+				if (fillPic != null || trackPic != null) {
+					Art.Pic ref = fillPic != null ? fillPic : trackPic;
+					float ph = bar.height > 0 ? bar.height : Math.max(styleH, tlen * ref.h / (float) Math.max(1, ref.w));
+					bp.pictures(g, bar, fillPic, trackPic, ph, level, fromRight);
+				} else bp.draw(g, bar, th, level, fromRight);
+			}
+		} finally {
+			if (moved) m.pop();
+		}
+		if (bar.text != null && !"none".equals(bar.text)) barText(g, bar, bp, tmid - tlen / 2f, tmid + tlen / 2f, cy, th, level, value);
+	}
+
+	private static Art.Pic pic(Design d, String file) {
+		if (d == null || file == null || file.isEmpty()) return null;
+		Art.Pic p = Art.pic(d.folder().resolve(file), true);
+		return p != null && p.tex.ready() ? p : null;
+	}
+
+	// ------------------------------------------------------------------ bars: icons (2.17.0)
+
+	/** Icon shapes of form "icons" (after the heart shapes come the slot shapes, then an own picture). */
+	public static final String[] ICONS = {"heart", "shield", "gem", "star", "drop", "bolt", "orb", "moon", "circle", "square", "diamond", "hex", "image"};
+
+	static boolean slotShape(String s) {
+		return "circle".equals(s) || "square".equals(s) || "diamond".equals(s) || "hex".equals(s);
+	}
+
+	/** A row of icons along the bar's line, each filled by its part of the level (halves optional). */
+	static void icons(DrawContext g, Design d, Design.Bar bar, BarPath bp, float h, float level, boolean fromRight) {
+		int count = Math.max(1, Math.min(40, bar.icons));
+		float size = bar.iconSize > 0 ? bar.iconSize : Math.max(5f, h * 2.6f);
+		float st = bp.len / (bp.closed ? count : count);
+		float[][] spans = bp.spans(bar, level, fromRight);
+		int base = bar.byLevel ? levelColour(bar, level) : bar.color;
+		int end = bar.byLevel ? base : bar.color2 != 0 ? bar.color2 : base;
+		float t = time(), speed = Math.max(1, Math.min(10, bar.animSpeed)) / 5f;
+		float pulse = "pulse".equals(bar.anim) ? 0.5f + 0.5f * (float) Math.sin(t * speed * 4) : 0;
+		String shape = bar.icon == null ? "heart" : bar.icon;
+		Art.Pic full = "image".equals(shape) ? pic(d, bar.iconImage) : null;
+		Art.Pic empty = "image".equals(shape) ? pic(d, bar.iconEmpty) : null;
+		if ("image".equals(shape) && full == null) shape = "heart";
+		for (int i = 0; i < count; i++) {
+			float a = i * st, b = a + st, mid = bp.closed ? a : a + st / 2f;
+			float[] p = bp.at(mid);
+			float cover = 0;
+			boolean fromLeft = true;
+			for (float[] sp : spans) {
+				float o = Math.min(b, sp[1]) - Math.max(a, sp[0]);
+				if (o > 0) {
+					cover += o;
+					if (sp[0] > a + 0.01f) fromLeft = false;
+				}
+			}
+			float frac = Math.max(0, Math.min(1, cover / st));
+			if (bar.halfIcons) frac = Math.round(frac * 2) / 2f;
+			else if (frac > 0.97f) frac = 1;
+			int c = pulse(grad(bar, base, end, mid / bp.len), pulse);
+			// a small wave when it moves
+			float bob = "shimmer".equals(bar.anim) ? (float) Math.sin(t * speed * 4 + i * 0.7f) * 0.6f : 0;
+			float x = p[0] - size / 2f, y = p[1] - size / 2f + bob;
+			if (full != null) {
+				if (empty != null) Tint.draw(g, empty.tex, 0xFFFFFFFF, x, y, size, size, empty.u(), empty.v(), empty.w, empty.h);
+				else Tint.draw(g, full.tex, 0x70303030, x, y, size, size, full.u(), full.v(), full.w, full.h);
+				int tint = bar.tintImage ? c : 0xFFFFFFFF;
+				cropX(g, full.tex, tint, x, y, size, size, full.u(), full.v(), full.w, full.h, frac, fromLeft);
+				continue;
+			}
+			DynTex tex;
+			float gs;
+			int n;
+			if (slotShape(shape)) {
+				tex = Art.slot(shape, Math.round(size * 2) / 2f, 0, Math.max(0.5f, size / 10f));
+				n = tex.height();
+				gs = n / (float) Art.K;
+			} else {
+				tex = Art.heartShape(shape);
+				n = tex.height();
+				gs = n / (float) Art.K * size / Art.HEART;
+			}
+			float gx = p[0] - gs / 2f, gy = p[1] - gs / 2f + bob;
+			if (bar.glow && frac > 0) Tint.draw(g, tex, glowCol(bar, c), gx, gy, gs, gs, 2 * n, 0, n, n);
+			int track = Col.a(bar.track) > 0 ? bar.track : Col.withAlpha(darker(c, 0.3f), 200);
+			Tint.draw(g, tex, track, gx, gy, gs, gs, 0, 0, n, n);
+			cropX(g, tex, c, gx, gy, gs, gs, 0, 0, n, n, frac, fromLeft);
+			int rim = Col.a(bar.outline) > 0 ? bar.outline : frac > 0 ? lighter(c) : Col.withAlpha(0xFFFFFF, 60);
+			Tint.draw(g, tex, rim, gx, gy, gs, gs, n, 0, n, n);
+		}
+	}
+
+	/** The part of a texture region from the left (or right) up to frac. */
+	static void cropX(DrawContext g, DynTex t, int argb, float x, float y, float w, float h, int u, int v, int rw, int rh, float frac, boolean fromLeft) {
+		if (frac <= 0.001f) return;
+		if (frac >= 0.999f) {
+			Tint.draw(g, t, argb, x, y, w, h, u, v, rw, rh);
+			return;
+		}
+		int cw = Math.max(1, Math.round(rw * frac));
+		float dw = w * cw / rw;
+		if (fromLeft) Tint.draw(g, t, argb, x, y, dw, h, u, v, cw, rh);
+		else Tint.draw(g, t, argb, x + w - dw, y, dw, h, u + rw - cw, v, cw, rh);
+	}
+
+	// ------------------------------------------------------------------ designer: where the bars were drawn
+
+	/** The designer's preview records where each bar lands (for dragging it and its curve handles). */
+	public static boolean RECORD;
+	public static final java.util.IdentityHashMap<Design.Bar, BarGeom> GEOM = new java.util.IdentityHashMap<>();
+
+	/** A bar's place: the matrix around it, its line (local, before its own move and turn), handles, thickness. */
+	public static final class BarGeom {
+		public org.joml.Matrix4f m;
+		public float mid, cy, x0, x1, h;
+		public float[] pts;
+		/** own curve: start, handle 1, handle 2, end (x, y each) */
+		public float[] ctrl;
+	}
+
+	static void record(DrawContext g, Design.Bar bar, float x0, float x1, float cy, float h, BarPath bp) {
+		BarGeom q = new BarGeom();
+		q.m = new org.joml.Matrix4f(g.getMatrices().peek().getPositionMatrix());
+		q.mid = (x0 + x1) / 2f;
+		q.cy = cy;
+		q.x0 = x0;
+		q.x1 = x1;
+		q.h = h;
+		if (bp == null) q.pts = new float[] {x0, cy, x1, cy};
+		else {
+			int k = Math.min(48, bp.n - 1);
+			q.pts = new float[2 * (k + 1)];
+			for (int i = 0; i <= k; i++) {
+				float[] p = bp.at(bp.len * i / k);
+				q.pts[2 * i] = p[0];
+				q.pts[2 * i + 1] = p[1];
+			}
+			q.ctrl = bp.ctrl;
+		}
+		GEOM.put(bar, q);
+	}
+
+	/** A local point of a bar (before its move / turn) as it is drawn (after them), still under the bar's matrix. */
+	public static float[] moved(Design.Bar bar, float mid, float cy, float x, float y) {
+		if (bar.angle != 0) {
+			double a = Math.toRadians(bar.angle);
+			float dx = x - mid, dy = y - cy;
+			x = mid + (float) (dx * Math.cos(a) - dy * Math.sin(a));
+			y = cy + (float) (dx * Math.sin(a) + dy * Math.cos(a));
+		}
+		return new float[] {x + bar.x, y + bar.y};
 	}
 
 	private static void bar0(DrawContext g, Design d, Design.Bar bar, float x0, float x1, float cy, float styleH, float level, boolean fromRight) {
@@ -318,6 +559,7 @@ public final class CustomDraw {
 
 	/** Solid rectangle with float place and size. */
 	static void rect(DrawContext g, float x, float y, float w, float h, int c) {
+		c = PartFx.col(c);
 		if (w <= 0 || h <= 0 || Col.a(c) == 0) return;
 		var m = g.getMatrices();
 		m.push();
@@ -451,25 +693,52 @@ public final class CustomDraw {
 		return p <= 0 ? c : (Col.lerp(c, 0xFFFFFFFF, 0.3f * p) & 0x00FFFFFF) | (c & 0xFF000000);
 	}
 
-	/** The bar's text: value (or percent), at the place chosen. */
-	static void barText(DrawContext g, Design.Bar bar, float x0, float x1, float cy, float h, float level, String value) {
+	/**
+	 * The bar's text: value (or percent), at the place chosen - along its line (2.17.0: also on bent, ring and own
+	 * curves; a ring's "on it" is its middle) - and upright when the bar is turned.
+	 */
+	static void barText(DrawContext g, Design.Bar bar, BarPath bp, float x0, float x1, float cy, float h, float level, String value) {
 		String s = "percent".equals(bar.text) || value == null ? Math.round(level * 100) + "%" : value;
-		var tr = net.minecraft.client.MinecraftClient.getInstance().textRenderer;
 		float sc = Math.max(30, Math.min(200, bar.textSize)) / 100f;
-		float tw = tr.getWidth(s) * sc, tH = 8 * sc;
-		float tx, ty;
-		switch (bar.textPos == null ? "centre" : bar.textPos) {
-			case "left" -> { tx = x0 - 2 - tw; ty = cy - tH / 2f; }
-			case "right" -> { tx = x1 + 2; ty = cy - tH / 2f; }
-			case "above" -> { tx = (x0 + x1 - tw) / 2f; ty = cy - h / 2f - 1 - tH; }
-			case "below" -> { tx = (x0 + x1 - tw) / 2f; ty = cy + h / 2f + 1; }
-			default -> { tx = (x0 + x1 - tw) / 2f; ty = cy - tH / 2f + 0.5f; }
+		float tw = HudText.width(s) * sc, tH = 8 * sc;
+		float mid = (x0 + x1) / 2f, px, py;
+		String pos = bar.textPos == null ? "centre" : bar.textPos;
+		if (bp == null) {
+			switch (pos) {
+				case "left" -> { px = x0 - 2 - tw / 2f; py = cy; }
+				case "right" -> { px = x1 + 2 + tw / 2f; py = cy; }
+				case "above" -> { px = mid; py = cy - h / 2f - 1 - tH / 2f; }
+				case "below" -> { px = mid; py = cy + h / 2f + 1 + tH / 2f; }
+				default -> { px = mid; py = cy + 0.5f; }
+			}
+		} else {
+			float[] c = bp.at(bp.len / 2f);
+			float off = h / 2f + 1 + tH / 2f;
+			switch (pos) {
+				case "left" -> {
+					float[] a = bp.at(0);
+					px = a[0] - a[4] * (2 + tw / 2f);
+					py = a[1] - a[5] * (2 + tH / 2f);
+				}
+				case "right" -> {
+					float[] a = bp.at(bp.len);
+					px = a[0] + a[4] * (2 + tw / 2f);
+					py = a[1] + a[5] * (2 + tH / 2f);
+				}
+				case "above" -> { px = c[0] + c[2] * off; py = c[1] + c[3] * off; }
+				case "below" -> { px = c[0] - c[2] * off; py = c[1] - c[3] * off; }
+				default -> {
+					if (!Float.isNaN(bp.cx)) { px = bp.cx; py = bp.cy + 0.5f; }
+					else { px = c[0]; py = c[1] + 0.5f; }
+				}
+			}
 		}
+		float[] p = moved(bar, mid, cy, px, py);
 		var m = g.getMatrices();
 		m.push();
-		m.translate(tx, ty, 0);
+		m.translate(p[0] - tw / 2f, p[1] - tH / 2f, 0);
 		m.scale(sc, sc, 1);
-		g.drawText(tr, s, 0, 0, bar.textColor, bar.textShadow);
+		HudText.drawPlain(g, s, 0, 0, bar.textColor, bar.textShadow);
 		m.pop();
 	}
 

@@ -47,12 +47,17 @@ public class DesignerScreen extends KScreen {
 	static int backdrop;
 
 	static final String[] TABS = {"Parts", "Heart", "Backgrounds", "Windows", "My designs"};
-	static final String[] PARTS = {"plate", "slots", "sel", "xp", "armour", "food"};
-	static final String[] PART_NAMES = {"Hotbar plate", "Slots", "Selected slot", "XP bar", "Armour bar", "Food bar"};
+	static final String[] PARTS = {"plate", "slots", "sel", "xp", "armour", "food", "health", "air", "mount", "saturation", "texts"};
+	static final String[] PART_NAMES = {"Hotbar plate", "Slots", "Selected slot", "XP bar", "Armour bar", "Food bar",
+		"Health bar", "Air bar", "Mount health", "Saturation bar", "Texts"};
+	/** 2.17.0: bars the styles do not draw (Look: Off / Custom) */
+	static boolean extraBar(String id) {
+		return id.equals("health") || id.equals("air") || id.equals("mount") || id.equals("saturation");
+	}
 	static final String[] SLOT_SHAPES = {"circle", "square", "rounded", "hex", "diamond", "image"};
 	static final String[] SLOT_SHAPE_NAMES = {"Circle", "Square", "Rounded", "Hexagon", "Diamond", "Own picture"};
-	static final String[] HEART_SHAPES = {"design", "heart", "shield", "gem", "drawing", "image"};
-	static final String[] HEART_SHAPE_NAMES = {"Design", "Heart", "Shield", "Gem", "Own drawing", "Own picture"};
+	static final String[] HEART_SHAPES = {"design", "heart", "shield", "gem", "drawing", "image", "star", "drop", "orb", "bolt", "moon", "none"};
+	static final String[] HEART_SHAPE_NAMES = {"Design", "Heart", "Shield", "Gem", "Own drawing", "Own picture", "Star", "Drop", "Orb", "Bolt", "Moon", "Hidden"};
 	static final String[] BG_TYPES = {"design", "colour", "gradient", "image", "none"};
 	static final String[] BG_TYPE_NAMES = {"Design", "Colour", "Gradient", "Picture", "None"};
 	static final String[] FITS = {"stretch", "tile", "cover", "slice"};
@@ -250,11 +255,12 @@ public class DesignerScreen extends KScreen {
 		List<Object> items = new ArrayList<>();
 		Design d = d();
 		items.add(partName(part));
-		items.add(new Choice("Look", new String[] {"Design", "Custom"}, () -> custom(part) ? 1 : 0, v -> {
+		boolean extra = extraBar(part);
+		items.add(new Choice("Look", new String[] {extra ? "Off" : "Design", "Custom"}, () -> custom(part) ? 1 : 0, v -> {
 			setCustom(part, v == 1);
 			commit();
 			rebuild();
-		}).desc("Design: as the chosen standard design draws it\nCustom: your own setting"));
+		}).desc(extra ? "Off: not shown (the styles have no such bar)\nCustom: your own bar" : "Design: as the chosen standard design draws it\nCustom: your own setting"));
 		if (custom(part) && d != null) {
 			switch (part) {
 				case "plate" -> bgEditor(items, d.plate.bg, true);
@@ -264,14 +270,21 @@ public class DesignerScreen extends KScreen {
 					items.add(new Choice("Style", new String[] {"Ring", "Glow", "Filled"}, () -> idx(new String[] {"ring", "glow", "fill"}, s.style),
 						v -> { s.style = new String[] {"ring", "glow", "fill"}[v]; commit(); }));
 					items.add(colour("Colour", () -> s.color, v -> s.color = v));
-					items.add(new Note("The selected slot takes the slot\nshape of \"Slots\"."));
+					items.add(slider("Grow", 80, 160, 5, () -> s.grow, v -> s.grow = (int) Math.round(v), "%"));
+					items.add(slider("Lift", 0, 10, 0.5, () -> s.lift, v -> s.lift = (float) v, " px"));
+					items.add(new Note("Takes the slot shape of\n\"Slots\". Grow and Lift\nmove its item too."));
 				}
+				case "texts" -> textsEditor(items, d.texts);
 				default -> barEditor(items, bar(d, part));
 			}
+		} else if (extra) {
+			items.add(new Note("Switch \"Look\" to Custom to\nadd this bar. It starts\nabove the armour / food\nbar; drag it anywhere in\nthe preview."));
 		} else {
 			items.add(new Note("Drawn by the standard design.\nSwitch \"Look\" to Custom to\nchange it."));
 		}
+		if (!extra || custom(part)) fxEditor(items, part);
 		layout(rightBox(), items);
+		if (d != null && bar(d, part) != null && isBar(part) && custom(part)) root.add(new BarStage(this)).bounds(midX + 1, top, midW - 2, bottom - top - 14);
 	}
 
 	static String partName(String id) {
@@ -289,8 +302,17 @@ public class DesignerScreen extends KScreen {
 			case "xp" -> d.xp != null;
 			case "armour" -> d.armour != null;
 			case "food" -> d.food != null;
+			case "health" -> d.health != null;
+			case "air" -> d.air != null;
+			case "mount" -> d.mount != null;
+			case "saturation" -> d.saturation != null;
+			case "texts" -> d.texts != null;
 			default -> false;
 		};
+	}
+
+	static boolean isBar(String id) {
+		return id.equals("xp") || id.equals("armour") || id.equals("food") || extraBar(id);
 	}
 
 	void setCustom(String id, boolean on) {
@@ -309,6 +331,36 @@ public class DesignerScreen extends KScreen {
 				d.food = on ? new Design.Bar() : null;
 				if (on) d.food.color = 0xFFF2A65A;
 			}
+			case "health" -> {
+				d.health = on ? new Design.Bar() : null;
+				if (on) {
+					d.health.byLevel = true;
+					d.health.colorHalf = 0xFFF0C846;
+					d.health.colorLow = 0xFFFF5050;
+					d.health.color = 0xFF5AD76E;
+				}
+			}
+			case "air" -> {
+				d.air = on ? new Design.Bar() : null;
+				if (on) {
+					d.air.color = 0xFF7DD3FC;
+					d.air.shape = "dots";
+				}
+			}
+			case "mount" -> {
+				d.mount = on ? new Design.Bar() : null;
+				if (on) d.mount.color = 0xFFE8B84A;
+			}
+			case "saturation" -> {
+				d.saturation = on ? new Design.Bar() : null;
+				if (on) {
+					d.saturation.color = 0xFFFFE58A;
+					d.saturation.height = 1;
+					d.saturation.shine = false;
+					d.saturation.track = 0;
+				}
+			}
+			case "texts" -> d.texts = on ? new Design.Texts() : null;
 			default -> { }
 		}
 	}
@@ -317,7 +369,12 @@ public class DesignerScreen extends KScreen {
 		return switch (id) {
 			case "armour" -> d.armour;
 			case "food" -> d.food;
-			default -> d.xp;
+			case "health" -> d.health;
+			case "air" -> d.air;
+			case "mount" -> d.mount;
+			case "saturation" -> d.saturation;
+			case "xp" -> d.xp;
+			default -> null;
 		};
 	}
 
@@ -331,6 +388,37 @@ public class DesignerScreen extends KScreen {
 
 	private void barEditor(List<Object> items, Design.Bar bar, boolean colours) {
 		Design d = d();
+		// 2.17.0 (owner 2027-01-02): place, turn, line (curves), fill direction, icons
+		if (colours) {
+			items.add("Place");
+			items.add(slider("Left / right", -240, 240, 0.5, () -> bar.x, v -> bar.x = (float) v, " px"));
+			items.add(slider("Up / down", -160, 160, 0.5, () -> bar.y == 0 ? 0 : -bar.y, v -> bar.y = (float) -v, " px"));
+			items.add(slider("Turn", -180, 180, 5, () -> bar.angle, v -> bar.angle = (float) v, "\u00B0"));
+			items.add(new Comp[] {new Button("Reset place", () -> { bar.x = 0; bar.y = 0; bar.angle = 0; commit(); rebuild(); }).withIcon(Icon.RESET)
+				.tip("Reset place\nBack to the style's place, not turned")});
+			items.add(new Note("Drag it in the preview.\nTurn 90\u00B0 to stand it up."));
+		}
+		items.add("Line");
+		String[] paths = {"line", "bend", "ring", "curve"};
+		items.add(new Choice("Line", new String[] {"Straight", "Bend", "Ring", "Own curve"}, () -> idx(paths, bar.path), v -> { bar.path = paths[v]; commit(); rebuild(); })
+			.desc("Straight: a plain bar\nBend: an arc through both ends\nRing: part of a circle (or all of it)\nOwn curve: drag its two handles in the preview"));
+		switch (bar.path == null ? "line" : bar.path) {
+			case "bend" -> items.add(slider("Bend", -100, 100, 5, () -> bar.bend, v -> bar.bend = (float) v, "%").fmt(v -> (v > 0 ? "Up " : v < 0 ? "Down " : "") + Math.round(Math.abs(v)) + "%"));
+			case "ring" -> {
+				items.add(slider("Radius", 4, 80, 0.5, () -> bar.ringRadius, v -> bar.ringRadius = (float) v, " px"));
+				items.add(slider("Part of circle", 30, 360, 5, () -> bar.ringArc, v -> bar.ringArc = (float) v, "\u00B0"));
+				items.add(new Note("Around the heart: move it\nthere (Place), set the\nradius."));
+			}
+			case "curve" -> {
+				items.add(new Note("Drag the two round\nhandles in the preview."));
+				items.add(new Comp[] {new Button("Reset curve", () -> { bar.curve = new float[] {24, -10, -24, -10}; commit(); rebuild(); }).withIcon(Icon.RESET)});
+			}
+			default -> { }
+		}
+		String[] fills = {"style", "start", "end", "centre", "ends"};
+		items.add(new Choice("Fills", new String[] {"As the style", "From the start", "From the end", "From the middle", "From both ends"}, () -> idx(fills, bar.fill), v -> { bar.fill = fills[v]; commit(); })
+			.desc("Where the fill starts: the bar's start (left),\nits end, the middle out or both ends in"));
+		if (bar == d.air) items.add(sw("Always show", "Also when the air is full", () -> bar.always, v -> bar.always = v));
 		items.add("Pictures");
 		items.add(barFile("Fill picture", d, () -> bar.image, v -> bar.image = v));
 		items.add(barFile("Track picture", d, () -> bar.trackImage, v -> bar.trackImage = v));
@@ -361,9 +449,33 @@ public class DesignerScreen extends KScreen {
 			items.add(colour("Low colour", () -> bar.colorLow, v -> bar.colorLow = v));
 		}
 		items.add("Shape");
-		String[] shapes = {"bar", "wave", "spark", "dots"};
-		items.add(new Choice("Form", new String[] {"Bar", "Wave", "Spark", "Dots"}, () -> idx(shapes, bar.shape), v -> { bar.shape = shapes[v]; commit(); })
-			.desc("Bar: a plain bar\nWave: the thickness swings (glowing wave)\nSpark: thin line with light knots\nDots: a row of dots"));
+		String[] shapes = {"bar", "wave", "spark", "dots", "icons"};
+		items.add(new Choice("Form", new String[] {"Bar", "Wave", "Spark", "Dots", "Icons"}, () -> idx(shapes, bar.shape), v -> { bar.shape = shapes[v]; commit(); rebuild(); })
+			.desc("Bar: a plain bar\nWave: the thickness swings (glowing wave)\nSpark: thin line with light knots\nDots: a row of dots\nIcons: a row of hearts, shields, stars ..."));
+		if ("icons".equals(bar.shape)) {
+			String[] names = {"Heart", "Shield", "Gem", "Star", "Drop", "Bolt", "Orb", "Moon", "Circle", "Square", "Diamond", "Hexagon", "Own picture"};
+			items.add(new OptionGrid(CustomDraw.ICONS, names, 4, () -> idx(CustomDraw.ICONS, bar.icon), v -> { bar.icon = CustomDraw.ICONS[v]; commit(); rebuild(); },
+				(g, i, cx, cy) -> {
+					String sh = CustomDraw.ICONS[i];
+					if (sh.equals("image")) Gfx.icon(g, Icon.UPLOAD, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
+					else if (CustomDraw.slotShape(sh)) {
+						Design.Slots t = new Design.Slots();
+						t.shape = sh;
+						t.fill = 0xFF101114;
+						t.border = Theme.TEXT;
+						t.glow = false;
+						CustomDraw.slot(g, t, cx - 6, cy - 6, 12);
+					} else DynTex2.heartIcon(g, sh, cx, cy);
+				}));
+			if ("image".equals(bar.icon)) {
+				items.add(barFile("Full icon", d, () -> bar.iconImage, v -> bar.iconImage = v));
+				items.add(barFile("Empty icon", d, () -> bar.iconEmpty, v -> bar.iconEmpty = v));
+				items.add(sw("Tint icon", "Colour the picture with Colour", () -> bar.tintImage, v -> bar.tintImage = v));
+			}
+			items.add(slider("Count", 3, 30, 1, () -> bar.icons, v -> bar.icons = (int) Math.round(v), ""));
+			items.add(slider("Icon size", 0, 24, 0.5, () -> bar.iconSize, v -> bar.iconSize = (float) v, " px").fmt(v -> v <= 0 ? "Auto" : String.format(java.util.Locale.ROOT, "%.1f px", v)));
+			items.add(sw("Half icons", "An icon can be half full (like Minecraft's hearts)", () -> bar.halfIcons, v -> bar.halfIcons = v));
+		}
 		String[] caps = {"round", "flat", "point"};
 		items.add(new Choice("Ends", new String[] {"Round", "Flat", "Point"}, () -> idx(caps, bar.caps), v -> { bar.caps = caps[v]; commit(); })
 			.desc("Round: by Rounding\nFlat: square ends\nPoint: the bar runs out to a tip"));
@@ -430,7 +542,105 @@ public class DesignerScreen extends KScreen {
 		items.add(colour("Fill", () -> s.fill, v -> s.fill = v));
 		items.add(colour("Border", () -> s.border, v -> s.border = v));
 		items.add(sw("Glow", "Soft light around every slot", () -> s.glow, v -> s.glow = v));
-		items.add(sw("Slot numbers", "Small 1-9 in the corner of each slot\n(the same switch as in the settings)", () -> Config.slotNumbers, v -> { Config.slotNumbers = v; Config.save(); }));
+		// 2.17.0 (owner 2027-01-02): arrangement, numbers, item counts
+		items.add("Arrangement");
+		String[] lays = {"style", "row", "arc", "column", "rows", "grid"};
+		items.add(new Choice("Layout", new String[] {"As the style", "Row", "Arc", "Column", "Two rows", "3 x 3"}, () -> idx(lays, s.layout), v -> { s.layout = lays[v]; commit(); rebuild(); })
+			.desc("As the style: the style's slot row\nRow: own spacing\nArc: the row bends\nColumn, two rows, 3 x 3: other shapes"));
+		if (s.layout != null && !"style".equals(s.layout)) {
+			items.add(slider("Gap", 0, 12, 0.5, () -> s.gap, v -> s.gap = (float) v, " px"));
+			items.add(slider("Middle space", 0, 120, 1, () -> s.middle, v -> s.middle = (float) v, " px"));
+			if ("arc".equals(s.layout)) items.add(slider("Bend", -40, 40, 1, () -> s.bend, v -> s.bend = (float) v, " px"));
+			items.add(slider("Left / right", -240, 240, 1, () -> s.x, v -> s.x = (float) v, " px"));
+			items.add(slider("Up / down", -160, 160, 1, () -> s.y, v -> s.y = (float) v, " px"));
+			items.add(new Choice("Offhand", new String[] {"Left", "Right"}, () -> "right".equals(s.offhand) ? 1 : 0, v -> { s.offhand = v == 1 ? "right" : "left"; commit(); }));
+			if (!d.base.equals("poxui") && !d.base.equals("minimal"))
+				items.add(new Note("The style's plate fits its\nown row only: pick an own\nHotbar plate for a\nbackground."));
+		}
+		items.add("Slot numbers");
+		items.add(sw("Slot numbers", "Small 1-9 in the corner of each slot\n(the same switch as in the settings)", () -> Config.slotNumbers, v -> { Config.slotNumbers = v; Config.save(); rebuild(); }));
+		String[] corners = {"tl", "tr", "bl", "br"};
+		String[] cornerNames = {"Top left", "Top right", "Bottom left", "Bottom right"};
+		if (Config.slotNumbers) {
+			items.add(new Choice("Corner", cornerNames, () -> idx(corners, s.numCorner), v -> { s.numCorner = corners[v]; commit(); }));
+			items.add(slider("Number size", 50, 250, 10, () -> s.numSize, v -> s.numSize = (int) Math.round(v), "%"));
+			items.add(sw("Own colour", "The numbers in an own colour (the selected one white)", () -> s.numColor != 0, v -> { s.numColor = v ? 0xFFB0B6C0 : 0; rebuild(); }));
+			if (s.numColor != 0) items.add(colour("Number colour", () -> s.numColor, v -> s.numColor = v == 0 ? 0x01000000 : v));
+			items.add(sw("Only selected", "Only the selected slot shows its number", () -> s.numSelOnly, v -> s.numSelOnly = v));
+		}
+		items.add("Item count");
+		items.add(sw("Own look", "Size, corner and colour of the stack counts", () -> s.ownCount, v -> { s.ownCount = v; rebuild(); }));
+		if (s.ownCount) {
+			items.add(new Choice("Corner", cornerNames, () -> idx(corners, s.countCorner), v -> { s.countCorner = corners[v]; commit(); }));
+			items.add(slider("Count size", 50, 200, 10, () -> s.countSize, v -> s.countSize = (int) Math.round(v), "%"));
+			items.add(colour("Count colour", () -> s.countColor, v -> s.countColor = v));
+		}
+	}
+
+	/** 2.17.0: font and look of the HUD texts. */
+	private void textsEditor(List<Object> items, Design.Texts t) {
+		items.add("Font");
+		String[] fonts = {"default", "uniform"};
+		items.add(new Choice("Font", new String[] {"Minecraft", "Unicode"}, () -> idx(fonts, t.font), v -> { t.font = fonts[v]; commit(); })
+			.desc("Minecraft: the game's pixel font\nUnicode: the thin font of \"Force Unicode Font\""));
+		items.add(sw("Bold", "All HUD texts bold", () -> t.bold, v -> t.bold = v));
+		items.add(sw("Italic", "All HUD texts slanted", () -> t.italic, v -> t.italic = v));
+		String[] shadows = {"style", "on", "off"};
+		items.add(new Choice("Shadow", new String[] {"As drawn", "On", "Off"}, () -> idx(shadows, t.shadow), v -> { t.shadow = shadows[v]; commit(); }));
+		items.add(sw("Outline", "A line around every letter", () -> t.outline, v -> { t.outline = v; rebuild(); }));
+		if (t.outline) items.add(colour("Outline colour", () -> t.outlineColor, v -> t.outlineColor = v));
+		items.add("Size and colour");
+		items.add(slider("Size", 50, 200, 5, () -> t.size, v -> t.size = (int) Math.round(v), "%"));
+		items.add(sw("One colour", "The numbers row, level and infos in one colour", () -> t.color != 0, v -> { t.color = v ? 0xFFFFFFFF : 0; rebuild(); }));
+		if (t.color != 0) items.add(colour("Colour", () -> t.color, v -> t.color = v == 0 ? 0x01000000 : v));
+		items.add(new Note("Heart number, bar texts\nand slot numbers keep\ntheir own size and colour."));
+		items.add("Numbers row");
+		items.add(sw("Numbers row", "Armour and food numbers under the hotbar\n(the same switch as in the settings)", () -> Config.statNumbers, v -> { Config.statNumbers = v; Config.save(); }));
+		items.add(slider("Up / down", -20, 40, 0.5, () -> t.rowY, v -> t.rowY = (float) v, " px"));
+		items.add("Item name");
+		items.add(slider("Name size", 50, 250, 10, () -> t.nameSize, v -> t.nameSize = (int) Math.round(v), "%"));
+		items.add(slider("Name up / down", -20, 60, 0.5, () -> t.nameY, v -> t.nameY = (float) v, " px"));
+		items.add(sw("Background", "The dark plate behind the item name", () -> t.nameBg, v -> t.nameBg = v));
+	}
+
+	// ------------------------------------------------------------------ effects of a part (2.17.0)
+
+	private static final Design.Fx NO_FX = new Design.Fx();
+
+	/** The part's effects as they are (a blank one when none). */
+	static Design.Fx fxOf(String id) {
+		Design d = d();
+		Design.Fx f = d == null || d.effects == null ? null : d.effects.get(id);
+		return f == null ? NO_FX : f;
+	}
+
+	/** The part's effects to change (makes the own design copy and the entry). */
+	Design.Fx fxEdit(String id) {
+		Design d = edit();
+		if (d.effects == null) d.effects = new java.util.LinkedHashMap<>();
+		return d.effects.computeIfAbsent(id, k -> new Design.Fx());
+	}
+
+	/** Transparency, shadow, glow and animation of the whole part (also of parts drawn by the style). */
+	private void fxEditor(List<Object> items, String id) {
+		items.add("Part effects");
+		Design.Fx f = fxOf(id);
+		items.add(slider("Opacity", 10, 100, 5, () -> fxOf(id).opacity, v -> fxEdit(id).opacity = (int) Math.round(v), "%"));
+		items.add(sw("Shadow", "A shadow under the whole part", () -> fxOf(id).shadow, v -> { fxEdit(id).shadow = v; rebuild(); }));
+		if (f.shadow) {
+			items.add(colour("Shadow colour", () -> fxOf(id).shadowColor, v -> fxEdit(id).shadowColor = v));
+			items.add(slider("Shadow X", -4, 4, 0.5, () -> fxOf(id).shadowX, v -> fxEdit(id).shadowX = (float) v, " px"));
+			items.add(slider("Shadow Y", -4, 4, 0.5, () -> fxOf(id).shadowY, v -> fxEdit(id).shadowY = (float) v, " px"));
+		}
+		items.add(sw("Glow", "Light around the whole part", () -> fxOf(id).glow, v -> { fxEdit(id).glow = v; rebuild(); }));
+		if (f.glow) {
+			items.add(colour("Glow colour", () -> fxOf(id).glowColor, v -> fxEdit(id).glowColor = v));
+			items.add(slider("Glow size", 0.5, 4, 0.5, () -> fxOf(id).glowSize, v -> fxEdit(id).glowSize = (float) v, " px"));
+		}
+		String[] anims = {"none", "pulse", "breathe", "float", "wobble", "spin"};
+		items.add(new Choice("Moves", new String[] {"Still", "Pulse", "Breathe", "Float", "Wobble", "Spin"}, () -> idx(anims, fxOf(id).anim), v -> { fxEdit(id).anim = anims[v]; commit(); rebuild(); })
+			.desc("Pulse: fades in and out\nBreathe: grows and shrinks a little\nFloat: moves up and down\nWobble: tilts to both sides\nSpin: turns round"));
+		if (!"none".equals(f.anim)) items.add(slider("Speed", 1, 10, 1, () -> fxOf(id).animSpeed, v -> fxEdit(id).animSpeed = (int) Math.round(v), ""));
 	}
 
 	// ------------------------------------------------------------------ tab: heart
@@ -458,18 +668,20 @@ public class DesignerScreen extends KScreen {
 				case "design" -> Gfx.icon(g, Icon.HOTBAR, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
 				case "drawing" -> Gfx.icon(g, Icon.PENCIL, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
 				case "image" -> Gfx.icon(g, Icon.UPLOAD, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
+				case "none" -> Gfx.icon(g, Icon.EYE_OFF, Math.round(cx) - 6, Math.round(cy) - 6, 12, Theme.TEXT, Theme.ACCENT);
 				default -> {
 					DynTex2.heartIcon(g, HEART_SHAPES[i], cx, cy);
 				}
 			}
-		}), 4, y, left - 8, 3 * 30);
-		y += 3 * 30 + 6;
+		}), 4, y, left - 8, (HEART_SHAPES.length + 1) / 2 * 30);
+		y += (HEART_SHAPES.length + 1) / 2 * 30 + 6;
 		lb.contentH = y - top + 4;
 
 		List<Object> items = new ArrayList<>();
 		items.add("Heart");
 		if (h == null) {
 			items.add(new Note("The standard design draws the\nheart. Pick a shape on the left\nto make your own."));
+			fxEditor(items, "heart");
 		} else {
 			if ("image".equals(h.shape)) {
 				items.add(fileChoice("Picture", d, () -> h.image, v -> h.image = v));
@@ -481,6 +693,12 @@ public class DesignerScreen extends KScreen {
 			items.add(slider("Up / down", -20, 20, 0.5, () -> h.up, v -> h.up = (float) v, " px"));
 			items.add(slider("Width", 50, 200, 5, () -> h.width, v -> h.width = (int) Math.round(v), "%"));
 			items.add(slider("Height", 50, 200, 5, () -> h.height, v -> h.height = (int) Math.round(v), "%"));
+			// 2.17.0 (owner 2027-01-02)
+			items.add(slider("Left / right", -80, 80, 0.5, () -> h.side, v -> h.side = (float) v, " px"));
+			items.add(slider("Turn", -180, 180, 5, () -> h.angle, v -> h.angle = (float) v, "\u00B0"));
+			String[] dirs = {"up", "down", "right", "left", "grow", "fade"};
+			items.add(new Choice("Fills", new String[] {"From the bottom", "From the top", "From the left", "From the right", "Grows", "Fades"}, () -> idx(dirs, h.fillDir), v -> { h.fillDir = dirs[v]; commit(); })
+				.desc("How the heart shows the health:\nfilled from a side, growing from the middle\nor fading out"));
 			items.add("Number");
 			items.add(new Choice("Shows", new String[] {"20", "10.0", "100%", "Off"}, () -> h.number, v -> { h.number = v; commit(); }));
 			items.add(colour("Text", () -> h.textColor, v -> h.textColor = v));
@@ -494,6 +712,13 @@ public class DesignerScreen extends KScreen {
 			items.add(sw("Ring", "A thin ring around the heart in the heart colour", () -> h.ring, v -> h.ring = v));
 			items.add(sw("Beat when low", "The heart beats below the warning level\n(\"Animations\" must be on)", () -> h.beat, v -> h.beat = v));
 			items.add(sw("Gold absorption", "Gold heart while you have absorption", () -> h.goldAbsorb, v -> h.goldAbsorb = v));
+			items.add(sw("Flash when hurt", "A white flash and a small shake when you take damage", () -> h.hurtFlash, v -> h.hurtFlash = v));
+			items.add(sw("Glow when healed", "A green light when you get health back", () -> h.healGlow, v -> h.healGlow = v));
+			items.add("Rings");
+			items.add(sw("Armour ring", "A ring around the heart fills with your armour points", () -> h.armourRing, v -> { h.armourRing = v; rebuild(); }));
+			if (h.armourRing) items.add(colour("Armour colour", () -> h.armourColor, v -> h.armourColor = v));
+			items.add(sw("Absorption ring", "A ring for the absorption hearts (golden apples ...)", () -> h.absorbRing, v -> { h.absorbRing = v; rebuild(); }));
+			if (h.absorbRing) items.add(colour("Absorption colour", () -> h.absorbColor, v -> h.absorbColor = v));
 			if ("drawing".equals(h.shape)) {
 				items.add("Drawing");
 				items.add(new Comp[] {
@@ -512,6 +737,7 @@ public class DesignerScreen extends KScreen {
 						rebuild();
 					}).withIcon(Icon.RESET).tip("Reset state\nFull: the built-in heart\nOther states: coloured from Full again")});
 			}
+			fxEditor(items, "heart");
 		}
 		layout(rightBox(), items);
 
@@ -1124,6 +1350,41 @@ public class DesignerScreen extends KScreen {
 		return new double[] {before, after};
 	}
 
+	/** Test bench: chooses a part in the Parts tab. */
+	public static void partForBench(String p) {
+		part = p;
+	}
+
+	/**
+	 * Test bench: drags the chosen bar (handle 0) or a handle of its own curve (1, 2) in the preview by dx, dy screen
+	 * px; returns {x, y, curve...} of the bar afterwards, null when it could not be grabbed.
+	 */
+	public static float[] benchBarDrag(int handle, float dx, float dy) {
+		if (!(net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof DesignerScreen ds)) return null;
+		BarStage st = null;
+		for (Comp c : ds.root.children) if (c instanceof BarStage b) st = b;
+		Design.Bar b = st == null ? null : st.bar();
+		CustomDraw.BarGeom q = b == null ? null : CustomDraw.GEOM.get(b);
+		if (q == null) return null;
+		double mx, my;
+		float[] h = BarStage.handles(q, b);
+		if (handle > 0) {
+			if (h == null) return null;
+			mx = h[(handle - 1) * 2];
+			my = h[(handle - 1) * 2 + 1];
+		} else {
+			int i = q.pts.length / 4 * 2;
+			float[] p = BarStage.screen(q, b, q.pts[i], q.pts[i + 1]);
+			mx = p[0];
+			my = p[1];
+		}
+		if (!st.click(mx, my, 0)) return null;
+		for (int i = 1; i <= 4; i++) st.drag(mx + dx * i / 4f, my + dy * i / 4f, 0, dx / 4f, dy / 4f);
+		st.release(mx + dx, my + dy, 0);
+		float[] c = b.curve == null ? new float[4] : b.curve;
+		return new float[] {b.x, b.y, c[0], c[1], c[2], c[3]};
+	}
+
 	/** Test bench: drags in the party preview from the middle of a tile (Drag: Tiles) by dx, dy screen px in steps. */
 	public static float[] benchPartyDrag(int tile, float dx, float dy) {
 		if (!(net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof DesignerScreen ds)) return null;
@@ -1364,7 +1625,14 @@ public class DesignerScreen extends KScreen {
 		g.getMatrices().translate(cx, b, 0);
 		g.getMatrices().scale(zoom, zoom, 1);
 		g.getMatrices().translate(-cx, -b, 0);
-		PoxHud.draw(g, client.player, cx, b, true);
+		// 2.17.0: the bars note where they land (dragging them and their curve handles)
+		CustomDraw.GEOM.clear();
+		CustomDraw.RECORD = tab == 0;
+		try {
+			PoxHud.draw(g, client.player, cx, b, true);
+		} finally {
+			CustomDraw.RECORD = false;
+		}
 		g.getMatrices().pop();
 	}
 
@@ -1627,6 +1895,148 @@ public class DesignerScreen extends KScreen {
 				int x = Math.round(partyOX + (p[0] + b[0] * p[2]) * partySc), y = Math.round(partyOY + (p[1] + b[1] * p[2]) * partySc);
 				Gfx.outline(g, x - 1, y - 1, Math.round(b[2] * k) + 2, Math.round(b[3] * k) + 2, Theme.ACCENT);
 			}
+		}
+
+		@Override
+		public boolean interactive() {
+			return true;
+		}
+	}
+
+	/**
+	 * 2.17.0 (owner 2027-01-02): the chosen bar in the hotbar preview - drag it to move it, drag the round handles of an
+	 * own curve to bend it. Shift moves in finer steps.
+	 */
+	static class BarStage extends Comp {
+		final DesignerScreen ds;
+		/** -1 none, 0 the bar, 1 / 2 the curve handles */
+		int drag = -1;
+		boolean moved;
+
+		BarStage(DesignerScreen ds) {
+			this.ds = ds;
+		}
+
+		Design.Bar bar() {
+			Design d = d();
+			return d == null ? null : DesignerScreen.bar(d, part);
+		}
+
+		static float[] screen(CustomDraw.BarGeom q, Design.Bar b, float lx, float ly) {
+			float[] p = CustomDraw.moved(b, q.mid, q.cy, lx, ly);
+			org.joml.Vector4f v = new org.joml.Vector4f(p[0], p[1], 0, 1).mul(q.m);
+			return new float[] {v.x, v.y};
+		}
+
+		/** handle points of an own curve in screen px: {h1x, h1y, h2x, h2y, s0x, s0y, e0x, e0y} */
+		static float[] handles(CustomDraw.BarGeom q, Design.Bar b) {
+			if (q.ctrl == null || !"curve".equals(b.path)) return null;
+			float[] c = q.ctrl;
+			float[] h1 = screen(q, b, c[2], c[3]), h2 = screen(q, b, c[4], c[5]), s0 = screen(q, b, c[0], c[1]), e0 = screen(q, b, c[6], c[7]);
+			return new float[] {h1[0], h1[1], h2[0], h2[1], s0[0], s0[1], e0[0], e0[1]};
+		}
+
+		boolean nearBar(CustomDraw.BarGeom q, Design.Bar b, double mx, double my) {
+			float lim = Math.max(4f, q.h * q.m.m00() / 2f + 3);
+			float[] prev = null;
+			for (int i = 0; i + 1 < q.pts.length; i += 2) {
+				float[] p = screen(q, b, q.pts[i], q.pts[i + 1]);
+				if (prev != null && dist(mx, my, prev, p) <= lim) return true;
+				prev = p;
+			}
+			return false;
+		}
+
+		static double dist(double mx, double my, float[] a, float[] b) {
+			double dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+			double t = l <= 0 ? 0 : Math.max(0, Math.min(1, ((mx - a[0]) * dx + (my - a[1]) * dy) / l));
+			return Math.hypot(mx - (a[0] + t * dx), my - (a[1] + t * dy));
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			Design.Bar b = bar();
+			CustomDraw.BarGeom q = b == null ? null : CustomDraw.GEOM.get(b);
+			if (button != 0 || q == null) return false;
+			float[] h = handles(q, b);
+			moved = false;
+			if (h != null && Math.hypot(mx - h[0], my - h[1]) <= 5) drag = 1;
+			else if (h != null && Math.hypot(mx - h[2], my - h[3]) <= 5) drag = 2;
+			else if (nearBar(q, b, mx, my)) drag = 0;
+			else return false;
+			return true;
+		}
+
+		@Override
+		public void drag(double mx, double my, int button, double dx, double dy) {
+			Design.Bar b = bar();
+			CustomDraw.BarGeom q = b == null ? null : CustomDraw.GEOM.get(b);
+			if (b == null || q == null || drag < 0) return;
+			float k = Math.max(0.05f, q.m.m00());
+			if (net.minecraft.client.gui.screen.Screen.hasShiftDown()) k *= 4;
+			float lx = (float) dx / k, ly = (float) dy / k;
+			if (drag == 0) {
+				b.x += lx;
+				b.y += ly;
+			} else {
+				// the handle moves in the bar's own (turned) coordinates
+				double a = Math.toRadians(-b.angle);
+				float rx = (float) (lx * Math.cos(a) - ly * Math.sin(a)), ry = (float) (lx * Math.sin(a) + ly * Math.cos(a));
+				if (b.curve == null || b.curve.length < 4) b.curve = new float[] {24, -10, -24, -10};
+				else b.curve = b.curve.clone();
+				int o = drag == 1 ? 0 : 2;
+				b.curve[o] += rx;
+				b.curve[o + 1] += ry;
+			}
+			moved = true;
+			Art.changed();
+		}
+
+		@Override
+		public void release(double mx, double my, int button) {
+			Design.Bar b = bar();
+			if (moved && b != null) {
+				b.x = Math.round(b.x * 2) / 2f;
+				b.y = Math.round(b.y * 2) / 2f;
+				ds.commit();
+				ds.rebuild();
+			}
+			moved = false;
+			drag = -1;
+		}
+
+		@Override
+		public void render(DrawContext g, int mx, int my, float delta) {
+			Design.Bar b = bar();
+			CustomDraw.BarGeom q = b == null ? null : CustomDraw.GEOM.get(b);
+			if (q == null) return;
+			boolean hot = drag >= 0 || (over(mx, my) && nearBar(q, b, mx, my));
+			float[] h = handles(q, b);
+			if (hot || h != null) {
+				// the line the bar follows
+				float[] prev = null;
+				for (int i = 0; i + 1 < q.pts.length; i += 2) {
+					float[] p = screen(q, b, q.pts[i], q.pts[i + 1]);
+					if (prev != null) line(g, prev[0], prev[1], p[0], p[1], hot ? 0xCC000000 | (Theme.ACCENT & 0xFFFFFF) : 0x66FFFFFF);
+					prev = p;
+				}
+			}
+			if (h != null) {
+				line(g, h[4], h[5], h[0], h[1], 0xAAFFFFFF);
+				line(g, h[6], h[7], h[2], h[3], 0xAAFFFFFF);
+				for (int i = 0; i < 4; i += 2) {
+					boolean on = drag == 1 + i / 2 || Math.hypot(mx - h[i], my - h[i + 1]) <= 5;
+					CustomDraw.round(g, h[i] - 3, h[i + 1] - 3, 6, 6, 3, on ? Theme.WHITE : Theme.ACCENT, on ? Theme.WHITE : Theme.ACCENT);
+				}
+			}
+		}
+
+		/** 1 px line in screen px. */
+		static void line(DrawContext g, float x0, float y0, float x1, float y1, int c) {
+			float dx = x1 - x0, dy = y1 - y0, l = (float) Math.hypot(dx, dy);
+			if (l < 0.01f) return;
+			float nx = -dy / l * 0.5f, ny = dx / l * 0.5f;
+			dev.pox.poxhotbar.Tint.colorQuads(g, new float[] {x0 + nx, y0 + ny, x0 - nx, y0 - ny, x1 - nx, y1 - ny, x1 + nx, y1 + ny}, new int[] {c, c, c, c}, 1);
 		}
 
 		@Override

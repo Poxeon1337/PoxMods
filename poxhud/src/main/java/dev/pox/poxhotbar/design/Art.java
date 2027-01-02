@@ -171,6 +171,21 @@ public final class Art {
 	/** u, v in -1..1 (v down). */
 	static boolean inside(String shape, float u, float v) {
 		switch (shape) {
+			// 2.17.0 (owner 2027-01-02: more heart shapes and icons)
+			case "star":
+				return poly(u, v, STAR);
+			case "drop": {
+				if (Math.hypot(u, v - 0.28f) <= 0.64f) return true;
+				if (v > 0.28f || v < -0.95f) return false;
+				float w = 0.6f * (v + 0.95f) / 1.23f;
+				return Math.abs(u) <= w;
+			}
+			case "bolt":
+				return poly(u, v, new float[] {0.12f, -0.95f, -0.6f, 0.14f, -0.06f, 0.14f, -0.3f, 0.95f, 0.62f, -0.2f, 0.08f, -0.2f, 0.42f, -0.95f});
+			case "orb":
+				return Math.hypot(u, v) <= 0.9f;
+			case "moon":
+				return Math.hypot(u, v) <= 0.9f && Math.hypot(u - 0.42f, v + 0.2f) > 0.72f;
 			case "shield":
 				return poly(u, v, new float[] {-0.82f, -0.85f, 0.82f, -0.85f, 0.82f, 0.05f, 0f, 0.95f, -0.82f, 0.05f});
 			case "gem":
@@ -180,6 +195,17 @@ public final class Art {
 				float a = x * x + y * y - 1;
 				return a * a * a - x * x * y * y * y <= 0;
 			}
+		}
+	}
+
+	/** five-pointed star, tip up */
+	private static final float[] STAR = new float[20];
+	static {
+		for (int i = 0; i < 10; i++) {
+			double a = -Math.PI / 2 + i * Math.PI / 5;
+			float r = i % 2 == 0 ? 0.98f : 0.42f;
+			STAR[2 * i] = (float) (Math.cos(a) * r);
+			STAR[2 * i + 1] = (float) (Math.sin(a) * r) + 0.08f;
 		}
 	}
 

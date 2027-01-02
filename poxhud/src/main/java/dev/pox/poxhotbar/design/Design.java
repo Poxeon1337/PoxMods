@@ -41,6 +41,12 @@ public final class Design {
 	public Sel sel;
 	public Heart heart;
 	public Bar xp, armour, food;
+	/** 2.17.0 (owner 2027-01-02): own bars the styles do not have (null = off) */
+	public Bar health, air, mount, saturation;
+	/** 2.17.0: font and look of the HUD texts (null = as drawn) */
+	public Texts texts;
+	/** 2.17.0: shadow, glow, transparency and animation by part id (plate, slots, sel, heart, the bars, texts) */
+	public Map<String, Fx> effects = new LinkedHashMap<>();
 	/** Container windows (inventory, chests ...) */
 	public Windows windows;
 	/** Cobblemon party tiles */
@@ -76,12 +82,32 @@ public final class Design {
 		public boolean glow = true;
 		/** picture file in the design folder for shape "image" */
 		public String image = "";
+		// 2.17.0 (owner 2027-01-02): arrangement, numbers and item counts
+		/** style (as the design), row, arc, column, rows (two rows), grid (3 x 3) */
+		public String layout = "style";
+		/** space between the slots, space in the middle (row, arc), bend of the arc (GUI px, + = ends up) */
+		public float gap = 2, middle = 48, bend = 10;
+		/** move of all slots (GUI px) */
+		public float x, y;
+		/** offhand slot: left or right of the slots */
+		public String offhand = "left";
+		/** slot numbers: corner (tl, tr, bl, br), size in %, colour (0 = as drawn), only on the selected slot */
+		public String numCorner = "tl";
+		public int numSize = 100, numColor = 0;
+		public boolean numSelOnly;
+		/** own item count: corner, size in %, colour */
+		public boolean ownCount;
+		public String countCorner = "br";
+		public int countSize = 100, countColor = 0xFFFFFFFF;
 	}
 
 	public static final class Sel {
 		/** ring, glow, fill */
 		public String style = "ring";
 		public int color = 0xFF3B82F6;
+		/** 2.17.0: the selected slot bigger (%) and lifted (GUI px) */
+		public int grow = 100;
+		public float lift = 0;
 	}
 
 	public static final class Heart {
@@ -108,6 +134,16 @@ public final class Design {
 		public String image = "";
 		/** states of the own drawing painted by hand (else coloured from the full heart) */
 		public boolean[] painted = new boolean[6];
+		// 2.17.0 (owner 2027-01-02)
+		/** GUI px left (-) / right (+), turn in degrees */
+		public float side, angle;
+		/** how it fills: up (from the bottom), down, right (from the left), left, grow (from the middle), fade */
+		public String fillDir = "up";
+		/** a ring around the heart for the armour points / the absorption */
+		public boolean armourRing, absorbRing;
+		public int armourColor = 0xFF9EC5EE, absorbColor = 0xFFF2C230;
+		/** white flash and a small shake when hurt, light when healed */
+		public boolean hurtFlash, healGlow;
 	}
 
 	public static final class Bar {
@@ -158,6 +194,29 @@ public final class Design {
 		public String textPos = "centre";
 		public int textColor = 0xFFFFFFFF, textSize = 60;
 		public boolean textShadow = true;
+		// 2.17.0 (owner 2027-01-02: curves, free place, fill direction, icons)
+		/** move in GUI px and turn in degrees around the bar's middle */
+		public float x, y, angle;
+		/** line, bend (an arc through both ends), ring (part of a circle), curve (own curve with two handles) */
+		public String path = "line";
+		/** bend: how far the middle lifts, in % of half the length (- = sags) */
+		public float bend = 40;
+		/** ring: radius in GUI px and how much of the circle, in degrees */
+		public float ringRadius = 14, ringArc = 180;
+		/** own curve: handle 1 from the start, handle 2 from the end {x1, y1, x2, y2} in GUI px */
+		public float[] curve = {24, -10, -24, -10};
+		/** style (as the design), start, end, centre (from the middle out), ends (from both ends in) */
+		public String fill = "style";
+		/** form "icons": shape (heart, shield, gem, star, drop, bolt, orb, moon, circle, square, diamond, hex, image) */
+		public String icon = "heart";
+		public int icons = 10;
+		/** icon size in GUI px (0 = from the thickness), half icons */
+		public float iconSize = 0;
+		public boolean halfIcons = true;
+		/** own pictures for full and empty icons ("" = drawn) */
+		public String iconImage = "", iconEmpty = "";
+		/** air bar: also shown when full */
+		public boolean always;
 
 		/** Same shape with other colours (party HP / XP bars). */
 		public Bar with(int color, int track) {
@@ -168,8 +227,55 @@ public final class Design {
 			b.shape = shape; b.caps = caps; b.colorMid = colorMid; b.byLevel = byLevel; b.colorHalf = colorHalf; b.colorLow = colorLow;
 			b.glowSize = glowSize; b.glowColor = glowColor; b.shineStrength = shineStrength; b.anim = anim; b.animSpeed = animSpeed;
 			b.smooth = smooth; b.text = text; b.textPos = textPos; b.textColor = textColor; b.textSize = textSize; b.textShadow = textShadow;
+			b.x = x; b.y = y; b.angle = angle; b.path = path; b.bend = bend; b.ringRadius = ringRadius; b.ringArc = ringArc;
+			b.curve = curve; b.fill = fill; b.icon = icon; b.icons = icons; b.iconSize = iconSize; b.halfIcons = halfIcons;
+			b.iconImage = iconImage; b.iconEmpty = iconEmpty; b.always = always;
 			return b;
 		}
+	}
+
+	/** 2.17.0: font and look of the HUD texts (numbers row, level, item name, infos; font also for the rest). */
+	public static final class Texts {
+		/** default (Minecraft) or uniform (smooth Unicode font) */
+		public String font = "default";
+		public boolean bold, italic;
+		/** style (as drawn), on, off */
+		public String shadow = "style";
+		public boolean outline;
+		public int outlineColor = 0xFF000000;
+		/** size in % and one colour for all (0 = their own colours) */
+		public int size = 100, color = 0;
+		/** numbers row under the hotbar: up (+) / down (-) in GUI px */
+		public float rowY;
+		/** held item name: size, up / down, background */
+		public int nameSize = 100;
+		public float nameY;
+		public boolean nameBg = true;
+	}
+
+	/** 2.17.0: effects of a part: transparency, shadow, glow, animation. */
+	public static final class Fx {
+		public int opacity = 100;
+		public boolean shadow;
+		public int shadowColor = 0xA0000000;
+		public float shadowX = 1, shadowY = 1;
+		public boolean glow;
+		public int glowColor = 0xFFFFFFFF;
+		public float glowSize = 1.5f;
+		/** none, pulse, breathe, float, wobble, spin */
+		public String anim = "none";
+		public int animSpeed = 5;
+
+		public boolean active() {
+			return opacity < 100 || shadow || glow || (anim != null && !"none".equals(anim));
+		}
+	}
+
+	/** Effects of a part (null = none). */
+	public Fx fx(String part) {
+		if (effects == null || effects.isEmpty()) return null;
+		Fx f = effects.get(part);
+		return f != null && f.active() ? f : null;
 	}
 
 	/** Container windows in the design: colours of the plate, rim, labels and the slot sockets. */
@@ -311,6 +417,7 @@ public final class Design {
 			if (d == null) return null;
 			if (d.panels == null) d.panels = new LinkedHashMap<>();
 			if (d.titles == null) d.titles = new LinkedHashMap<>();
+			if (d.effects == null) d.effects = new LinkedHashMap<>();
 			d.slug = dir.getFileName().toString();
 			return d;
 		} catch (Exception e) {
@@ -496,7 +603,7 @@ public final class Design {
 	/** Number of parts set to Custom. */
 	public int changedParts() {
 		int n = 0;
-		for (Object o : new Object[] {plate, slots, sel, heart, xp, armour, food, windows, party}) if (o != null) n++;
-		return n + (panels.isEmpty() ? 0 : 1);
+		for (Object o : new Object[] {plate, slots, sel, heart, xp, armour, food, windows, party, health, air, mount, saturation, texts}) if (o != null) n++;
+		return n + (panels.isEmpty() ? 0 : 1) + (effects == null || effects.isEmpty() ? 0 : 1);
 	}
 }

@@ -54,8 +54,8 @@ public final class Skin {
 	/** Row by row so the corners can be cut or rounded; top colour to bottom colour. */
 	private static void rows(DrawContext g, int x, int y, int w, int h, int r, boolean tl, boolean tr, boolean br, boolean bl, int top, int bottom) {
 		if (r == 0) {
-			if (top == bottom) g.fill(x, y, x + w, y + h, top);
-			else g.fillGradient(x, y, x + w, y + h, top, bottom);
+			if (top == bottom) PartFx.fill(g, x, y, x + w, y + h, top);
+			else g.fillGradient(x, y, x + w, y + h, PartFx.col(top), PartFx.col(bottom));
 			return;
 		}
 		for (int k = 0; k < h; k++) {
@@ -69,7 +69,7 @@ public final class Skin {
 				if (br) inR = inset(r, fromBottom);
 			}
 			int c = h <= 1 || top == bottom ? top : Col.lerp(top, bottom, k / (float) (h - 1));
-			g.fill(x + inL, y + k, x + w - inR, y + k + 1, c);
+			PartFx.fill(g, x + inL, y + k, x + w - inR, y + k + 1, c);
 		}
 	}
 
@@ -153,21 +153,21 @@ public final class Skin {
 
 	public static void outline(DrawContext g, int x, int y, int w, int h, int r, boolean tl, boolean tr, boolean br, boolean bl, int c) {
 		int a = r;
-		g.fill(x + (tl ? a : 0), y, x + w - (tr ? a : 0), y + 1, c);
-		g.fill(x + (bl ? a : 0), y + h - 1, x + w - (br ? a : 0), y + h, c);
-		g.fill(x, y + (tl ? a : 0), x + 1, y + h - (bl ? a : 0), c);
-		g.fill(x + w - 1, y + (tr ? a : 0), x + w, y + h - (br ? a : 0), c);
+		PartFx.fill(g, x + (tl ? a : 0), y, x + w - (tr ? a : 0), y + 1, c);
+		PartFx.fill(g, x + (bl ? a : 0), y + h - 1, x + w - (br ? a : 0), y + h, c);
+		PartFx.fill(g, x, y + (tl ? a : 0), x + 1, y + h - (bl ? a : 0), c);
+		PartFx.fill(g, x + w - 1, y + (tr ? a : 0), x + w, y + h - (br ? a : 0), c);
 		for (int k = 0; k < r; k++) {
 			int in = inset(r, k), prev = k == 0 ? r : inset(r, k - 1);
 			int from = in, to = Math.max(in + 1, prev);
-			if (tl) g.fill(x + from, y + k, x + to, y + k + 1, c);
-			if (tr) g.fill(x + w - to, y + k, x + w - from, y + k + 1, c);
-			if (bl) g.fill(x + from, y + h - 1 - k, x + to, y + h - k, c);
-			if (br) g.fill(x + w - to, y + h - 1 - k, x + w - from, y + h - k, c);
+			if (tl) PartFx.fill(g, x + from, y + k, x + to, y + k + 1, c);
+			if (tr) PartFx.fill(g, x + w - to, y + k, x + w - from, y + k + 1, c);
+			if (bl) PartFx.fill(g, x + from, y + h - 1 - k, x + to, y + h - k, c);
+			if (br) PartFx.fill(g, x + w - to, y + h - 1 - k, x + w - from, y + h - k, c);
 		}
 	}
 
 	private static void px(DrawContext g, int x, int y, int c) {
-		g.fill(x, y, x + 1, y + 1, c);
+		PartFx.fill(g, x, y, x + 1, y + 1, c);
 	}
 }

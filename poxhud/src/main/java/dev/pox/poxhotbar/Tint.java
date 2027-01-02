@@ -24,6 +24,8 @@ public final class Tint {
 
 	public static void draw(DrawContext g, DynTex tex, int argb, float x, float y, float dw, float dh, int u, int v, int rw, int rh) {
 		if (tex == null || !tex.ready() || rw <= 0 || rh <= 0 || dw <= 0 || dh <= 0) return;
+		argb = dev.pox.poxhotbar.design.PartFx.col(argb);
+		if ((argb >>> 24) == 0) return;
 		int tw = tex.width(), th = tex.height();
 		// "Move HUD" measures elements by what they draw (it hooks DrawContext; this quad goes past it)
 		if (dev.pox.poxhotbar.editor.HudSlots.recording())
@@ -60,6 +62,8 @@ public final class Tint {
 	 */
 	public static void drawClipped(DrawContext g, DynTex tex, int argb, java.util.List<float[]> quads, java.util.List<float[]> areas) {
 		if (tex == null || !tex.ready() || quads.isEmpty() || areas.isEmpty()) return;
+		argb = dev.pox.poxhotbar.design.PartFx.col(argb);
+		if ((argb >>> 24) == 0) return;
 		float tw = tex.width(), th = tex.height();
 		float bx0 = Float.MAX_VALUE, by0 = Float.MAX_VALUE, bx1 = -Float.MAX_VALUE, by1 = -Float.MAX_VALUE;
 		for (float[] a : areas) {
@@ -93,6 +97,61 @@ public final class Tint {
 		}
 		if (n > 0) BufferRenderer.drawWithGlobalProgram(b.end());
 		else b.endNullable();
+		RenderSystem.disableBlend();
+	}
+
+	/**
+	 * 2.17.0 (curved bars): free quads in one draw. {@code xy} holds 8 floats per quad (corners in order: start top,
+	 * start bottom, end bottom, end top), {@code col} one ARGB per corner.
+	 */
+	public static void colorQuads(DrawContext g, float[] xy, int[] col, int quads) {
+		if (quads <= 0) return;
+		float bx0 = Float.MAX_VALUE, by0 = Float.MAX_VALUE, bx1 = -Float.MAX_VALUE, by1 = -Float.MAX_VALUE;
+		for (int i = 0; i < quads * 4; i++) {
+			bx0 = Math.min(bx0, xy[2 * i]); bx1 = Math.max(bx1, xy[2 * i]);
+			by0 = Math.min(by0, xy[2 * i + 1]); by1 = Math.max(by1, xy[2 * i + 1]);
+		}
+		if (dev.pox.poxhotbar.editor.HudSlots.recording())
+			dev.pox.poxhotbar.editor.HudSlots.record(g, (int) Math.floor(bx0), (int) Math.floor(by0), (int) Math.ceil(bx1), (int) Math.ceil(by1));
+		g.draw();
+		RenderSystem.setShader(GameRenderer::getPositionColorProgram);
+		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+		RenderSystem.disableCull();
+		Matrix4f m = g.getMatrices().peek().getPositionMatrix();
+		BufferBuilder b = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+		for (int i = 0; i < quads * 4; i++) b.vertex(m, xy[2 * i], xy[2 * i + 1], 0).color(dev.pox.poxhotbar.design.PartFx.col(col[i]));
+		BufferRenderer.drawWithGlobalProgram(b.end());
+		RenderSystem.enableCull();
+		RenderSystem.disableBlend();
+	}
+
+	/** Same with a texture: 16 floats per quad (x, y, u, v per corner, u / v in texture px), one tint. */
+	public static void texQuads(DrawContext g, DynTex tex, int argb, float[] xyuv, int quads) {
+		if (tex == null || !tex.ready() || quads <= 0) return;
+		argb = dev.pox.poxhotbar.design.PartFx.col(argb);
+		if ((argb >>> 24) == 0) return;
+		float tw = tex.width(), th = tex.height();
+		float bx0 = Float.MAX_VALUE, by0 = Float.MAX_VALUE, bx1 = -Float.MAX_VALUE, by1 = -Float.MAX_VALUE;
+		for (int i = 0; i < quads * 4; i++) {
+			bx0 = Math.min(bx0, xyuv[4 * i]); bx1 = Math.max(bx1, xyuv[4 * i]);
+			by0 = Math.min(by0, xyuv[4 * i + 1]); by1 = Math.max(by1, xyuv[4 * i + 1]);
+		}
+		if (dev.pox.poxhotbar.editor.HudSlots.recording())
+			dev.pox.poxhotbar.editor.HudSlots.record(g, (int) Math.floor(bx0), (int) Math.floor(by0), (int) Math.ceil(bx1), (int) Math.ceil(by1));
+		g.draw();
+		RenderSystem.setShaderTexture(0, tex.id());
+		RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);
+		RenderSystem.setShaderColor(1f, 1f, 1f, 1f);
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+		RenderSystem.disableCull();
+		Matrix4f m = g.getMatrices().peek().getPositionMatrix();
+		BufferBuilder b = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+		for (int i = 0; i < quads * 4; i++) b.vertex(m, xyuv[4 * i], xyuv[4 * i + 1], 0).texture(xyuv[4 * i + 2] / tw, xyuv[4 * i + 3] / th).color(argb);
+		BufferRenderer.drawWithGlobalProgram(b.end());
+		RenderSystem.enableCull();
 		RenderSystem.disableBlend();
 	}
 }
