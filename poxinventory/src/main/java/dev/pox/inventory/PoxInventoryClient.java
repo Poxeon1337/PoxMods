@@ -34,6 +34,7 @@ public class PoxInventoryClient implements ClientModInitializer {
 		UiSettings.ICON_ATLAS = "/assets/poxinventory/textures/gui/icons.png";
 		Config.load();
 		StorageProvider.install(); // storage memory for other Pox mods
+		dev.pox.inventory.core.PoxSlots.register(LockManager::isLocked); // mods that move items by themselves leave locked slots alone
 
 		searchKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxinventory.search", 75 /* K */, "key.categories.poxinventory"));
 		recentKey = KeyBindingHelper.registerKeyBinding(new KeyBinding("key.poxinventory.recent", 74 /* J */, "key.categories.poxinventory"));

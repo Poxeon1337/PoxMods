@@ -8,10 +8,13 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import dev.pox.poxprinter.core.PoxSlots;
 
 /**
  * The right block in the hand - on the server too. Packets with the inventory arrive late: for a moment the game can
  * show a block in a slot where the server already has another one. What the printer asked for last counts.
+ * Slots the player has locked keep their items: nothing is taken out of them or put in. Blocks in a
+ * locked hotbar slot are only placed, like by hand.
  */
 public final class Hotbar {
 	private Hotbar() {}
@@ -71,8 +74,19 @@ public final class Hotbar {
 	static int rank(ClientPlayerEntity p, Item item) {
 		if (p.getMainHandStack().isOf(item) && usable(p, p.getInventory().selectedSlot)) return 0;
 		if (slot(p, item) >= 0) return 1;
-		if (p.isCreative() || pickItem == item) return 2;
-		return inMain(p, item) >= 0 || inHotbar(p, item) ? 2 : 3;
+		if (pickItem == item || inHotbar(p, item)) return 2;
+		return PoxSlots.freeHotbar(p.getInventory()) >= 0 && (p.isCreative() || inMain(p, item) >= 0) ? 2 : 3;
+	}
+
+	/** Why a block of rank 3 cannot be had. */
+	static String missing(ClientPlayerEntity p, Block block) {
+		String name = block.getName().getString();
+		Item item = block.asItem();
+		PlayerInventory inv = p.getInventory();
+		boolean locked = false;
+		for (int i = 9; i < inv.main.size(); i++) locked |= inv.getStack(i).isOf(item);
+		if ((p.isCreative() || inMain(p, item) >= 0) && PoxSlots.freeHotbar(inv) < 0) return "Every hotbar slot is locked";
+		return locked ? name + " only in locked slots" : "No " + name + " in the inventory";
 	}
 
 	/**
@@ -89,7 +103,9 @@ public final class Hotbar {
 		if (h >= 0) { inv.selectedSlot = h; USED[h] = ticks; return 1; }
 		if (p.isCreative()) {
 			if (!pick) return 0;
-			inv.selectedSlot = h = inv.getSwappableHotbarSlot();
+			h = PoxSlots.freeHotbar(inv);
+			if (h < 0) return -1;
+			inv.selectedSlot = h;
 			inv.setStack(h, stack);                                         // (the game's own way also moves what was there, but only on this side)
 			mc.interactionManager.clickCreativeStack(stack, 36 + h);
 			USED[h] = ticks;
@@ -100,12 +116,17 @@ public final class Hotbar {
 		if (i < 0) return pickItem == item ? 0 : -1;
 		if (!pick || pickItem != null) return 0;
 		int v = victim(inv);
+		if (v < 0) return -1;
 		if (BUSY.contains(inv.getStack(v).getItem())) return 0;
 		if (Clicks.openWith(v) > 0 && inv.getStack(v).isEmpty()) return 0;  // its last block may still come back
-		// the server takes the first empty slot from the chosen one on, else the chosen one: choose it first
-		inv.selectedSlot = v;
-		((InteractionSlotInvoker) mc.interactionManager).poxprinter$syncSlot();
-		mc.interactionManager.pickFromInventory(i);
+		if (PoxSlots.hotbarLocked()) {                                      // (the server's own choice could be a locked slot)
+			if (!PoxSlots.swapIn(mc, i, v)) return 0;
+		} else {
+			// the server takes the first empty slot from the chosen one on, else the chosen one: choose it first
+			inv.selectedSlot = v;
+			((InteractionSlotInvoker) mc.interactionManager).poxprinter$syncSlot();
+			mc.interactionManager.pickFromInventory(i);
+		}
 		USED[v] = ticks;
 		pickSlot = v;
 		pickItem = item;
@@ -113,11 +134,12 @@ public final class Hotbar {
 		return 0;
 	}
 
-	/** The slot the next block comes into: an empty one, else the one of the printer's own not used the longest. */
+	/** The slot the next block comes into: an empty one, else the one of the printer's own not used the longest; -1: all locked. */
 	private static int victim(PlayerInventory inv) {
-		for (int k = 0; k < 9; k++) { int i = (inv.selectedSlot + k) % 9; if (inv.getStack(i).isEmpty()) return i; }
+		for (int k = 0; k < 9; k++) { int i = (inv.selectedSlot + k) % 9; if (inv.getStack(i).isEmpty() && !PoxSlots.locked(i)) return i; }
 		int own = -1, n = 0, other = -1;
 		for (int i = 0; i < 9; i++) {
+			if (PoxSlots.locked(i)) continue;
 			if (USED[i] > 0) {
 				n++;
 				boolean busy = BUSY.contains(inv.getStack(i).getItem()), was = own >= 0 && BUSY.contains(inv.getStack(own).getItem());
@@ -125,10 +147,9 @@ public final class Hotbar {
 			}
 			else if (other < 0 && plainBlock(inv.getStack(i))) other = i;
 		}
-		if (n < 4 && other >= 0) return plainBlock(inv.getStack(inv.selectedSlot)) && USED[inv.selectedSlot] == 0 ? inv.selectedSlot : other;
+		if (n < 4 && other >= 0) return plainBlock(inv.getStack(inv.selectedSlot)) && USED[inv.selectedSlot] == 0 && !PoxSlots.locked(inv.selectedSlot) ? inv.selectedSlot : other;
 		if (own >= 0) return own;
-		for (int k = 0; k < 9; k++) { int i = (inv.selectedSlot + k) % 9; if (!inv.getStack(i).hasEnchantments()) return i; }
-		return inv.selectedSlot;
+		return PoxSlots.freeHotbar(inv);
 	}
 
 	private static boolean plainBlock(ItemStack s) {
@@ -144,8 +165,13 @@ public final class Hotbar {
 	}
 
 	private static int slot(ClientPlayerEntity p, Item item) {
-		for (int i = 0; i < 9; i++) if (p.getInventory().getStack(i).isOf(item) && usable(p, i)) return i;
-		return -1;
+		int locked = -1;
+		for (int i = 0; i < 9; i++) {
+			if (!p.getInventory().getStack(i).isOf(item) || !usable(p, i)) continue;
+			if (!PoxSlots.locked(i)) return i;
+			if (locked < 0) locked = i;
+		}
+		return locked;
 	}
 
 	private static boolean inHotbar(ClientPlayerEntity p, Item item) {
@@ -155,7 +181,7 @@ public final class Hotbar {
 
 	private static int inMain(ClientPlayerEntity p, Item item) {
 		PlayerInventory inv = p.getInventory();
-		for (int i = 9; i < inv.main.size(); i++) if (inv.getStack(i).isOf(item)) return i;
+		for (int i = 9; i < inv.main.size(); i++) if (inv.getStack(i).isOf(item) && !PoxSlots.locked(i)) return i;
 		return -1;
 	}
 }

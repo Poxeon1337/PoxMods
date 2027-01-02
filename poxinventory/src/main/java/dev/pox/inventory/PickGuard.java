@@ -6,7 +6,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.screen.slot.SlotActionType;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.EntityHitResult;
 import net.minecraft.util.hit.HitResult;
@@ -33,15 +32,13 @@ public final class PickGuard {
 			mc.doItemPick(); // nothing locked is touched: the normal pick block
 			return;
 		}
-		int target = freeSlot(inv);
+		int target = dev.pox.inventory.core.PoxSlots.freeHotbar(inv);
 		if (target < 0) {
 			Pickups.warn(Icon.LOCK, want, "Pick block: hotbar locked");
 			Pickups.sound("block.note_block.bass", 0.7f, 0.5f);
 			return;
 		}
-		// inventory rows have the same index in the player's own screen handler; SWAP with hotbar button = target
-		mc.interactionManager.clickSlot(p.playerScreenHandler.syncId, from, target, SlotActionType.SWAP, p);
-		inv.selectedSlot = target; // sent to the server with the next tick
+		dev.pox.inventory.core.PoxSlots.swapIn(mc, from, target);
 	}
 
 	/** What pick block would look for: the block or entity under the crosshair. */
@@ -58,23 +55,5 @@ public final class PickGuard {
 			return s == null ? ItemStack.EMPTY : s;
 		}
 		return ItemStack.EMPTY;
-	}
-
-	/** Like the game's choice, but never a locked slot: empty first, then without enchantments, then any. */
-	private static int freeSlot(PlayerInventory inv) {
-		int sel = inv.selectedSlot;
-		for (int i = 0; i < 9; i++) {
-			int s = (sel + i) % 9;
-			if (!LockManager.isLocked(s) && inv.main.get(s).isEmpty()) return s;
-		}
-		for (int i = 0; i < 9; i++) {
-			int s = (sel + i) % 9;
-			if (!LockManager.isLocked(s) && !inv.main.get(s).hasEnchantments()) return s;
-		}
-		for (int i = 0; i < 9; i++) {
-			int s = (sel + i) % 9;
-			if (!LockManager.isLocked(s)) return s;
-		}
-		return -1;
 	}
 }

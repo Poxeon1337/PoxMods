@@ -10,6 +10,7 @@ import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.Vec3d;
+import dev.poxshapes.core.PoxSlots;
 
 /**
  * Middle click on a missing blueprint block picks that block from the inventory, like on a real block:
@@ -177,19 +178,36 @@ public final class PickBlock {
         PlayerInventory inv = p.getInventory();
         ItemStack hand = p.getMainHandStack();
         if (hand != null && !hand.isEmpty() && hand.getItem() == stack.getItem()) return true;
-        if (p.isCreative()) {
-            inv.addPickBlock(stack);
-            mc.interactionManager.clickCreativeStack(p.getMainHandStack(), 36 + inv.selectedSlot);
-            return true;
-        }
+        if (p.isCreative()) return creative(mc, inv, stack);
         int slot = inv.getSlotWithStack(stack);
         if (slot == -1) {
             if (!quiet) { Stats.toast("No " + block.getName().getString() + " in your inventory"); Sounds.danger(); }
             return false;
         }
         if (PlayerInventory.isValidHotbarIndex(slot)) { inv.selectedSlot = slot; return true; }
-        mc.interactionManager.pickFromInventory(slot);
+        fetch(mc, inv, slot);
         return false;
+    }
+
+    /** Out of the inventory into the hand, never into a slot the player has locked. */
+    private static void fetch(MinecraftClient mc, PlayerInventory inv, int slot) {
+        if (!PoxSlots.hotbarLocked()) { mc.interactionManager.pickFromInventory(slot); return; }
+        int h = PoxSlots.freeHotbar(inv);
+        if (h < 0) { Stats.toast("Every hotbar slot is locked"); Sounds.danger(); }
+        else PoxSlots.swapIn(mc, slot, h);
+    }
+
+    private static boolean creative(MinecraftClient mc, PlayerInventory inv, ItemStack stack) {
+        int have = inv.getSlotWithStack(stack);
+        if (PlayerInventory.isValidHotbarIndex(have) || !PoxSlots.hotbarLocked()) inv.addPickBlock(stack);
+        else {
+            int h = PoxSlots.freeHotbar(inv);
+            if (h < 0) { Stats.toast("Every hotbar slot is locked"); Sounds.danger(); return false; }
+            inv.selectedSlot = h;
+            inv.setStack(h, stack);
+        }
+        mc.interactionManager.clickCreativeStack(mc.player.getMainHandStack(), 36 + inv.selectedSlot);
+        return true;
     }
 
     static void pick(MinecraftClient mc, Block block) {
@@ -199,14 +217,12 @@ public final class PickBlock {
         if (stack.isEmpty()) { Stats.toast(name + " has no item"); return; }
         PlayerInventory inv = p.getInventory();
         if (p.isCreative()) {
-            inv.addPickBlock(stack);
-            mc.interactionManager.clickCreativeStack(p.getMainHandStack(), 36 + inv.selectedSlot);
-            Sounds.click();
+            if (creative(mc, inv, stack)) Sounds.click();
             return;
         }
         int slot = inv.getSlotWithStack(stack);
         if (slot == -1) { Stats.toast("No " + name + " in your inventory"); Sounds.danger(); return; }
         if (PlayerInventory.isValidHotbarIndex(slot)) inv.selectedSlot = slot;
-        else mc.interactionManager.pickFromInventory(slot);
+        else fetch(mc, inv, slot);
     }
 }

@@ -7,6 +7,7 @@ import net.minecraft.item.BlockItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
+import dev.poxshapes.core.PoxSlots;
 
 import java.util.HashMap;
 import java.util.List;
@@ -98,8 +99,10 @@ public final class Inv {
         List<ItemStack> main = inv.main;
         for (int i = 9; i < main.size(); i++) {
             ItemStack st = main.get(i);
-            if (st != null && !st.isEmpty() && st.getItem() == item) {
-                mc.interactionManager.pickFromInventory(i);
+            if (st != null && !st.isEmpty() && st.getItem() == item && !PoxSlots.locked(i)) {
+                // back into the slot that ran empty: with locked slots the game's own pick could choose another one
+                if (!PoxSlots.hotbarLocked()) mc.interactionManager.pickFromInventory(i);
+                else if (!PoxSlots.swapIn(mc, i, inv.selectedSlot)) return;
                 Stats.toast("Refilled: " + st.getName().getString());
                 break;
             }
@@ -121,7 +124,7 @@ public final class Inv {
         int best = -1, bestCount = hand.getCount() + EARLY_AT;
         for (int i = 9; i < main.size(); i++) {
             ItemStack st = main.get(i);
-            if (st != null && st.getCount() > bestCount && ItemStack.areItemsAndComponentsEqual(st, hand)) {
+            if (st != null && st.getCount() > bestCount && ItemStack.areItemsAndComponentsEqual(st, hand) && !PoxSlots.locked(i)) {
                 best = i;
                 bestCount = st.getCount();
             }
@@ -147,7 +150,7 @@ public final class Inv {
         int from = -1;
         for (int i = 9; i < main.size(); i++) {
             ItemStack st = main.get(i);
-            if (st != null && !st.isEmpty() && ItemStack.areItemsAndComponentsEqual(st, hand)
+            if (st != null && !st.isEmpty() && ItemStack.areItemsAndComponentsEqual(st, hand) && !PoxSlots.locked(i)
                     && (from < 0 || st.getCount() > main.get(from).getCount())) from = i;
         }
         if (from < 0) return false;
@@ -182,7 +185,7 @@ public final class Inv {
         if (rest.isEmpty() || rest.getCount() >= rest.getMaxCount()) return;
         int target = -1, best = -1;
         for (int i = 0; i < 36; i++) {
-            if (i == from) continue;
+            if (i == from || PoxSlots.locked(i) && i != p.getInventory().selectedSlot) continue;
             ItemStack st = main.get(i);
             if (st.isEmpty() || st.getCount() >= st.getMaxCount() || !ItemStack.areItemsAndComponentsEqual(st, rest)) continue;
             // the hand only if nothing else fits (it stays the stack you build with)

@@ -40,7 +40,7 @@ public final class Printer {
 	public static boolean on;
 	/** Blocks printed since it was switched on. */
 	public static int printed;
-	/** Name of a block the plan needs here but the inventory does not have, or null. */
+	/** Why a block the plan needs here cannot be had (not in the inventory, only in locked slots ...), or null. */
 	public static String lacking;
 	/** What the printer waits for when it prints nothing (for the HUD), or null. */
 	public static String waiting;
@@ -187,7 +187,7 @@ public final class Printer {
 			BlockState want = j.want;
 			Block b = want.getBlock();
 			if (none.contains(b)) continue;
-			if (j.rank == 3) { none.add(b); if (lack == null) lack = b.getName().getString(); continue; }
+			if (j.rank == 3) { none.add(b); if (lack == null) lack = Hotbar.missing(p, b); continue; }
 			if (j.rank == 2 && (done > 0 || nextLook >= 0) && p.isCreative()) break;
 			BlockPos pos = j.pos;
 			int[] side = new int[1], lk = {Config.turn ? PoxShapesApi.placeHow(want)[0] : -1};
@@ -236,7 +236,7 @@ public final class Printer {
 		}
 		lacking = lack;
 		String picking = Hotbar.picking();
-		waiting = done > 0 ? null : picking != null ? "Taking " + picking + " out of the inventory" : lack != null ? "No " + lack + " in the inventory"
+		waiting = done > 0 ? null : picking != null ? "Taking " + picking + " out of the inventory" : lack != null ? lack
 			: refused ? "The server turns blocks down here" : answer ? "Waiting for the server" : spots.isEmpty() ? "Nothing to print in reach" : "Waiting for blocks to build on";
 	}
 
@@ -277,7 +277,7 @@ public final class Printer {
 					if (!needsMore(want, real, more) || none.contains(real.getBlock())) continue;
 					if (!Clicks.free(q.asLong())) { result = result == 0 ? -1 : result; continue; }   // the first click has to be on the server first
 					int rank = Hotbar.rank(p, real.getBlock().asItem());
-					if (rank == 3) { none.add(real.getBlock()); if (lackSecond == null) lackSecond = real.getBlock().getName().getString(); continue; }
+					if (rank == 3) { none.add(real.getBlock()); if (lackSecond == null) lackSecond = Hotbar.missing(p, real.getBlock()); continue; }
 					if (rank == 2) { if (fetch == null) { fetch = q.toImmutable(); fetchState = real; } continue; }
 					if (Hotbar.hold(mc, real.getBlock(), false) == 1 && addOne(mc, q.toImmutable(), real)) result = 1;
 				}
